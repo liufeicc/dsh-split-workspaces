@@ -425,6 +425,11 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
   算「没交付」，不挡下一单。
 - 待审核状态会落盘（`~/.dsh/storages/pane_dispatch_reviews.json`）：Host 重启后这条账仍然有效，
   未审核照样拦。上一单的结论留在目标会话的历史里，重启后可以回去复核；撤掉箭头会清掉记录。
+
+**待审核提醒**：真正交付后，Host 会在 `dispatch_task` 返回前向 A 的会话注入一条
+`[任务分派 · 审核提醒]`（`agent.inject`，不额外开回合）。A 拿到 reply 的下一个 step
+就会看到目标清单、交付时间和审核用法。DSH 重启后，A 的 agent 重建时也会注入当前待审核
+清单；A 空闲时消息留在 inbox，等它下次活动时看到，不会主动唤醒。
 - **审核的最终真相是目标上的 complete goal，而不只是那张审核账**。后台监视在目标进入
   complete 时就落账，不再等结果被取走；即使审核账因为「交付后还没落盘就被重启」而丢失，
   `reviews` 也会从 complete goal 补账。新派单在 `goals.create` 之前也会看一眼目标：
@@ -844,6 +849,8 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
     单目标超时与并行；
   - `host.consult.js` —— `consult_task` 的并行调度：忙目标跳过、单目标结果整形、
     整批状态聚合（不建 goal、不写 pending/reviews）；
+  - `host.review-notify.js` —— 待审核提醒：交付结果返回后 / agent 重建后，
+    用 `agent.inject` 把待审核清单注入 A 的会话（不主动唤醒空闲会话）；
   - `host.control.js` —— 停止与唤醒：`disarm → cancel(hook) → 等真正 idle → pause`
     的顺序、超时返回 `stopping`、唤醒原 goal 并重新开票；
   - `host.message.js` —— 分派链路上的纯函数（包装任务/咨询、匹配目标、取助手文本）；
@@ -953,6 +960,9 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
   不写 pending/reviews；忙目标跳过、多目标并行且部分忙时整批 `partial`；超时/用户停止/
   取消都不把半截回答冒充结论；空问题/未指定目标/无箭头/投递失败各自的拒绝文案；
   以及 `dispatch_task` / `report_task` 的描述都把「咨询」指向 `consult_task`。
+- `test/review-notify-contract.mjs` —— 待审核提醒的离线契约测试
+  （`node test/review-notify-contract.mjs`）：提醒文案带目标/时间/摘要/`reviews` 用法；
+  有 agent 时注入、5 秒内不重复；`dispatch_task` 交付后注入；agent 重建后恢复注入。
 - `test/control-contract.mjs` —— `control_task` 的离线契约测试
   （`node test/control-contract.mjs`）：停止正在跑 / 空闲 / 超时 / 已完成 / 越权的目标，
   断言 hook 停止与「先等 idle 再 pause」的顺序；唤醒 paused 与 active+disarmed，拒绝
@@ -1052,6 +1062,7 @@ node test/dispatch-batch-contract.mjs
 node test/dispatch-restart-contract.mjs
 node test/report-contract.mjs
 node test/consult-contract.mjs
+node test/review-notify-contract.mjs
 node test/control-contract.mjs
 ```
 

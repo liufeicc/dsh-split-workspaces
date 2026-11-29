@@ -55,6 +55,7 @@ import { createGoalFor, replacedNote } from './host.goal-create.js';
 import { classifyGoal, liveAgent } from './host.goal-state.js';
 import { errorText, wrapTask } from './host.message.js';
 import { releaseHumanReviewed, reviewBlockedText } from './host.reviews.js';
+import { notifyReviewsPending } from './host.review-notify.js';
 import { redirectBatch } from './host.redirect.js';
 import {
   deliverAndWait,
@@ -614,6 +615,15 @@ export async function runBatch(options) {
     }
     const results = bindings.map((binding) => byId.get(binding.id)).filter((item) => item !== undefined);
 
+  /*
+   * 本次有真正交付的结论时，立刻给 A 注入一条审核提醒。
+   * 时机是 `dispatch_task` 的 execute 还没返回 —— A 正在跑，`inject` 会在下一个 step
+   * 被认领，所以 A 拿到 reply 的下一个 step 就会看到，而不是等到回合结束。
+   */
+  if (results.some((item) => item !== undefined && item.deliverable === true)) {
+    notifyReviewsPending(ctx, service, ownerId);
+  }
+
     // 与阻塞路径同样的失败口径：一个都没派出去、或单目标失败，都直接抛。
     if (entries.length === 0 && failures.length > 0) {
       throw new Error(failures.map((item) => item.reply).join('\n'));
@@ -746,6 +756,15 @@ export async function runBatch(options) {
   }
   // 按用户请求的顺序输出，而不是按谁先回来 —— 模型对着名单核对更省事。
   const results = bindings.map((binding) => byId.get(binding.id)).filter((item) => item !== undefined);
+
+  /*
+   * 本次有真正交付的结论时，立刻给 A 注入一条审核提醒。
+   * 时机是 `dispatch_task` 的 execute 还没返回 —— A 正在跑，`inject` 会在下一个 step
+   * 被认领，所以 A 拿到 reply 的下一个 step 就会看到，而不是等到回合结束。
+   */
+  if (results.some((item) => item !== undefined && item.deliverable === true)) {
+    notifyReviewsPending(ctx, service, ownerId);
+  }
 
   /*
    * 失败怎么报，分三种情况 —— 差别在于「有没有别的东西在跑」：

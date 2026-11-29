@@ -468,6 +468,12 @@ Review is a separate call with `reviews` (an array):
   checks the target's current goal and refuses to overwrite a completed dispatch goal that has
   not been reviewed.
 
+**Review reminder**: when a real delivery happens, the Host injects a `[任务分派 · 审核提醒]`
+notice into A's session before `dispatch_task` returns (`agent.inject`, no extra turn). A sees the
+target list, delivery time, and review usage on its next step. After a Host restart, the same
+reminder is injected when A's agent is rebuilt; while A is idle the message stays in its inbox
+until the next activity — it does not wake the session.
+
 ### The "Mark reviewed" action on the goal bar
 
 A `complete` goal is no longer hidden: it stays on the GoalBar as **Awaiting Review** with a check
@@ -943,6 +949,8 @@ the whole implementation.
     per-target timeout, and parallel fan-out;
   - `host.consult.js` — parallel scheduling for `consult_task`: skip busy targets, shape each
     result, aggregate the batch status (no goal, no `pending` / `reviews`);
+  - `host.review-notify.js` — review reminders: after a delivery returns / after an agent is
+    rebuilt, inject the pending-review list into A's session via `agent.inject` (no wake-up);
   - `host.control.js` — stop and wake: the `disarm → cancel(hook) → wait for real idle → pause`
     order, `stopping` on timeout, and resuming the original goal with a fresh ticket;
   - `host.message.js` — pure helpers (task/consult wrapping, target matching, assistant text);
@@ -980,6 +988,10 @@ the whole implementation.
   busy targets are skipped; multiple targets run in parallel and a partly-busy batch reports
   `partial`; timeout / user stop / cancellation never pass a half answer off as the reply; and
   the empty-question / missing-target / no-arrow / delivery-failure paths each explain themselves.
+- `test/review-notify-contract.mjs` — the review-reminder contract: the notice carries the
+  target / delivery time / excerpt / `reviews` usage; a live agent receives it and a duplicate
+  within 5 seconds is suppressed; it is injected after a `dispatch_task` delivery and after an
+  agent rebuild (restart recovery).
 - `test/control-contract.mjs` — the `control_task` contract: stop running / idle / timed-out /
   already-complete / cross-owner targets, the `hook` cancellation and "wait for idle before
   pause" order; wake `paused` and `active+disarmed`, refuse `complete` / `blocked` /
@@ -1184,6 +1196,7 @@ node test/dispatch-batch-contract.mjs
 node test/dispatch-restart-contract.mjs
 node test/report-contract.mjs
 node test/consult-contract.mjs
+node test/review-notify-contract.mjs
 node test/control-contract.mjs
 ```
 

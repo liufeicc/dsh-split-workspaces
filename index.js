@@ -91,6 +91,7 @@ import {
 } from './host.constants.js';
 import { adoptOrphanGoals } from './host.watch.js';
 import { errorText, noticeMessage } from './host.message.js';
+import { notifyReviewsPending } from './host.review-notify.js';
 import { PaneDispatchService } from './host.service.js';
 import { createConsultTool, createDispatchTool, createReportTool } from './host.tool.js';
 import { createControlTool } from './host.tool.control.js';
@@ -304,7 +305,27 @@ export function apply(ctx) {
     };
 
     const offs = [];
-    offs.push(ctx.on('agent/created', ({ agent }) => refresh(agent.id)));
+    offs.push(ctx.on('agent/created', ({ agent }) => {
+      refresh(agent.id);
+      /*
+       * 重启恢复：agent 重建后，`adoptOrphanGoals()` 可能刚从 complete goal 补出
+       * 审核账；等它完成，再把当前待审核清单注入这个会话。
+       *
+       * 只注入、不唤醒（`inject` 的语义）：A 空闲时消息留在 inbox，等它下次活动
+       * 时看到；A 正在跑则下一个 step 看到。用户明确选择温和版，不主动开回合。
+       */
+      void adoptOrphanGoals(ctx, service, agent.id)
+        .then(() => {
+          notifyReviewsPending(ctx, service, agent.id);
+        })
+        .catch(() => {
+          /*
+           * 认领失败也提醒：审核账可能已经落盘，只是这一轮没认出 complete goal。
+           * 宁可多提醒一次，也不要让 A 在重启后静默漏掉审核。
+           */
+          notifyReviewsPending(ctx, service, agent.id);
+        });
+    }));
     offs.push(ctx.on('agent/disposed', ({ agent }) => {
       const previous = scoped.get(agent.id);
       if (previous === undefined) return;
@@ -424,6 +445,7 @@ export {
 } from './host.tool.js';
 export { runConsult, runConsults } from './host.consult.js';
 export { runReport, runReports } from './host.report.js';
+export { notifyReviewsPending, reviewReminderText } from './host.review-notify.js';
 export { resumeBatch, stopBatch } from './host.control.js';
 export { controlDescription, createControlTool } from './host.tool.control.js';
 export {

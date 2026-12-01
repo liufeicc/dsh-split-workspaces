@@ -34,6 +34,16 @@ export const WORK_NOTE_MAX_CHARS = 2000;
 /** 清空时写入的占位文本：让模型知道旧说明已经失效，而不是继续遵守它。 */
 const CLEARED_TEXT = '[工作说明已清空，之前的工作说明不再生效。]';
 
+/**
+ * 说明节点离尾部超过这么多节点时，把它重新写到尾部。
+ *
+ * 为什么需要：工作说明是 `user/message`，注入之后会一直留在原来的位置。几百条消息
+ * 之后它已经离最新一轮很远，模型常常「看不到」——内容确实在请求里，但注意力在末尾。
+ * 每个回合开头把它替换成一条同文本的新节点，位置就回到最新的几条里，同时表面里
+ * 仍然只有一条（replace 会遮住旧的）。
+ */
+const REFRESH_DISTANCE = 20;
+
 /** DSH 主目录。 */
 function dshHome() {
   const home = process.env.DSH_HOME;
@@ -220,6 +230,27 @@ function appendWorkNote(session, text, replaceSeq) {
 }
 
 /**
+ * 把一条旧的工作说明节点替换成一条空消息（适配器会跳过空内容）。
+ *
+ * 用于把说明「搬到尾部」：replace 是原地替换，无法移动节点，只能先追加新的、
+ * 再把旧的清空，表面里才不会出现两份同时生效的说明。
+ *
+ * @param session - 目标会话。
+ * @param seq - 要清空的旧节点 seq。
+ */
+function tombstone(session, seq) {
+  session.append('user/message', {
+    id: randomUUID(),
+    role: 'user',
+    content: [],
+    source: { kind: 'work-note' },
+  }, {
+    surfaceOp: { op: 'replace', startSeq: seq, endSeq: seq },
+    sourceEventSeqs: [seq],
+  });
+}
+
+/**
  * 把一条工作说明同步到目标会话。
  *
  * 返回 null 表示无需改动；返回 `{ messageId }` 表示追加/替换了一条新消息，调用方
@@ -245,7 +276,27 @@ export function applyWorkNote(session, record) {
   const formatted = formatWorkNote(desired);
   if (found !== null) {
     const current = nodeText(found.event);
-    if (current === formatted) return null;
+    if (current === formatted) {
+      /*
+       * 文本没变，但位置可能已经很旧：离尾部太远就重新写到尾部，让模型在最新一轮
+       * 请求里仍然能注意到它。这是「同一份说明」的搬移，不是新增内容。
+       */
+      const nodes = session.surface?.nodes;
+      const index = Array.isArray(nodes) ? nodes.indexOf(found.seq) : -1;
+      if (Array.isArray(nodes) && index >= 0 && nodes.length - index > REFRESH_DISTANCE) {
+        /*
+         * 注意：`surfaceOp: replace` 是**原地替换**，新节点落在旧节点的位置，不会搬到
+         * 尾部。所以这里分两步：先在尾部追加一条新的，再把旧节点替换成一条空消息。
+         *
+         * 空 user/message 是合法的，两个 LLM 适配器都会跳过空内容；它在 surface 里
+         * 只留一个不可见的占位，不会出现在模型请求里。
+         */
+        const moved = appendWorkNote(session, formatted, null);
+        tombstone(session, found.seq);
+        return moved;
+      }
+      return null;
+    }
     return appendWorkNote(session, formatted, found.seq);
   }
   return appendWorkNote(session, formatted, null);

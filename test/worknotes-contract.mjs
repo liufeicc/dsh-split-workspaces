@@ -12,6 +12,8 @@ import { pathToFileURL } from 'node:url';
 
 import { check, freshHome, report } from './dispatch-harness.mjs';
 import { PaneDispatchService } from '../host.service.js';
+import { randomUUID } from 'node:crypto';
+
 import { applyWorkNote, formatWorkNote, installWorkNoteInjection } from '../host.worknotes.js';
 
 const require = createRequire(join(homedir(), '.dsh', 'profiles', 'web', 'package.json'));
@@ -72,6 +74,48 @@ check('清空后写入占位消息，旧规则不再出现',
     && JSON.stringify(clearedMessages).includes('工作说明已清空')
     && !JSON.stringify(clearedMessages).includes('新的规则'),
   JSON.stringify(clearedMessages));
+
+/*
+ * 位置刷新：说明文本没变、但节点离尾部太远时，搬到尾部；否则模型在长会话里
+ * 会「看不到」——内容在请求里，但注意力都在最新几条。
+ */
+{
+  const far = Session.create('s-far', []);
+  service.setWorkNote({ sessionId: 's-far', text: '位置刷新规则' });
+  const firstNote = applyWorkNote(far, service.workNoteOf('s-far'));
+  if (firstNote !== null) service.recordWorkNoteMessage('s-far', firstNote.messageId);
+  // 造 30 条普通消息，把说明挤到远处。
+  for (let index = 0; index < 30; index += 1) {
+    far.append('user/message', {
+      id: randomUUID(),
+      role: 'user',
+      content: [{ type: 'text', text: '填充 ' + String(index) }],
+      source: { kind: 'user' },
+    }, { surfaceOp: 'append' });
+  }
+  const beforeNodes = far.surface.nodes;
+  const farIndex = beforeNodes.indexOf(firstNote.seq);
+  check('说明节点被挤到离尾部很远的位置',
+    beforeNodes.length - farIndex > 20,
+    'index=' + String(farIndex) + ' total=' + String(beforeNodes.length));
+  const moved = applyWorkNote(far, service.workNoteOf('s-far'));
+  if (moved !== null) service.recordWorkNoteMessage('s-far', moved.messageId);
+  const afterNodes = far.surface.nodes;
+  check('文本没变但离尾部太远时，说明被搬到尾部',
+    moved !== null
+    && afterNodes[afterNodes.length - 1] === moved.seq
+    && !afterNodes.includes(firstNote.seq),
+    JSON.stringify(afterNodes.slice(-3)));
+  /*
+   * 搬移用「追加新节点 + 旧节点替换成空消息」实现；空消息在适配器里会被跳过，
+   * 所以真正带内容的说明仍然只有一条。
+   */
+  check('搬移之后带内容的工作说明仍然只有一条',
+    far.deriveMessages().filter((message) => message.source?.kind === 'work-note'
+      && JSON.stringify(message.content ?? '').includes('位置刷新规则')).length === 1);
+  const again = applyWorkNote(far, service.workNoteOf('s-far'));
+  check('已经在尾部时不再重复搬移', again === null);
+}
 
 check('没有工作说明时注入是 no-op',
   applyWorkNote(session, service.workNoteOf('s-missing')) === null);

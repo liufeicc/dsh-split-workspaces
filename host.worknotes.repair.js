@@ -1,0 +1,250 @@
+/**
+ * 修復舊版「工作說明」寫壞的會話日誌（啟動時自動執行一次）。
+ *
+ * ## 壞在哪
+ *
+ * 舊版把工作說明寫成 `developer/message`，資料裡帶 pre-step 的 `turn` / `step`。
+ * 但 pre-step 發生在 `step/start` **之前**，這條事件因此落在 turn 內、step 之外；
+ * 載入時 v4 關係校驗要求它「匹配一個打開的 turn 和 step」，於是整個會話打不開：
+ *
+ *   SessionFormatError: developer/message does not match an open turn and step
+ *
+ * ## 怎麼修
+ *
+ * 保留 seq / time / surfaceOp / sourceEventSeqs，只把這一行的 `type` + `data`
+ * 換成新版寫法（`user/message` + `source.kind = 'work-note'`）。seq 仍然連續、
+ * surface 鏈不變，不需要重排任何引用；改完之後模型也能真正看到說明。
+ *
+ * ## 為什麼放在啟動時
+ *
+ * 會話日誌只有在沒被 Host 打開時才能安全改寫（改寫等於換一個新 inode，舊的寫入
+ * 句柄會繼續往被替換掉的檔案追加）。插件在 `apply()` 階段跑，早於任何會話被載入，
+ * 所以順序是安全的；同時用一個標記檔保證只掃一次。
+ *
+ * @module @local/dsh-split-workspaces/host-worknotes-repair
+ */
+
+import { execFileSync } from 'node:child_process';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+
+/** 舊版工作說明正文裡的固定標記：只認這一類事件。 */
+const MARKER = '[工作说明';
+
+/** 新寫法使用的 source（與 host.worknotes.js 保持一致）。 */
+const WORK_NOTE_SOURCE = Object.freeze({ kind: 'work-note', form: 'instructions' });
+
+/** 修復記錄檔的版本；改寫規則時遞增，讓已修復的機器再跑一次。 */
+const REPAIR_VERSION = 1;
+
+/** DSH 主目錄。 */
+function dshHome() {
+  const home = process.env.DSH_HOME;
+  return home === undefined || home === '' ? join(homedir(), '.dsh') : home;
+}
+
+/** 修復記錄檔：存在且版本一致時跳過掃描。 */
+function markerPath() {
+  return join(dshHome(), 'storages', 'pane_work_notes_repair.json');
+}
+
+/**
+ * 這條事件是不是舊版寫入的工作說明。
+ *
+ * @param event - 解析後的事件。
+ * @returns 是就返回 true。
+ */
+function isLegacyWorkNote(event) {
+  if (event === null || typeof event !== 'object') return false;
+  if (event.type !== 'developer/message') return false;
+  const content = event.data?.message?.content;
+  if (!Array.isArray(content)) return false;
+  return content.some((block) => block !== null
+    && typeof block === 'object'
+    && block.type === 'text'
+    && typeof block.text === 'string'
+    && block.text.includes(MARKER));
+}
+
+/**
+ * 把一條舊事件改寫成新寫法。
+ *
+ * @param event - 舊事件。
+ * @returns 新事件（seq / time / surfaceOp / sourceEventSeqs 原樣保留）。
+ */
+function rewrite(event) {
+  const message = event.data.message;
+  return {
+    ...event,
+    type: 'user/message',
+    data: {
+      id: message.id,
+      role: 'user',
+      content: message.content,
+      source: { ...WORK_NOTE_SOURCE },
+    },
+  };
+}
+
+/**
+ * 解壓一份日誌為非空行。
+ *
+ * @param file - 日誌路徑。
+ * @returns 行陣列。
+ */
+function readLines(file) {
+  const text = execFileSync('zstdcat', [file], { maxBuffer: 512 * 1024 * 1024 }).toString('utf8');
+  return text.split('\n').filter((line) => line.trim() !== '');
+}
+
+/**
+ * 找出一個會話 id 對應的所有日誌檔。
+ *
+ * 會話目錄按工作區分組（`sessions/<workspace>/session-<id>/`），所以按 id 在
+ * 一層子目錄裡找，不做深層遞歸 —— 掃描面越小，啟動時越安全。
+ *
+ * @param sessionId - 會話 id。
+ * @returns 日誌檔路徑陣列。
+ */
+function logsOf(sessionId) {
+  const root = join(dshHome(), 'sessions');
+  const found = [];
+  let workspaces;
+  try {
+    workspaces = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return found;
+  }
+  for (const entry of workspaces) {
+    if (!entry.isDirectory()) continue;
+    const dir = join(root, entry.name, sessionId);
+    let files;
+    try {
+      files = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const file of files) {
+      if (/^session\.v\d+\.jsonl\.zstd$/.test(file)) found.push(join(dir, file));
+    }
+  }
+  return found;
+}
+
+/**
+ * 改寫一份日誌：逐行替換、校驗 seq 連續、原子替換並保留備份。
+ *
+ * @param file - 日誌路徑。
+ * @returns 改寫的事件數。
+ */
+function repairFile(file) {
+  const lines = readLines(file);
+  const out = [];
+  let legacy = 0;
+  let lastSeq = -1;
+  for (const line of lines) {
+    const event = JSON.parse(line);
+    const next = isLegacyWorkNote(event) ? rewrite(event) : event;
+    if (isLegacyWorkNote(event)) legacy += 1;
+    /*
+     * seq 必須嚴格連續。改寫不改變任何 seq，但寫盤前校驗一次：
+     * 真有問題就拋錯停下，而不是把壞檔案覆蓋回去。
+     */
+    if (typeof next.seq === 'number') {
+      if (lastSeq >= 0 && next.seq !== lastSeq + 1) {
+        throw new Error(`${file} 的 seq 不連續：${lastSeq} -> ${next.seq}`);
+      }
+      lastSeq = next.seq;
+    }
+    out.push(JSON.stringify(next));
+  }
+  if (legacy === 0) return 0;
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  copyFileSync(file, file + '.bak-worknote-' + stamp);
+
+  const tempDir = mkdtempSync(join(tmpdir(), 'worknote-repair-'));
+  const plain = join(tempDir, basename(file).replace(/\.zstd$/, ''));
+  const packed = plain + '.zstd';
+  try {
+    writeFileSync(plain, out.join('\n') + '\n', 'utf8');
+    execFileSync('zstd', ['-q', '-f', '-o', packed, plain], { maxBuffer: 64 * 1024 * 1024 });
+    /*
+     * 先複製到同目錄的臨時名再 rename：rename 在同一檔案系統內是原子的，
+     * 進程中途被殺只會留下上一份完整日誌。
+     */
+    const staged = file + '.tmp-' + process.pid;
+    copyFileSync(packed, staged);
+    renameSync(staged, file);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+  return legacy;
+}
+
+/**
+ * 掃描並修復所有「已設置工作說明」的會話日誌。
+ *
+ * 只掃這些會話：舊版的壞事件只可能由工作說明產生，掃全部 120+ 個會話純屬浪費。
+ *
+ * @param sessionIds - 已設置工作說明的會話 id。
+ * @param logger - 可選的 Host logger。
+ * @returns `{ scanned, repaired, events }` 統計。
+ */
+export function repairLegacyWorkNoteLogs(sessionIds, logger) {
+  const marker = markerPath();
+  try {
+    if (existsSync(marker)) {
+      const record = JSON.parse(readFileSync(marker, 'utf8'));
+      if (record?.version === REPAIR_VERSION) return { scanned: 0, repaired: 0, events: 0, skipped: true };
+    }
+  } catch {
+    /* 讀不懂標記檔就當沒修過，重跑一次 */
+  }
+
+  let scanned = 0;
+  let repaired = 0;
+  let events = 0;
+  let failures = 0;
+  for (const sessionId of sessionIds) {
+    for (const file of logsOf(sessionId)) {
+      scanned += 1;
+      try {
+        const count = repairFile(file);
+        if (count > 0) {
+          repaired += 1;
+          events += count;
+          logger?.info?.('split-workspaces: 已修复旧版工作说明日志 ' + file + '（' + String(count) + ' 条）');
+        }
+      } catch (error) {
+        failures += 1;
+        logger?.warn?.('split-workspaces: 修复 ' + file + ' 失败：' + (error?.message ?? error));
+      }
+    }
+  }
+
+  /*
+   * 有檔案修復失敗時不寫標記：下次啟動會再試一次，避免一次權限/IO 抖動
+   * 就把壞日誌永久留在那裡。
+   */
+  if (failures === 0) {
+    try {
+      mkdirSync(dirname(marker), { recursive: true });
+      writeFileSync(marker, JSON.stringify({ version: REPAIR_VERSION, at: Date.now(), scanned, repaired, events }, null, 2), 'utf8');
+    } catch {
+      /* 標記寫不進去只會讓下次啟動再掃一遍，不影響正確性 */
+    }
+  }
+  return { scanned, repaired, events, failures, skipped: false };
+}

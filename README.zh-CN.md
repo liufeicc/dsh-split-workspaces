@@ -865,6 +865,8 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
     整批状态聚合（不建 goal、不写 pending/reviews）；
   - `host.review-notify.js` —— 待审核提醒：交付结果返回后 / agent 重建后，
     用 `agent.inject` 把待审核清单注入 A 的会话（不主动唤醒空闲会话）；
+  - `host.worknotes.repair.js` —— 启动时修复被旧版写坏的会话日志（旧写法把
+    `developer/message` 落在 step 之外，会让整个会话打不开）；
   - `host.worknotes.js` —— 每张卡片的工作说明：落盘、按会话注入一条
     `user/message`（`source.kind = 'work-note'`、`form = 'instructions'`，与
     AGENTS.md 同一条通道，模型一定看得到），文字变化时用 surface replace 替换旧节点；
@@ -980,6 +982,9 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
 - `test/review-notify-contract.mjs` —— 待审核提醒的离线契约测试
   （`node test/review-notify-contract.mjs`）：提醒文案带目标/时间/摘要/`reviews` 用法；
   有 agent 时注入、5 秒内不重复；`dispatch_task` 交付后注入；agent 重建后恢复注入。
+- `test/worknote-repair-contract.mjs` —— 旧日志修复的离线契约测试
+  （`node test/worknote-repair-contract.mjs`）：旧 `developer/message` 改写成
+  `user/message`、seq/time/surfaceOp 原样保留、修过写标记、失败不写标记。
 - `test/worknotes-contract.mjs` —— 卡片工作说明的离线契约测试
   （`node test/worknotes-contract.mjs`）：保存/读回、2000 字截断、首次注入
   注入消息（`work-note` source）、修改后只保留最新一条、清空后写占位、无说明时 no-op，

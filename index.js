@@ -92,6 +92,7 @@ import {
 import { adoptOrphanGoals } from './host.watch.js';
 import { errorText, noticeMessage } from './host.message.js';
 import { installWorkNoteInjection } from './host.worknotes.js';
+import { repairLegacyWorkNoteLogs } from './host.worknotes.repair.js';
 import { notifyReviewsPending } from './host.review-notify.js';
 import { PaneDispatchService } from './host.service.js';
 import { createConsultTool, createDispatchTool, createReportTool } from './host.tool.js';
@@ -306,6 +307,16 @@ export function apply(ctx) {
     };
 
     const offs = [];
+    /*
+     * 舊版把工作說明寫成 developer/message，落在 turn 內、step 之外，會讓整個
+     * 會話載入失敗。這裡在 apply 階段、任何會話被載入之前修一次（只掃已設置
+     * 工作說明的會話，並用標記檔保證只跑一次）。
+     */
+    try {
+      repairLegacyWorkNoteLogs([...service.workNotes.keys()], ctx.logger);
+    } catch (error) {
+      ctx.logger?.warn?.('split-workspaces: 修复旧版工作说明日志失败：' + (error?.message ?? error));
+    }
     offs.push(installWorkNoteInjection(ctx, service));
     offs.push(ctx.on('agent/created', ({ agent }) => {
       refresh(agent.id);

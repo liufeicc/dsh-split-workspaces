@@ -966,6 +966,9 @@ the whole implementation.
     result, aggregate the batch status (no goal, no `pending` / `reviews`);
   - `host.review-notify.js` — review reminders: after a delivery returns / after an agent is
     rebuilt, inject the pending-review list into A's session via `agent.inject` (no wake-up);
+  - `host.worknotes.repair.js` — repairs session logs corrupted by the earlier
+    `developer/message` writer at startup (that event landed outside a step, so the whole
+    session refused to load);
   - `host.worknotes.js` — per-card work notes: persist them, inject one `user/message` per
     session (`source.kind = 'work-note'`, `form = 'instructions'` — the same channel as
     AGENTS.md, which the model is guaranteed to see), and replace the old node with a surface
@@ -1011,6 +1014,9 @@ the whole implementation.
   target / delivery time / excerpt / `reviews` usage; a live agent receives it and a duplicate
   within 5 seconds is suppressed; it is injected after a `dispatch_task` delivery and after an
   agent rebuild (restart recovery).
+- `test/worknote-repair-contract.mjs` — the legacy-log repair contract: the old
+  `developer/message` becomes `user/message`, seq/time/surfaceOp are preserved, a successful
+  repair writes the marker, and a failed one does not.
 - `test/worknotes-contract.mjs` — the per-card work-note contract: save/read back, 2000-char
   truncation, the injected message (`work-note` source), replacement keeps only the latest note,
   clearing writes a placeholder, and a missing note is a no-op.

@@ -333,7 +333,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_graphRenameInput:focus-visible{outline:2px solid var(--dsw-alias-accent-primary,var(--dshSplitWs-accent));outline-offset:1px}',
       '.dshSplitWs_graphRenameError{font-size:11.5px;line-height:17px;color:var(--dsw-alias-state-error-primary);word-break:break-word}',
       '.dshSplitWs_graphRenameActions{display:flex;align-items:center;justify-content:flex-end;gap:8px}',
-      '.dshSplitWs_graphRenameActions .dshSplitWs_button{width:auto;min-width:64px}',
+      '.dshSplitWs_graphRenameActions .dshSplitWs_button{width:auto;min-width:64px;justify-content:center;text-align:center;line-height:1}',
       '.dshSplitWs_graphWorkNotePanel{width:min(460px,100%)}',
       '.dshSplitWs_graphWorkNoteInput{min-height:150px;resize:vertical;line-height:19px}',
       '.dshSplitWs_graphWorkNoteCount{font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-secondary);text-align:right;margin-top:-2px}',

@@ -27,6 +27,10 @@ const service = harness.services.get('paneDispatch');
 check('服务暴露 noteDispatch / pullVisual', typeof service.noteDispatch === 'function' && typeof service.pullVisual === 'function');
 check('远端方法清单包含 pullVisual',
   Array.isArray(REMOTE_MARKERS.methods) && REMOTE_MARKERS.methods.some((item) => item.method === 'pullVisual'));
+check('远端方法清单包含工作说明的读/写/删',
+  ['readWorkNotes', 'setWorkNote', 'removeWorkNote']
+    .every((method) => REMOTE_MARKERS.methods.some((item) => item.method === method)),
+  JSON.stringify(REMOTE_MARKERS.methods.map((item) => item.method)));
 
 service.noteDispatch('session-a', ['session-b', 'session-c']);
 const first = service.pullVisual({ since: 0 });

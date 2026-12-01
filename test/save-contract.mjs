@@ -225,6 +225,17 @@ const cleaned = graphModel.sanitizeEdges([
 ], (id) => ['s-a', 's-b', 's-c', 's-d', 's-e'].includes(id));
 check('清洗后只留下合法树边', cleaned.map((edge) => edge.from + '>' + edge.to).join(',') === 's-a>s-b,s-a>s-c,s-d>s-e');
 check('清洗保留合法边的说明', cleaned[2].note === '说明');
+/*
+ * 回归：恢复保存的图时**不传**节点过滤函数。
+ *
+ * 会话表是异步到的，拿它过滤会把「暂时没列出来的会话」当成已删除；图被清空之后
+ * 空表又会被同步回 Host，把绑定永久抹掉。边只是两个会话 id，渲染不出来就不画，
+ * 不该在恢复阶段裁剪。
+ */
+const unfiltered = graphModel.sanitizeEdges([{ from: 's-x', to: 's-y' }]);
+check('不传节点过滤时，未知会话的边仍然保留',
+  unfiltered.length === 1 && unfiltered[0].from === 's-x' && unfiltered[0].to === 's-y',
+  JSON.stringify(unfiltered));
 
 // --- 4. 入口动作：Host 落盘 / 读回 / 清除 ------------------------------------------
 

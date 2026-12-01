@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道 —— 之前「刷新后箭头没了」查了两轮，卡住的
      * 正是「无法确认浏览器到底加载了哪一版」。
      */
-    const CLIENT_BUILD = '2026-12-01b';
+    const CLIENT_BUILD = '2026-12-01c';
 
     /** 把一个裸可观察源的 subscribe 包成 uSES 需要的稳定函数。 */
     function subscribeTo(source) {
@@ -1194,9 +1194,24 @@ window.__ModuleLoader__.load({
          * 所以在会话表到达之前，一次同步都不发。
          */
         const rosterReady = sessionState.ids.length > 0;
+        /*
+         * 图还没有权威来源时**一次都不发**。
+         *
+         * `graphReadyForSave` 在两个来源之一就绪后才为真：保存的布局里有图，或 Host
+         * 绑定表已经读回来。少了这道闸，刷新/重启时「会话表先到、图还没恢复」的那一小段
+         * 会算出一张空表并推给 Host，把服务端存好的箭头全清掉。
+         */
+        const graphReady = graphReadyForSave || savedGraphOwned.current;
+        /*
+         * 还有边指向查不到的卡片时不发。空表是最危险的同步：它等于「用户删光了箭头」。
+         * 会话表可能分批到，这时宁可这一轮不同步，等下一轮齐了再推。
+         */
+        const edgesResolvable = graphState.edges.every((edge) => graphCardById.has(edge.from)
+          && graphCardById.has(edge.to));
 
         useEffect(() => {
-          if (!rosterReady) return;
+          if (!rosterReady || !graphReady) return;
+          if (graphState.edges.length > 0 && !edgesResolvable) return;
           /*
            * `syncBindings` 返回 Promise。这里必须接住它：一个没人处理的 rejected
            * Promise 在浏览器里只会变成控制台的一条警告，界面上什么都不会发生 ——
@@ -1204,7 +1219,7 @@ window.__ModuleLoader__.load({
            * 失败原因由同步器自己写进 `dispatchState.error`，这里只负责不丢。
            */
           Promise.resolve(graphActions.syncBindings(bindings)).catch(() => undefined);
-        }, [bindings, graphActions, rosterReady]);
+        }, [bindings, graphActions, rosterReady, graphReady, edgesResolvable, graphState.edges.length]);
 
         /** 渲染一个窗格元素；`grow` 是它在分屏里占的比例（整块棋盘上只有一个窗格时为空）。 */
         const renderPane = (pane, grow) => {

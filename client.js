@@ -6,8 +6,8 @@
  * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
  * 重新拉取带 `immutable` 缓存的旧 chunk。
  *
- * 2026-12-01：构建标记推到 2026-12-01b（卡片工作说明；修复工作说明弹层按钮文字
- * 未居中的样式；Host 远端标记补上工作说明读写方法，解决 404）。
+ * 2026-12-01：构建标记推到 2026-12-01c（恢复保存的图时不再用会话表裁剪边；
+ * 同步绑定表前要求图已有权威来源且每条边两端都能解析，避免空表把 Host 绑定清空）。
  *
  * 它在 Web 界面里提供三样东西：
  *   1. 侧边栏的一行图标（`sidebar.panellist`），点开把主区切到本面板；
@@ -460,7 +460,15 @@ window.__ModuleLoader__.load({
         let staged = [];
         if (restored.graph !== null) {
           try {
-            const edges = mods.graphModel.sanitizeEdges(restored.graph.edges, context?.isValidGraphSession);
+            /*
+             * 恢复图时**不要**用会话表过滤边。
+             *
+             * 会话表是异步到的，且可能只覆盖已加载的工作区；拿它当过滤条件会把「暂时
+             * 没列出来的会话」当成「已删除」，于是整张图被清空，接着空表又被同步回
+             * Host，把服务端存好的绑定永久抹掉。边只是两个会话 id：目标会话真的没了，
+             * 卡片渲染不出来，箭头自然不显示，不需要在这里预先裁剪。
+             */
+            const edges = mods.graphModel.sanitizeEdges(restored.graph.edges);
             graphStore.setEdges(edges);
             graph = true;
             // 恢复「已拖入画布、还没连线」的节点；没有这个字段的旧布局按空处理。

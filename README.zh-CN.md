@@ -183,6 +183,14 @@
 - **删一条**：点箭头中点那个小叉。
 - **看内容**：点卡片打开这个会话的浮动窗口，可拖动、可输入，不会离开任务分派画布。
 
+### 工作说明（每张卡片）
+
+- 卡片右上角的文档图标打开「工作说明」，最多 2000 字；
+- 这段文字保存在 Host（`storages/pane_work_notes.json`），不是浏览器本地状态，换页面/重启后仍在；
+- 它属于**这个会话本身**，不需要连线：目标自己跑、任何 A 给它派任务或咨询，都会在每次模型请求前带上；
+- 修改后下一次模型请求生效；清空会写一条「工作说明已清空」的占位，旧规则不再生效；
+- 它不是 goal，不会触发完成/审核，也不影响会话标题与任务分派连接。
+
 ### 两条不变量（为什么是「树」）
 
 1. **不许成环**：A→B→A 没有任何意义，直接拒绝。
@@ -340,8 +348,12 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
 
 | 参数 | 说明 |
 |---|---|
-| `targets` | 要咨询的目标，最多 8 个；多目标并行，每个目标独立一轮 |
+| `targets` | 要咨询的目标，最多 8 个；多目标并行，每个目标独立一条咨询线 |
 | `question` | 问题正文。写清要它回答什么、看哪些文件/模块、给什么证据 |
+
+咨询**可以多轮**：如果目标在反问或要求澄清，A 读清问题后，把答案/补充信息作为新的
+`consult_task` 发回同一目标即可；目标会话会保留之前的上下文。建议最多 3 轮，之后要求
+结论或如实说明卡点。多轮不是自动的 —— 每一轮都由 A 决定是否继续。
 
 与 `report_task` 的区别：
 
@@ -357,7 +369,8 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
 
 - **忙就跳过**：目标正在跑一个回合时，本次咨询跳过（结果里标 `busy`），不排队、不打断；
   多目标时只跳过忙的那些，其余照常问；
-- **不建 goal、不审核**：咨询不是交付，回答完这一轮就停；
+- **不建 goal、不审核**：咨询不是交付，每一轮回答完就停；需要继续时由 A 再发一次
+  `consult_task`；
 - **允许目标修改文件**（用户明确选择）：包装里要求它说明「改了哪个文件、为什么改」；
   这只是提示词约束，真正的工具集仍由目标会话自己决定；
 - 单目标超时 20 分钟；超时/用户停止/取消时，已收到的文本进 `progress`，不冒充回答；
@@ -851,6 +864,8 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
     整批状态聚合（不建 goal、不写 pending/reviews）；
   - `host.review-notify.js` —— 待审核提醒：交付结果返回后 / agent 重建后，
     用 `agent.inject` 把待审核清单注入 A 的会话（不主动唤醒空闲会话）；
+  - `host.worknotes.js` —— 每张卡片的工作说明：落盘、按会话注入 `developer/message`，
+    文字变化时用 surface replace 替换旧节点；
   - `host.control.js` —— 停止与唤醒：`disarm → cancel(hook) → 等真正 idle → pause`
     的顺序、超时返回 `stopping`、唤醒原 goal 并重新开票；
   - `host.message.js` —— 分派链路上的纯函数（包装任务/咨询、匹配目标、取助手文本）；
@@ -963,6 +978,9 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
 - `test/review-notify-contract.mjs` —— 待审核提醒的离线契约测试
   （`node test/review-notify-contract.mjs`）：提醒文案带目标/时间/摘要/`reviews` 用法；
   有 agent 时注入、5 秒内不重复；`dispatch_task` 交付后注入；agent 重建后恢复注入。
+- `test/worknotes-contract.mjs` —— 卡片工作说明的离线契约测试
+  （`node test/worknotes-contract.mjs`）：保存/读回、2000 字截断、首次注入
+  `developer/message`、修改后只保留最新一条、清空后写占位、无说明时 no-op。
 - `test/control-contract.mjs` —— `control_task` 的离线契约测试
   （`node test/control-contract.mjs`）：停止正在跑 / 空闲 / 超时 / 已完成 / 越权的目标，
   断言 hook 停止与「先等 idle 再 pause」的顺序；唤醒 paused 与 active+disarmed，拒绝
@@ -1063,6 +1081,7 @@ node test/dispatch-restart-contract.mjs
 node test/report-contract.mjs
 node test/consult-contract.mjs
 node test/review-notify-contract.mjs
+node test/worknotes-contract.mjs
 node test/control-contract.mjs
 ```
 

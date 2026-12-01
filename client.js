@@ -687,6 +687,39 @@ window.__ModuleLoader__.load({
             return { ok: false, reason: mods.presets.errorText(reason) };
           }
         },
+        /**
+         * 读一张卡片的「工作说明」。
+         *
+         * 说明保存在 Host 的 `pane_work_notes.json`，不是浏览器本地状态；
+         * 打开弹层时按 session id 取一次，避免把全部说明都拉进界面。
+         *
+         * @param sessionId - 目标会话 id。
+         * @returns `{ ok: true, text }` 或 `{ ok: false, reason }`。
+         */
+        readWorkNote: async (sessionId) => {
+          if (typeof sessionId !== 'string' || sessionId === '') {
+            return { ok: false, reason: t('graph.renameInvalid') };
+          }
+          const result = await dispatchSync.loadWorkNotes([sessionId]);
+          if (result.ok !== true) return result;
+          const text = result.notes === undefined || result.notes === null ? '' : result.notes[sessionId];
+          return { ok: true, text: typeof text === 'string' ? text : '' };
+        },
+        /**
+         * 保存一张卡片的工作说明。
+         *
+         * @param sessionId - 目标会话 id。
+         * @param text - 工作说明正文；空串表示清空。
+         * @returns `{ ok: true }` 或 `{ ok: false, reason }`。
+         */
+        saveWorkNote: (sessionId, text) => dispatchSync.saveWorkNote(sessionId, text),
+        /**
+         * 清空一张卡片的工作说明。
+         *
+         * @param sessionId - 目标会话 id。
+         * @returns `{ ok: true }` 或 `{ ok: false, reason }`。
+         */
+        clearWorkNote: (sessionId) => dispatchSync.clearWorkNote(sessionId),
       };
 
       // 连接重建后 Host 的模式清单可能变了，重新读一次（技能库同理：目录可能刚被改过）。

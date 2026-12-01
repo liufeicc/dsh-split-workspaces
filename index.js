@@ -91,6 +91,7 @@ import {
 } from './host.constants.js';
 import { adoptOrphanGoals } from './host.watch.js';
 import { errorText, noticeMessage } from './host.message.js';
+import { installWorkNoteInjection } from './host.worknotes.js';
 import { notifyReviewsPending } from './host.review-notify.js';
 import { PaneDispatchService } from './host.service.js';
 import { createConsultTool, createDispatchTool, createReportTool } from './host.tool.js';
@@ -305,6 +306,7 @@ export function apply(ctx) {
     };
 
     const offs = [];
+    offs.push(installWorkNoteInjection(ctx, service));
     offs.push(ctx.on('agent/created', ({ agent }) => {
       refresh(agent.id);
       /*

@@ -235,6 +235,12 @@ permission.
   long-distance connection does not require scrolling first.
 - **See the content**: click a card to open that session in a floating window — draggable,
   accepting input, and leaving the design canvas in place.
+- **Work note (per card)**: the document icon on a card opens a 2000-character note. It is stored
+  on the Host (`storages/pane_work_notes.json`), belongs to the session itself, and is sent with
+  every model request — no arrow is required, and it applies whether the session runs on its own
+  or is addressed by any A. Editing it takes effect on the next request; clearing it writes a
+  "work note cleared" placeholder so the old rule stops applying. It is not a goal and does not
+  trigger review or change the title or delegation edges.
 - **Delete one**: click the small cross at the arrow's midpoint.
 - **Sessions, not panes**: the same session opened in two panes still has one card, and
   closing a pane never deletes an arrow. Only deleting the session drops its edges.
@@ -368,8 +374,14 @@ consult. The tool description lists each connection's title and note so the mode
 
 | Parameter | Meaning |
 |---|---|
-| `targets` | Targets to consult, at most 8; multiple targets run in parallel, each in its own turn |
+| `targets` | Targets to consult, at most 8; multiple targets run in parallel, each on its own line |
 | `question` | What to answer, which files / modules to look at, and what evidence to provide |
+
+A consult **can take multiple rounds**: if the target asks a clarifying question, A reads it and
+sends the answer / missing information back as a new `consult_task` to the same target; the
+target's session keeps the earlier context. Three rounds is a good practical ceiling; after that,
+ask for a conclusion or an honest statement of what is blocking. The loop is not automatic —
+A decides whether to continue after each round.
 
 Difference from `report_task`:
 
@@ -385,7 +397,8 @@ Boundaries:
 
 - **Busy targets are skipped**: if a target is running another turn, it is marked `busy` and
   skipped; the others still answer. Nothing is queued or interrupted;
-- **No goal, no review**: a consult is not a deliverable, and the target stops after that turn;
+- **No goal, no review**: a consult is not a deliverable, and each round stops after the answer;
+  A sends another `consult_task` when the conversation should continue;
 - **The target may modify files** (the user explicitly chose this): the wrapper asks it to state
   which files it changed and why. This is a prompt-level instruction, not a hard permission; the
   target's own toolset still decides what it can do;
@@ -951,6 +964,8 @@ the whole implementation.
     result, aggregate the batch status (no goal, no `pending` / `reviews`);
   - `host.review-notify.js` — review reminders: after a delivery returns / after an agent is
     rebuilt, inject the pending-review list into A's session via `agent.inject` (no wake-up);
+  - `host.worknotes.js` — per-card work notes: persist them, inject a `developer/message` per
+    session, and replace the old node with a surface replace when the text changes;
   - `host.control.js` — stop and wake: the `disarm → cancel(hook) → wait for real idle → pause`
     order, `stopping` on timeout, and resuming the original goal with a fresh ticket;
   - `host.message.js` — pure helpers (task/consult wrapping, target matching, assistant text);
@@ -992,6 +1007,9 @@ the whole implementation.
   target / delivery time / excerpt / `reviews` usage; a live agent receives it and a duplicate
   within 5 seconds is suppressed; it is injected after a `dispatch_task` delivery and after an
   agent rebuild (restart recovery).
+- `test/worknotes-contract.mjs` — the per-card work-note contract: save/read back, 2000-char
+  truncation, first `developer/message` injection, replacement keeps only the latest note,
+  clearing writes a placeholder, and a missing note is a no-op.
 - `test/control-contract.mjs` — the `control_task` contract: stop running / idle / timed-out /
   already-complete / cross-owner targets, the `hook` cancellation and "wait for idle before
   pause" order; wake `paused` and `active+disarmed`, refuse `complete` / `blocked` /
@@ -1197,6 +1215,7 @@ node test/dispatch-restart-contract.mjs
 node test/report-contract.mjs
 node test/consult-contract.mjs
 node test/review-notify-contract.mjs
+node test/worknotes-contract.mjs
 node test/control-contract.mjs
 ```
 

@@ -23,6 +23,7 @@ import {
 import { loadReviews, loadStore, makeTarget, saveReviews, saveStore } from './host.store.js';
 import { loadLayoutFile, saveLayoutFile } from './host.layout.js';
 import { loadTargets, saveTargets } from './host.targets.js';
+import { WORK_NOTE_MAX_CHARS, loadWorkNotes, saveWorkNotes } from './host.worknotes.js';
 import { classifyGoal } from './host.goal-state.js';
 
 /**
@@ -116,6 +117,13 @@ export class PaneDispatchService {
     for (const target of loadTargets()) {
       this.targets.set(target.id, target);
     }
+    /**
+     * 每张卡片的「工作说明」：`sessionId → { text, messageId, updatedAt }`。
+     *
+     * 它不属于某条箭头：同一个会话被多个 A 派单时，工作说明是会话自己的长期
+     * 工作方式，所有 A 共享。落盘在 `storages/pane_work_notes.json`。
+     */
+    this.workNotes = loadWorkNotes();
     /**
      * 已经结清过的派单（`ownerId\u0000targetId`）。
      *
@@ -712,6 +720,98 @@ export class PaneDispatchService {
     return entry;
   }
 
+  /**
+   * 取某个会话的工作说明记录。
+   *
+   * @param sessionId - 会话 id。
+   * @returns `{ text, messageId, updatedAt }` 或 undefined。
+   */
+  workNoteOf(sessionId) {
+    return typeof sessionId === 'string' && sessionId !== ''
+      ? this.workNotes.get(sessionId)
+      : undefined;
+  }
+
+  /**
+   * 注入后记录新的工作说明消息 id；文本没变时不重复落盘。
+   *
+   * @param sessionId - 会话 id。
+   * @param messageId - 新写入的 developer/message id。
+   */
+  recordWorkNoteMessage(sessionId, messageId) {
+    const record = this.workNoteOf(sessionId);
+    if (record === undefined || typeof messageId !== 'string' || messageId === '') return;
+    if (record.messageId === messageId) return;
+    record.messageId = messageId;
+    saveWorkNotes(this.workNotes);
+  }
+
+  /**
+   * 读一批会话的工作说明（客户端弹层打开时用）。
+   *
+   * @param request - `{ sessionIds?: string[] }`；省略时返回全部。
+   * @returns `{ ok: true, notes: { [sessionId]: text } }`。
+   */
+  readWorkNotes(request) {
+    const requested = Array.isArray(request?.sessionIds)
+      ? new Set(request.sessionIds.filter((id) => typeof id === 'string' && id !== ''))
+      : null;
+    const notes = {};
+    for (const [sessionId, record] of this.workNotes) {
+      if (requested !== null && !requested.has(sessionId)) continue;
+      notes[sessionId] = record.text;
+    }
+    return { ok: true, notes };
+  }
+
+  /**
+   * 保存一张卡片的工作说明。
+   *
+   * 保留旧的 `messageId`：下一次 `agent/pre-step` 会据此找到旧节点并替换，
+   * 不会在会话里留下两份同时生效的说明。
+   *
+   * @param request - `{ sessionId, text }`。
+   * @returns `{ ok: true, text }`（text 已按上限截断）。
+   */
+  setWorkNote(request) {
+    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : '';
+    if (sessionId === '') throw new Error('paneDispatch.setWorkNote 需要 sessionId');
+    const raw = typeof request.text === 'string' ? request.text.trim() : '';
+    const text = raw.slice(0, WORK_NOTE_MAX_CHARS);
+    const existing = this.workNotes.get(sessionId);
+    this.workNotes.set(sessionId, {
+      text,
+      messageId: existing === undefined ? '' : existing.messageId,
+      updatedAt: Date.now(),
+    });
+    saveWorkNotes(this.workNotes);
+    return { ok: true, text };
+  }
+
+  /**
+   * 删除一张卡片的工作说明。
+   *
+   * 记录保留到下一次注入：注入会用一条「已清空」占位替换旧说明，让模型知道旧规则
+   * 不再生效；这里不能直接把记录删掉，否则旧 developer/message 会一直留在 surface。
+   *
+   * @param request - `{ sessionId }`。
+   * @returns `{ ok: true }`。
+   */
+  removeWorkNote(request) {
+    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : '';
+    if (sessionId === '') throw new Error('paneDispatch.removeWorkNote 需要 sessionId');
+    const existing = this.workNotes.get(sessionId);
+    if (existing !== undefined) {
+      this.workNotes.set(sessionId, {
+        text: '',
+        messageId: existing.messageId,
+        updatedAt: Date.now(),
+      });
+      saveWorkNotes(this.workNotes);
+    }
+    return { ok: true };
+  }
+
   /** 插件卸载时清空，避免热重载留下上一份绑定。 */
   clear() {
     for (const key of [...this.pending.keys()]) this.forget(key);
@@ -722,5 +822,6 @@ export class PaneDispatchService {
     this.redirecting.clear();
     this.humanStopped.clear();
     this.reviews.clear();
+    this.workNotes.clear();
   }
 }

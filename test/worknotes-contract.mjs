@@ -1,0 +1,92 @@
+/**
+ * 「工作说明」契约测试。
+ *
+ * 覆盖：保存/读回、2000 字截断、首次注入、修改后替换、清空后占位、无说明时不动。
+ * 注入用真实的 DSH Session（空 seed）验证 developer/message 确实进入 deriveMessages。
+ */
+
+import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { check, freshHome, report } from './dispatch-harness.mjs';
+import { PaneDispatchService } from '../host.service.js';
+import { applyWorkNote, installWorkNoteInjection } from '../host.worknotes.js';
+
+const require = createRequire(join(homedir(), '.dsh', 'profiles', 'web', 'package.json'));
+const { Session } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session')).href);
+
+freshHome();
+const service = new PaneDispatchService({});
+check('初始没有工作说明', service.workNoteOf('s-b') === undefined);
+
+const saved = service.setWorkNote({ sessionId: 's-b', text: '  遇到多方案时先收集信息。  ' });
+check('保存时去掉首尾空白', saved.ok === true && saved.text === '遇到多方案时先收集信息。', JSON.stringify(saved));
+check('读回工作说明', service.readWorkNotes({ sessionIds: ['s-b'] }).notes['s-b'] === '遇到多方案时先收集信息。');
+
+const tooLong = service.setWorkNote({ sessionId: 's-b', text: 'x'.repeat(2100) });
+check('超过 2000 字会截断', tooLong.text.length === 2000, String(tooLong.text.length));
+
+// 重新构造服务，验证落盘读回。
+const reloaded = new PaneDispatchService({});
+check('工作说明会落盘并在重启后读回',
+  reloaded.workNoteOf('s-b')?.text === 'x'.repeat(2000),
+  JSON.stringify(reloaded.workNoteOf('s-b')?.text?.length));
+
+const session = Session.create('s-b', []);
+const first = applyWorkNote(session, service.workNoteOf('s-b'), 1, 1);
+check('首次注入会生成 developer 消息', first !== null && typeof first.messageId === 'string');
+if (first !== null) service.recordWorkNoteMessage('s-b', first.messageId);
+const firstMessages = session.deriveMessages();
+check('模型消息里能看到工作说明前缀',
+  firstMessages.some((message) => message.role === 'developer'
+    && JSON.stringify(message.content).includes('[工作说明 · 长期规则]')),
+  JSON.stringify(firstMessages.map((message) => message.role)));
+
+service.setWorkNote({ sessionId: 's-b', text: '新的规则' });
+const replaced = applyWorkNote(session, service.workNoteOf('s-b'), 1, 2);
+if (replaced !== null) service.recordWorkNoteMessage('s-b', replaced.messageId);
+const replacedMessages = session.deriveMessages();
+check('修改后只保留最新一条工作说明',
+  replaced !== null
+    && replacedMessages.filter((message) => message.role === 'developer').length === 1
+    && JSON.stringify(replacedMessages).includes('新的规则')
+    && !JSON.stringify(replacedMessages).includes('x'.repeat(20)),
+  JSON.stringify(replacedMessages.map((message) => message.role)));
+
+service.removeWorkNote({ sessionId: 's-b' });
+const cleared = applyWorkNote(session, service.workNoteOf('s-b'), 1, 3);
+if (cleared !== null) service.recordWorkNoteMessage('s-b', cleared.messageId);
+const clearedMessages = session.deriveMessages();
+check('清空后写入占位消息，旧规则不再出现',
+  cleared !== null
+    && JSON.stringify(clearedMessages).includes('工作说明已清空')
+    && !JSON.stringify(clearedMessages).includes('新的规则'),
+  JSON.stringify(clearedMessages));
+
+check('没有工作说明时注入是 no-op',
+  applyWorkNote(session, service.workNoteOf('s-missing'), 1, 4) === null);
+
+// 验证 index.js 用的 agent/pre-step 监听器确实把说明写进了会话。
+service.setWorkNote({ sessionId: 's-inject', text: '注入测试规则' });
+const injectedSession = Session.create('s-inject', []);
+const listeners = [];
+const fakeCtx = {
+  on(name, handler) {
+    if (name === 'agent/pre-step') listeners.push(handler);
+    return () => {};
+  },
+};
+installWorkNoteInjection(fakeCtx, service);
+const decision = await listeners[0](
+  { agent: { session: injectedSession }, turn: 1, step: 1 },
+  async () => ({ kind: 'enter', messages: [] }),
+);
+check('pre-step 监听器会注入工作说明',
+  decision.kind === 'enter'
+    && injectedSession.deriveMessages().some((message) => message.role === 'developer'
+      && JSON.stringify(message.content).includes('注入测试规则')),
+  JSON.stringify(injectedSession.deriveMessages().map((message) => message.role)));
+
+report();

@@ -80,6 +80,9 @@ window.__ModuleLoader__.load({
       descriptorFor('listTargets', 'PaneTargetsListRequest'),
       descriptorFor('addTarget', 'PaneTargetAddRequest'),
       descriptorFor('removeTarget', 'PaneTargetRemoveRequest'),
+      descriptorFor('readWorkNotes', 'PaneWorkNotesReadRequest'),
+      descriptorFor('setWorkNote', 'PaneWorkNoteSetRequest'),
+      descriptorFor('removeWorkNote', 'PaneWorkNoteRemoveRequest'),
       descriptorFor('readLayout', 'PaneLayoutReadRequest'),
       descriptorFor('writeLayout', 'PaneLayoutWriteRequest'),
     ];
@@ -501,6 +504,80 @@ window.__ModuleLoader__.load({
             if (!result.ok) {
               const message = result.error === undefined || result.error === null ? 'removeTarget failed' : result.error.message;
               return { ok: false, reason: message };
+            }
+            return { ok: true };
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+        },
+
+        async loadWorkNotes(sessionIds) {
+          let service;
+          try {
+            service = await waitForService(getService);
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+          if (service === undefined || service === null) return { ok: false, reason: 'notMounted' };
+          try {
+            const result = await service.readWorkNotes({ sessionIds });
+            if (result === undefined || result === null) return { ok: false, reason: 'notMounted' };
+            if (!result.ok) {
+              return { ok: false, reason: result.error === undefined || result.error === null ? 'readWorkNotes failed' : result.error.message };
+            }
+            const value = result.value === undefined || result.value === null ? {} : result.value;
+            return { ok: true, notes: value.notes === undefined || value.notes === null ? {} : value.notes };
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+        },
+
+        /**
+         * 保存一张卡片的工作说明。
+         *
+         * @param sessionId - 目标会话 id。
+         * @param text - 工作说明正文。
+         * @returns `{ ok, reason? }`。
+         */
+        async saveWorkNote(sessionId, text) {
+          let service;
+          try {
+            service = await waitForService(getService);
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+          if (service === undefined || service === null) return { ok: false, reason: 'notMounted' };
+          try {
+            const result = await service.setWorkNote({ sessionId, text });
+            if (result === undefined || result === null) return { ok: false, reason: 'notMounted' };
+            if (!result.ok) {
+              return { ok: false, reason: result.error === undefined || result.error === null ? 'setWorkNote failed' : result.error.message };
+            }
+            return { ok: true };
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+        },
+
+        /**
+         * 清空一张卡片的工作说明。
+         *
+         * @param sessionId - 目标会话 id。
+         * @returns `{ ok, reason? }`。
+         */
+        async clearWorkNote(sessionId) {
+          let service;
+          try {
+            service = await waitForService(getService);
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+          if (service === undefined || service === null) return { ok: false, reason: 'notMounted' };
+          try {
+            const result = await service.removeWorkNote({ sessionId });
+            if (result === undefined || result === null) return { ok: false, reason: 'notMounted' };
+            if (!result.ok) {
+              return { ok: false, reason: result.error === undefined || result.error === null ? 'removeWorkNote failed' : result.error.message };
             }
             return { ok: true };
           } catch (reason) {

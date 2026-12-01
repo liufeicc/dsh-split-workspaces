@@ -8,7 +8,8 @@
  *
  * 它与 `report_task` 的本质区别：
  *   - `report_task` 是旁注：读 B 的历史、另起一次模型请求，不落地、没有工具；
- *   - `consult_task` 是对话：问题与回答都写进 B 的会话日志，用户看得到，B 能动手核实。
+ *   - `consult_task` 是对话：问题与回答都写进 B 的会话日志，用户看得到，B 能动手核实；
+ *     咨询可以多轮，B 反问后 A 可以用新的 consult_task 补充信息，B 保留上文。
  *
  * 它与 `dispatch_task` 的本质区别：
  *   - 派单会建 goal、进入交付/审核状态机；
@@ -104,7 +105,9 @@ export async function runConsult(ctx, binding, question, options = {}) {
       status,
       reply: status === 'ok' ? outcome.reply : '',
       progress: status === 'ok' ? '' : outcome.progress,
-      note: noteOf(status, outcome.reason, timeoutMs),
+      note: status === 'ok'
+        ? '如果目标在反问或要求澄清，回答后再次调用 consult_task 继续；目标会保留之前的上下文。'
+        : noteOf(status, outcome.reason, timeoutMs),
     };
   } catch (error) {
     return {

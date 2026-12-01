@@ -2,7 +2,7 @@
  * `consult_task` 的契约测试。
  *
  * 重点不是「回答得对不对」，而是这几条不能退化的边界：
- *   - 真的投递进目标会话（`prompt`），而不是旁注请求；
+ *   - 真的投递进目标会话（`prompt`），而不是旁注请求；可以多轮，第二轮仍投递到同一目标；
  *   - 不创建 goal、不写 pending / reviews；
  *   - 目标忙时跳过，不排队、不污染它正在做的事；
  *   - 多目标并行，一个忙/失败不影响其他目标；
@@ -81,9 +81,13 @@ check('咨询包装允许读文件/改文件，但要求说明改了什么', (()
   const text = host.wrapConsult('查一下', 'A 会话');
   return text.includes('读文件') && text.includes('修改文件') && text.includes('为什么改');
 })());
-check('咨询包装要求给依据、不许反问', (() => {
+check('咨询包装要求给依据，并允许多轮反问', (() => {
   const text = host.wrapConsult('查一下', '');
-  return text.includes('另一个会话') && text.includes('依据') && text.includes('不要反问');
+  return text.includes('另一个会话')
+    && text.includes('依据')
+    && text.includes('可以多轮')
+    && text.includes('可以反问')
+    && !text.includes('不要反问');
 })());
 
 {
@@ -107,6 +111,7 @@ check('咨询包装要求给依据、不许反问', (() => {
     && context.consultTool.description.includes('不进入待审核'));
   check('描述把「派活」指向 dispatch_task', context.consultTool.description.includes('dispatch_task'));
   check('描述把「审阅历史」指向 report_task', context.consultTool.description.includes('report_task'));
+  check('描述说明咨询可以多轮', context.consultTool.description.includes('多轮'));
 }
 
 {
@@ -150,6 +155,29 @@ check('咨询包装要求给依据、不许反问', (() => {
     JSON.stringify(value));
   check('咨询不写 pending', context.service.pending.size === 0);
   check('咨询不写 reviews', context.service.reviews.size === 0);
+
+  /*
+   * 第二轮：目标上一轮如果反问了，A 可以把补充信息作为新的 consult_task 发回去。
+   * 每次调用都是同一目标会话里的一条新用户消息，历史自然保留。
+   */
+  const second = call(context, {
+    targets: ['技术专家'],
+    question: '补充：我说的是 MMC5 的 mapper 寄存器，不是 CPU 寄存器。',
+  });
+  await settle();
+  check('第二轮咨询会重新投递到同一目标',
+    context.promptCalls.length === 2
+    && context.promptCalls[1].request.sessionId === 's-b'
+    && context.promptCalls[1].request.content[0].text.includes('补充：'),
+    JSON.stringify(context.promptCalls.map((item) => item.request.sessionId)));
+  const secondRpc = context.promptCalls[1].request.requestId;
+  context.emit('s-b', userEvent(4, secondRpc));
+  context.emit('s-b', assistantEvent(5, '按 mapper 寄存器理解，答案在 src/mapper.ts:42。'));
+  context.emit('s-b', turnEndEvent(6, 'completed'));
+  const secondValue = await second;
+  check('第二轮咨询正常返回回答',
+    secondValue.status === 'ok' && secondValue.results[0].reply.includes('mapper'),
+    JSON.stringify(secondValue));
 }
 
 // ────────────────────────── 忙目标跳过 ──────────────────────────

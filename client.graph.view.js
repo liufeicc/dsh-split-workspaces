@@ -265,6 +265,23 @@ window.__ModuleLoader__.load({
         }));
     }
 
+    /** 工作说明按钮的图标：一页带横线的文档，和改名/删除的小圆点区分开。 */
+    function workNoteIcon() {
+      return h('svg', { width: 11, height: 11, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
+        h('path', {
+          d: 'M4 2.5h5.5L12 5v8.5H4z',
+          stroke: 'currentColor',
+          strokeWidth: 1.2,
+          strokeLinejoin: 'round',
+        }),
+        h('path', {
+          d: 'M6 6.5h4M6 9h4M6 11.5h2.5',
+          stroke: 'currentColor',
+          strokeWidth: 1.1,
+          strokeLinecap: 'round',
+        }));
+    }
+
     /** 工作区行右侧的「创建员工」图标：人形加号。 */
     function createTargetIcon() {
       return h('svg', { width: 13, height: 13, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
@@ -716,6 +733,156 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 一张卡片的「工作说明」弹层。
+     *
+     * 说明由 Host 持久化，并在目标会话的每次模型请求前注入；这里只负责编辑。
+     * 文本为空时保存等同清空，界面会显示一条「已清空」的开发者占位消息。
+     *
+     * @param props - `{ request, onLoad, onSave, onClear, onClose, t, css, cx }`。
+     * @returns React 元素。
+     */
+    function GraphWorkNoteDialog(props) {
+      const { request, onLoad, onSave, onClear, onClose, t, css, cx } = props;
+      const [draft, setDraft] = useState('');
+      const [busy, setBusy] = useState(false);
+      const [loading, setLoading] = useState(true);
+      const [error, setError] = useState(null);
+      const textareaRef = useRef(null);
+      useEffect(() => {
+        let alive = true;
+        setLoading(true);
+        setError(null);
+        void Promise.resolve(onLoad(request.sessionId))
+          .then((result) => {
+            if (!alive) return;
+            if (result !== undefined && result !== null && result.ok === true) {
+              setDraft(typeof result.text === 'string' ? result.text : '');
+            } else {
+              setError(result !== undefined && result !== null && typeof result.reason === 'string'
+                ? result.reason
+                : t('graph.workNoteFailed'));
+            }
+          })
+          .catch((reason) => {
+            if (!alive) return;
+            setError(reason instanceof Error ? reason.message : t('graph.workNoteFailed'));
+          })
+          .finally(() => {
+            if (alive) setLoading(false);
+          });
+        return () => { alive = false; };
+      }, [request.sessionId, onLoad, t]);
+      useEffect(() => {
+        const node = textareaRef.current;
+        if (loading || node === null || node === undefined) return;
+        if (typeof node.focus === 'function') node.focus();
+      }, [loading]);
+      const save = async () => {
+        if (busy) return;
+        const text = draft.trim();
+        if (text.length > 2000) {
+          setError(t('graph.workNoteTooLong'));
+          return;
+        }
+        setBusy(true);
+        setError(null);
+        try {
+          const result = await onSave(request.sessionId, text);
+          if (result !== undefined && result !== null && result.ok === true) {
+            onClose();
+            return;
+          }
+          setError(result !== undefined && result !== null && typeof result.reason === 'string'
+            ? result.reason
+            : t('graph.workNoteFailed'));
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : t('graph.workNoteFailed'));
+        } finally {
+          setBusy(false);
+        }
+      };
+      const clear = async () => {
+        if (busy) return;
+        setBusy(true);
+        setError(null);
+        try {
+          const result = await onClear(request.sessionId);
+          if (result !== undefined && result !== null && result.ok === true) {
+            onClose();
+            return;
+          }
+          setError(result !== undefined && result !== null && typeof result.reason === 'string'
+            ? result.reason
+            : t('graph.workNoteFailed'));
+        } catch (reason) {
+          setError(reason instanceof Error ? reason.message : t('graph.workNoteFailed'));
+        } finally {
+          setBusy(false);
+        }
+      };
+      return h('div', {
+        key: 'work-note-backdrop',
+        className: css.graphRenameBackdrop,
+        onPointerDown: (event) => {
+          event.stopPropagation();
+          if (!busy) onClose();
+        },
+      },
+        h('div', {
+          key: 'work-note-panel',
+          className: cx(css.graphRenamePanel, css.graphWorkNotePanel),
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': t('graph.workNoteTitle'),
+          onPointerDown: (event) => event.stopPropagation(),
+          onClick: (event) => event.stopPropagation(),
+        },
+          h('div', { key: 'title', className: css.graphRenameTitle }, t('graph.workNoteTitle')),
+          h('div', { key: 'hint', className: css.graphRenameHint }, t('graph.workNoteHint')),
+          h('textarea', {
+            key: 'input',
+            className: cx(css.graphRenameInput, css.graphWorkNoteInput),
+            ref: textareaRef,
+            value: draft,
+            maxLength: 2000,
+            rows: 8,
+            placeholder: t('graph.workNotePlaceholder'),
+            disabled: busy || loading,
+            'aria-label': t('graph.workNoteTitle'),
+            onChange: (event) => setDraft(event.target.value),
+          }),
+          h('div', { key: 'count', className: css.graphWorkNoteCount },
+            t('graph.workNoteCount', { count: draft.length })),
+          error === null ? null : h('div', {
+            key: 'error',
+            className: css.graphRenameError,
+            role: 'alert',
+          }, error),
+          h('div', { key: 'actions', className: css.graphRenameActions },
+            h('button', {
+              key: 'save',
+              type: 'button',
+              className: cx(css.button, css.primary),
+              disabled: busy || loading,
+              onClick: () => { void save(); },
+            }, busy ? t('graph.workNoteSaving') : t('graph.workNoteSave')),
+            draft.trim() === '' ? null : h('button', {
+              key: 'clear',
+              type: 'button',
+              className: css.button,
+              disabled: busy || loading,
+              onClick: () => { void clear(); },
+            }, t('graph.workNoteClear')),
+            h('button', {
+              key: 'cancel',
+              type: 'button',
+              className: css.button,
+              disabled: busy,
+              onClick: onClose,
+            }, t('graph.workNoteCancel')))));
+    }
+
+    /**
      * 一条边的几何：起点在源卡片右边缘中点，终点在目标卡片左边缘偏里一点。
      *
      * 用三次贝塞尔而不是直线：树里同一层到下一层经常有纵向偏移，直线会从卡片
@@ -792,6 +959,20 @@ window.__ModuleLoader__.load({
        * 输入、校验与错误提示只有一套。
        */
       const [renameTarget, setRenameTarget] = useState(null);
+      /**
+       * 工作说明弹层的目标：`{ sessionId, title }`。
+       *
+       * 与改名弹层分开：一个是改显示名，一个是写长期规则；两者可以同时存在，
+       * 但同一时刻只打开一个。
+       */
+      const [workNoteTarget, setWorkNoteTarget] = useState(null);
+      const openWorkNote = useCallback((sessionId, title) => {
+        if (typeof sessionId !== 'string' || sessionId === '') return;
+        setEditing(null);
+        setRejectCode(null);
+        setWorkNoteTarget({ sessionId, title: typeof title === 'string' && title !== '' ? title : sessionId });
+      }, []);
+      const closeWorkNote = useCallback(() => setWorkNoteTarget(null), []);
       const openRename = useCallback((sessionId, title) => {
         if (typeof sessionId !== 'string' || sessionId === '') return;
         setEditing(null);
@@ -1006,6 +1187,10 @@ window.__ModuleLoader__.load({
          * 判断只在**一处**，卡片与左侧列表用的是同一份数据。
          */
         const canRenameCard = canRename && card.renameable !== false;
+        /** 工作说明只依赖 Host 的读写方法；老 Host 没挂上时按钮不出现。 */
+        const canWorkNoteCard = typeof actions.readWorkNote === 'function'
+          && typeof actions.saveWorkNote === 'function'
+          && typeof actions.clearWorkNote === 'function';
         /*
          * 「待连线」以布局结果为准，而不是看 staged 集合：会话连上箭头之后仍会留在
          * 集合里（删掉箭头要能回到待连线），但布局已经把它当成树节点，卡片就不该
@@ -1014,6 +1199,7 @@ window.__ModuleLoader__.load({
         const isStaged = item.staged === true;
         /** 这张卡片右上角有没有动作按钮；有的话正文要给按钮让出一列，标题不会被压住。 */
         const hasActions = canRenameCard
+          || canWorkNoteCard
           || isStaged
           || (card.target === true && typeof actions.deleteSession === 'function');
         const label = card.label === undefined || card.label === '' ? t('pane.untitled') : card.label;
@@ -1088,6 +1274,23 @@ window.__ModuleLoader__.load({
                       openRename(card.key, card.renameTitle);
                     },
                   }, renameIcon())
+                : null,
+              canWorkNoteCard
+                ? h('button', {
+                    key: 'work-note',
+                    type: 'button',
+                    className: css.graphCardWorkNote,
+                    title: t('graph.workNote'),
+                    'aria-label': t('graph.workNoteNamed', { title: label }),
+                    onPointerDown: (event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                    },
+                    onClick: (event) => {
+                      event.stopPropagation();
+                      openWorkNote(card.key, label);
+                    },
+                  }, workNoteIcon())
                 : null,
               /*
                * 待连线卡片右上角的「移出画布」。连上箭头之后它就不再是待连线，
@@ -1447,6 +1650,19 @@ window.__ModuleLoader__.load({
                 request: renameTarget,
                 onSubmit: actions.renameSession,
                 onClose: closeRename,
+                t,
+                css,
+                cx,
+              }),
+          workNoteTarget === null
+            ? null
+            : h(GraphWorkNoteDialog, {
+                key: 'work-note',
+                request: workNoteTarget,
+                onLoad: actions.readWorkNote,
+                onSave: actions.saveWorkNote,
+                onClear: actions.clearWorkNote,
+                onClose: closeWorkNote,
                 t,
                 css,
                 cx,

@@ -26,6 +26,7 @@
     "host.report.js",
     "host.consult.js",
     "host.review-notify.js",
+    "host.worknotes.js",
     "host.wait.js",
     "host.batch.js",
     "host.redirect.js",

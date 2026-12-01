@@ -298,6 +298,8 @@ try {
     blankCard !== undefined && findAll(blankCard, (node) => hasClass(node, cssOf.graphCardRename)).length === 0);
   check('未命名会话的卡片仍然有「移出画布」按钮',
     blankCard !== undefined && findAll(blankCard, (node) => hasClass(node, cssOf.graphCardRemove)).length === 1);
+  check('每张卡片都有「工作说明」入口',
+    blankCard !== undefined && findAll(blankCard, (node) => hasClass(node, cssOf.graphCardWorkNote)).length === 1);
 
   const refused = await untitledOpen.graph.props.actions.renameSession('s-blank', '新名字');
   check('动作层直接拒绝未命名会话', refused !== undefined && refused.ok === false && String(refused.reason).includes('未命名'),

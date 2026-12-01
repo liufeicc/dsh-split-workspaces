@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道 —— 之前「刷新后箭头没了」查了两轮，卡住的
      * 正是「无法确认浏览器到底加载了哪一版」。
      */
-    const CLIENT_BUILD = '2026-11-26b';
+    const CLIENT_BUILD = '2026-12-01a';
 
     /** 把一个裸可观察源的 subscribe 包成 uSES 需要的稳定函数。 */
     function subscribeTo(source) {
@@ -1635,6 +1635,13 @@ window.__ModuleLoader__.load({
             removeEdge: graphActions.removeEdge,
             // 少了这一行：编辑器打开后点「保存」会调一个 undefined —— 什么都不发生。
             setNote: graphActions.setNote,
+            /*
+             * 卡片工作说明：Host 持久化，并在会话每次模型请求前注入。
+             * 旧部署没有这三个方法时，卡片上的文档图标不渲染。
+             */
+            readWorkNote: graphActions.readWorkNote,
+            saveWorkNote: graphActions.saveWorkNote,
+            clearWorkNote: graphActions.clearWorkNote,
             /*
              * 改卡片名称：走平台官方重命名（GraphActions 在 client.js 里实现）。
              * 画布卡片与左侧选择器共用它；旧部署没有这个方法时，两处的铅笔图标

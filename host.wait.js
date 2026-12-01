@@ -24,6 +24,70 @@ import {
 import { classifyGoal, liveAgent } from './host.goal-state.js';
 import { assistantText, errorText, wrapConsult, wrapTask } from './host.message.js';
 
+/** 从一条派生消息里拼出纯文本块；没有文本时返回空串。 */
+function messageText(message) {
+  const content = message?.content;
+  if (!Array.isArray(content)) return '';
+  const parts = [];
+  for (const block of content) {
+    if (block === null || typeof block !== 'object') continue;
+    if (block.type !== 'text' || typeof block.text !== 'string') continue;
+    if (block.text.trim() === '') continue;
+    parts.push(block.text);
+  }
+  return parts.join('\n').trim();
+}
+
+/**
+ * 从目标会话的历史里取最后一条 assistant 文本。
+ *
+ * 为什么需要它：`waitForGoal()` 只从**实时** `session/event` 收集文本。如果 A 进入
+ * 等待时 goal 已经 complete（典型场景：A 等满 5 分钟切片，B 在两次调用之间完成，
+ * A 再续等），`settleIfTerminal()` 会立即返回，而 `lastText` 还是空串 —— 结论明明
+ * 在 B 的历史里，却被丢掉了。
+ *
+ * 优先从当前 surface 反向找：surface 节点就是模型可见的消息来源，量级远小于整份
+ * 事件日志；找不到时再退回 `deriveMessages()`（已有缓存）。两条路都失败就返回空串，
+ * 绝不为了恢复一句话去重新解析整份 zstd 日志。
+ *
+ * @param session - 目标会话对象（`agent.session`）。
+ * @returns 最后一条非空 assistant 文本，没有时返回空串。
+ */
+export function lastAssistantText(session) {
+  if (session === undefined || session === null) return '';
+  const nodes = session.surface === undefined || session.surface === null
+    ? undefined
+    : session.surface.nodes;
+  if (Array.isArray(nodes) && typeof session.eventAt === 'function') {
+    for (let index = nodes.length - 1; index >= 0; index -= 1) {
+      try {
+        const event = session.eventAt(nodes[index]);
+        if (event === undefined || event === null || event.type !== 'assistant/message') continue;
+        const text = assistantText(event.data);
+        if (text !== '') return text;
+      } catch {
+        /* 单条事件读不出来就继续往前找 */
+      }
+    }
+  }
+  if (typeof session.deriveMessages === 'function') {
+    try {
+      const messages = session.deriveMessages();
+      if (Array.isArray(messages)) {
+        for (let index = messages.length - 1; index >= 0; index -= 1) {
+          const message = messages[index];
+          if (message === undefined || message === null || message.role !== 'assistant') continue;
+          const text = messageText(message);
+          if (text !== '') return text;
+        }
+      }
+    } catch {
+      /* 派生失败时保持空串；调用方仍能把 status 告诉 A */
+    }
+  }
+  return '';
+}
+
 /**
  * 把「最后一段助手文本」按结束状态分成**交付结论**与**过程稿**。
  *
@@ -217,6 +281,16 @@ export function waitForGoal(ctx, agent, signal, options) {
     let off = () => {};
     const finish = (outcome) => {
       if (settled) return;
+      /*
+       * 只在「真正交付」且实时文本为空时恢复历史。`running` 切片不读历史：
+       * 它只是过程稿，恢复旧结论会误导 A 以为 B 已经做完。
+       */
+      let final = outcome;
+      if ((final.status === 'complete' || final.status === 'completed') && final.reply === '') {
+        const live = liveAgent(ctx, agent);
+        const recovered = lastAssistantText(live === undefined ? undefined : live.session);
+        if (recovered !== '') final = { ...final, reply: recovered };
+      }
       settled = true;
       if (timer !== null) clearTimeout(timer);
       try {
@@ -225,7 +299,7 @@ export function waitForGoal(ctx, agent, signal, options) {
         /* 取消订阅失败不该盖住结果 */
       }
       signal.removeEventListener('abort', onAbort);
-      resolve(outcome);
+      resolve(final);
     };
     const onAbort = () => finish(goalOutcome('cancelled', lastText, '', '', rounds()));
     /**

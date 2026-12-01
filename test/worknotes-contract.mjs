@@ -12,7 +12,7 @@ import { pathToFileURL } from 'node:url';
 
 import { check, freshHome, report } from './dispatch-harness.mjs';
 import { PaneDispatchService } from '../host.service.js';
-import { applyWorkNote, installWorkNoteInjection } from '../host.worknotes.js';
+import { applyWorkNote, formatWorkNote, installWorkNoteInjection } from '../host.worknotes.js';
 
 const require = createRequire(join(homedir(), '.dsh', 'profiles', 'web', 'package.json'));
 const { Session } = await import(pathToFileURL(require.resolve('@deepseek-ai/dsh-session')).href);
@@ -35,28 +35,36 @@ check('工作说明会落盘并在重启后读回',
   JSON.stringify(reloaded.workNoteOf('s-b')?.text?.length));
 
 const session = Session.create('s-b', []);
-const first = applyWorkNote(session, service.workNoteOf('s-b'), 1, 1);
-check('首次注入会生成 developer 消息', first !== null && typeof first.messageId === 'string');
+const first = applyWorkNote(session, service.workNoteOf('s-b'));
+check('首次注入会生成注入消息', first !== null && typeof first.messageId === 'string');
 if (first !== null) service.recordWorkNoteMessage('s-b', first.messageId);
 const firstMessages = session.deriveMessages();
 check('模型消息里能看到工作说明前缀',
-  firstMessages.some((message) => message.role === 'developer'
+  firstMessages.some((message) => message.role === 'user'
     && JSON.stringify(message.content).includes('[工作说明 · 长期规则]')),
   JSON.stringify(firstMessages.map((message) => message.role)));
+/*
+ * 通道必须是 agent-instructions 同款：user/message + source.kind 自定义 +
+ * form: 'instructions'。developer/message 走的是工具增删通道，实测模型看不到。
+ */
+check('注入消息带 work-note source 且 form 为 instructions',
+  firstMessages.some((message) => message.source?.kind === 'work-note'
+    && message.source?.form === 'instructions'),
+  JSON.stringify(firstMessages.map((message) => message.source)));
 
 service.setWorkNote({ sessionId: 's-b', text: '新的规则' });
-const replaced = applyWorkNote(session, service.workNoteOf('s-b'), 1, 2);
+const replaced = applyWorkNote(session, service.workNoteOf('s-b'));
 if (replaced !== null) service.recordWorkNoteMessage('s-b', replaced.messageId);
 const replacedMessages = session.deriveMessages();
 check('修改后只保留最新一条工作说明',
   replaced !== null
-    && replacedMessages.filter((message) => message.role === 'developer').length === 1
+    && replacedMessages.filter((message) => message.source?.kind === 'work-note').length === 1
     && JSON.stringify(replacedMessages).includes('新的规则')
     && !JSON.stringify(replacedMessages).includes('x'.repeat(20)),
   JSON.stringify(replacedMessages.map((message) => message.role)));
 
 service.removeWorkNote({ sessionId: 's-b' });
-const cleared = applyWorkNote(session, service.workNoteOf('s-b'), 1, 3);
+const cleared = applyWorkNote(session, service.workNoteOf('s-b'));
 if (cleared !== null) service.recordWorkNoteMessage('s-b', cleared.messageId);
 const clearedMessages = session.deriveMessages();
 check('清空后写入占位消息，旧规则不再出现',
@@ -66,7 +74,7 @@ check('清空后写入占位消息，旧规则不再出现',
   JSON.stringify(clearedMessages));
 
 check('没有工作说明时注入是 no-op',
-  applyWorkNote(session, service.workNoteOf('s-missing'), 1, 4) === null);
+  applyWorkNote(session, service.workNoteOf('s-missing')) === null);
 
 // 验证 index.js 用的 agent/pre-step 监听器确实把说明写进了会话。
 service.setWorkNote({ sessionId: 's-inject', text: '注入测试规则' });
@@ -85,8 +93,40 @@ const decision = await listeners[0](
 );
 check('pre-step 监听器会注入工作说明',
   decision.kind === 'enter'
-    && injectedSession.deriveMessages().some((message) => message.role === 'developer'
+    && injectedSession.deriveMessages().some((message) => message.source?.kind === 'work-note'
       && JSON.stringify(message.content).includes('注入测试规则')),
   JSON.stringify(injectedSession.deriveMessages().map((message) => message.role)));
+
+/*
+ * 升级兼容：旧版把工作说明写成 developer/message。同一个 messageId 的旧节点
+ * 必须能被认出来并替换掉，不能变成两条说明同时留在 surface 里。
+ */
+{
+  const legacy = Session.create('s-legacy', []);
+  const legacyId = 'legacy-note-id';
+  const legacySeq = legacy.append('developer/message', {
+    turn: 1,
+    step: 1,
+    message: {
+      id: legacyId,
+      role: 'developer',
+      content: [{ type: 'text', text: formatWorkNote('旧版规则') }],
+      source: { kind: 'user' },
+    },
+  }, { surfaceOp: 'append' }).seq;
+  const record = { text: '新版规则', messageId: legacyId, updatedAt: Date.now() };
+  const applied = applyWorkNote(legacy, record);
+  if (applied !== null) service.recordWorkNoteMessage('s-legacy', applied.messageId);
+  const messages = legacy.deriveMessages();
+  const notes = messages.filter((message) => message.source?.kind === 'work-note');
+  check('旧 developer 节点会被新的 user 节点替换掉',
+    applied !== null
+      && notes.length === 1
+      && JSON.stringify(notes[0].content).includes('新版规则'),
+    JSON.stringify(notes.map((message) => message.source)));
+  check('替换后旧 developer 节点不在 surface 里',
+    !legacy.surface.nodes.includes(legacySeq),
+    JSON.stringify(legacy.surface.nodes));
+}
 
 report();

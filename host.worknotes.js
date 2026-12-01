@@ -6,11 +6,16 @@
  * 顾问没有 goal：`consult_task` 故意不建 goal、不写 pending/reviews。工作说明是
  * 这个会话的**长期工作方式**，不是一次性任务目标，所以不能塞进 goal。
  *
- * ## 为什么用 developer/message
+ * ## 为什么用 user/message（而不是 developer/message）
  *
- * `developer/message` 是 surface 事件，`deriveMessages()` 每次都会把它带进模型
- * 请求；它不像 user/message 那样占用一轮对话，也不需要连线或 A 的包装消息。
- * 修改时用 `surfaceOp: replace` 遮住旧节点、追加新节点，所以模型只会看到最新一版。
+ * `developer/message` 是「工具增删」通道：两个 LLM 适配器都只把它的 text 块转成
+ * **中转 system 消息**，是否真的进入请求取决于适配器/供应商；实测会话模型看不到
+ * 内容。工作区指令（AGENTS.md）走的是另一条被验证过、模型一定看得到的通道：
+ * `user/message` + `source.kind` 自定义 + `source.form: 'instructions'`。
+ *
+ * 这里照用那条通道：Web 端把它渲染成一条「注入/上下文」行（不是用户气泡），
+ * 模型则在每次请求里把它当作用户消息之前的上下文。修改时用 `surfaceOp: replace`
+ * 遮住旧节点、追加新节点，所以模型只会看到最新一版。
  *
  * 注入点选 `agent/pre-step`：每个回合开始前检查一次；文本没变就什么都不做，
  * 变了才替换。这样「每次模型请求都带上」成立，又不会每一步都往日志里追加。
@@ -146,8 +151,18 @@ function findWorkNoteNode(session, messageId) {
   for (let index = nodes.length - 1; index >= 0; index -= 1) {
     try {
       const event = session.eventAt(nodes[index]);
-      if (event === undefined || event === null || event.type !== 'developer/message') continue;
-      if (event.data?.message?.id === messageId) return { seq: nodes[index], event };
+      if (event === undefined || event === null) continue;
+      /*
+       * 兼容旧版本：早期把工作说明写成 `developer/message`。那个通道模型看不到，
+       * 但节点还在 surface 里 —— 按 messageId 认出来后用 replace 换掉，
+       * 避免升级后同一个 messageId 变成两条同时存在的说明。
+       */
+      if (event.type === 'user/message' && event.data?.id === messageId) {
+        return { seq: nodes[index], event };
+      }
+      if (event.type === 'developer/message' && event.data?.message?.id === messageId) {
+        return { seq: nodes[index], event };
+      }
     } catch {
       /* 单条事件读不出来就继续往前找 */
     }
@@ -156,22 +171,43 @@ function findWorkNoteNode(session, messageId) {
 }
 
 /**
- * 追加一条 developer/message；有旧节点时用 surface replace 遮住它。
+ * 取一条 surface 节点的正文。
+ *
+ * `user/message` 的 data 就是消息本身，旧版 `developer/message` 的 data 是
+ * `{ turn, step, message }`；两种形状都要能读，否则升级时会误判「文本变了」
+ * 而多写一条节点。
+ *
+ * @param event - surface 节点事件。
+ * @returns 纯文本正文。
+ */
+function nodeText(event) {
+  return messageText(event?.data?.message ?? event?.data);
+}
+
+/**
+ * 追加一条工作说明的 user/message；有旧节点时用 surface replace 遮住它。
+ *
+ * 数据形状与 `dsh-agent-instructions` 完全一致：`user/message` 的 data 就是消息
+ * 本身，`source` 带自定义 kind 与 `form: 'instructions'`。这样：
+ *   - `deriveMessages()` 一定包含它，模型每次请求都能看到；
+ *   - Web 端按 source.kind 把它渲染成注入行，而不是用户气泡；
+ *   - 用 replace 保证同一时刻只有一条生效的说明。
  *
  * @param session - 目标会话。
- * @param turn - 当前回合号。
- * @param step - 当前步号。
  * @param text - 消息正文。
  * @param replaceSeq - 要替换的旧节点 seq；null 表示追加。
  * @returns `{ messageId, seq }`。
  */
-function appendDeveloper(session, turn, step, text, replaceSeq) {
+function appendWorkNote(session, text, replaceSeq) {
   const messageId = randomUUID();
   const message = {
     id: messageId,
-    role: 'developer',
+    role: 'user',
     content: [{ type: 'text', text }],
-    source: { kind: 'user' },
+    source: {
+      kind: 'work-note',
+      form: 'instructions',
+    },
   };
   const intent = replaceSeq === null
     ? { surfaceOp: 'append' }
@@ -179,7 +215,7 @@ function appendDeveloper(session, turn, step, text, replaceSeq) {
         surfaceOp: { op: 'replace', startSeq: replaceSeq, endSeq: replaceSeq },
         sourceEventSeqs: [replaceSeq],
       };
-  const event = session.append('developer/message', { turn, step, message }, intent);
+  const event = session.append('user/message', message, intent);
   return { messageId, seq: event.seq };
 }
 
@@ -191,11 +227,9 @@ function appendDeveloper(session, turn, step, text, replaceSeq) {
  *
  * @param session - 目标会话。
  * @param record - `{ text, messageId }`。
- * @param turn - 当前回合号。
- * @param step - 当前步号。
  * @returns `{ messageId } | null`。
  */
-export function applyWorkNote(session, record, turn, step) {
+export function applyWorkNote(session, record) {
   if (session === undefined || session === null || record === undefined || record === null) return null;
   const desired = typeof record.text === 'string' ? record.text.trim() : '';
   const found = findWorkNoteNode(session, record.messageId);
@@ -205,16 +239,16 @@ export function applyWorkNote(session, record, turn, step) {
      * 没有旧说明时什么都不用做。已经在占位状态时不重复替换。
      */
     if (found === null) return null;
-    if (messageText(found.event.data?.message) === CLEARED_TEXT) return null;
-    return appendDeveloper(session, turn, step, CLEARED_TEXT, found.seq);
+    if (nodeText(found.event) === CLEARED_TEXT) return null;
+    return appendWorkNote(session, CLEARED_TEXT, found.seq);
   }
   const formatted = formatWorkNote(desired);
   if (found !== null) {
-    const current = messageText(found.event.data?.message);
+    const current = nodeText(found.event);
     if (current === formatted) return null;
-    return appendDeveloper(session, turn, step, formatted, found.seq);
+    return appendWorkNote(session, formatted, found.seq);
   }
-  return appendDeveloper(session, turn, step, formatted, null);
+  return appendWorkNote(session, formatted, null);
 }
 
 /**
@@ -235,7 +269,7 @@ export function installWorkNoteInjection(ctx, service) {
       if (typeof sessionId === 'string' && sessionId !== '') {
         const record = service.workNoteOf(sessionId);
         if (record !== undefined && record !== null) {
-          const applied = applyWorkNote(session, record, payload.turn, payload.step);
+          const applied = applyWorkNote(session, record);
           if (applied !== null) service.recordWorkNoteMessage(sessionId, applied.messageId);
         }
       }

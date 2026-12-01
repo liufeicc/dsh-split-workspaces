@@ -189,6 +189,7 @@
 - 这段文字保存在 Host（`storages/pane_work_notes.json`），不是浏览器本地状态，换页面/重启后仍在；
 - 它属于**这个会话本身**，不需要连线：目标自己跑、任何 A 给它派任务或咨询，都会在每次模型请求前带上；
 - 修改后下一次模型请求生效；清空会写一条「工作说明已清空」的占位，旧规则不再生效；
+- 它在会话里显示成一条「注入/上下文」行（不是用户气泡），模型则每次请求都能看到；
 - 它不是 goal，不会触发完成/审核，也不影响会话标题与任务分派连接。
 
 ### 两条不变量（为什么是「树」）
@@ -864,8 +865,9 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
     整批状态聚合（不建 goal、不写 pending/reviews）；
   - `host.review-notify.js` —— 待审核提醒：交付结果返回后 / agent 重建后，
     用 `agent.inject` 把待审核清单注入 A 的会话（不主动唤醒空闲会话）；
-  - `host.worknotes.js` —— 每张卡片的工作说明：落盘、按会话注入 `developer/message`，
-    文字变化时用 surface replace 替换旧节点；
+  - `host.worknotes.js` —— 每张卡片的工作说明：落盘、按会话注入一条
+    `user/message`（`source.kind = 'work-note'`、`form = 'instructions'`，与
+    AGENTS.md 同一条通道，模型一定看得到），文字变化时用 surface replace 替换旧节点；
   - `host.control.js` —— 停止与唤醒：`disarm → cancel(hook) → 等真正 idle → pause`
     的顺序、超时返回 `stopping`、唤醒原 goal 并重新开票；
   - `host.message.js` —— 分派链路上的纯函数（包装任务/咨询、匹配目标、取助手文本）；
@@ -980,7 +982,8 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
   有 agent 时注入、5 秒内不重复；`dispatch_task` 交付后注入；agent 重建后恢复注入。
 - `test/worknotes-contract.mjs` —— 卡片工作说明的离线契约测试
   （`node test/worknotes-contract.mjs`）：保存/读回、2000 字截断、首次注入
-  `developer/message`、修改后只保留最新一条、清空后写占位、无说明时 no-op。
+  注入消息（`work-note` source）、修改后只保留最新一条、清空后写占位、无说明时 no-op，
+  以及旧版 `developer/message` 节点在升级后被正确替换。
 - `test/control-contract.mjs` —— `control_task` 的离线契约测试
   （`node test/control-contract.mjs`）：停止正在跑 / 空闲 / 超时 / 已完成 / 越权的目标，
   断言 hook 停止与「先等 idle 再 pause」的顺序；唤醒 paused 与 active+disarmed，拒绝

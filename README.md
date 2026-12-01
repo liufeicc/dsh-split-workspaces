@@ -239,7 +239,9 @@ permission.
   on the Host (`storages/pane_work_notes.json`), belongs to the session itself, and is sent with
   every model request — no arrow is required, and it applies whether the session runs on its own
   or is addressed by any A. Editing it takes effect on the next request; clearing it writes a
-  "work note cleared" placeholder so the old rule stops applying. It is not a goal and does not
+  "work note cleared" placeholder so the old rule stops applying. In the transcript it renders as
+  an injected context row rather than a user bubble, while every model request still sees it. It is
+  not a goal and does not
   trigger review or change the title or delegation edges.
 - **Delete one**: click the small cross at the arrow's midpoint.
 - **Sessions, not panes**: the same session opened in two panes still has one card, and
@@ -964,8 +966,10 @@ the whole implementation.
     result, aggregate the batch status (no goal, no `pending` / `reviews`);
   - `host.review-notify.js` — review reminders: after a delivery returns / after an agent is
     rebuilt, inject the pending-review list into A's session via `agent.inject` (no wake-up);
-  - `host.worknotes.js` — per-card work notes: persist them, inject a `developer/message` per
-    session, and replace the old node with a surface replace when the text changes;
+  - `host.worknotes.js` — per-card work notes: persist them, inject one `user/message` per
+    session (`source.kind = 'work-note'`, `form = 'instructions'` — the same channel as
+    AGENTS.md, which the model is guaranteed to see), and replace the old node with a surface
+    replace when the text changes;
   - `host.control.js` — stop and wake: the `disarm → cancel(hook) → wait for real idle → pause`
     order, `stopping` on timeout, and resuming the original goal with a fresh ticket;
   - `host.message.js` — pure helpers (task/consult wrapping, target matching, assistant text);
@@ -1008,7 +1012,7 @@ the whole implementation.
   within 5 seconds is suppressed; it is injected after a `dispatch_task` delivery and after an
   agent rebuild (restart recovery).
 - `test/worknotes-contract.mjs` — the per-card work-note contract: save/read back, 2000-char
-  truncation, first `developer/message` injection, replacement keeps only the latest note,
+  truncation, the injected message (`work-note` source), replacement keeps only the latest note,
   clearing writes a placeholder, and a missing note is a no-op.
 - `test/control-contract.mjs` — the `control_task` contract: stop running / idle / timed-out /
   already-complete / cross-owner targets, the `hook` cancellation and "wait for idle before

@@ -51,7 +51,7 @@ const WORK_NOTE_SOURCE = Object.freeze({ kind: 'work-note', form: 'instructions'
  * 1 -> 2：第一版把标记写成繁体「說明」，永远匹配不到简体正文，扫了 6 个文件却
  * 报了 0 条并写了标记；递增版本让这些机器重新扫一遍。
  */
-const REPAIR_VERSION = 2;
+const REPAIR_VERSION = 3;
 
 /** DSH 主目錄。 */
 function dshHome() {
@@ -74,6 +74,29 @@ function isLegacyWorkNote(event) {
   if (event === null || typeof event !== 'object') return false;
   if (event.type !== 'developer/message') return false;
   const content = event.data?.message?.content;
+  if (!Array.isArray(content)) return false;
+  return content.some((block) => block !== null
+    && typeof block === 'object'
+    && block.type === 'text'
+    && typeof block.text === 'string'
+    && block.text.includes(MARKER));
+}
+
+/**
+ * 这条事件是不是**已经改写过**的工作说明（新写法）。
+ *
+ * 用来判断这份日志还需要不需要重新打包：第 2 版把整份文件压成了**一个** zstd 帧，
+ * 而 DSH 要求**第一帧必须正好是一行 header**，否则整个会话被判为损坏、从会话列表里
+ * 消失。第 3 版要重新分帧，所以已经改写过、但帧布局不对的文件也要重写一遍。
+ *
+ * @param event - 解析后的事件。
+ * @returns 是就返回 true。
+ */
+function isConvertedWorkNote(event) {
+  if (event === null || typeof event !== 'object') return false;
+  if (event.type !== 'user/message') return false;
+  if (event.data?.source?.kind !== 'work-note') return false;
+  const content = event.data?.content;
   if (!Array.isArray(content)) return false;
   return content.some((block) => block !== null
     && typeof block === 'object'
@@ -153,15 +176,43 @@ function logsOf(sessionId) {
  * @param file - 日誌路徑。
  * @returns 改寫的事件數。
  */
+/**
+ * 读一份 zstd 文件有几帧。
+ *
+ * 用来判断「已经改写过但帧布局不对」的文件要不要重新打包：第 2 版输出单帧，
+ * 第 3 版要求「header 一帧 + 其余一帧」。已经是多帧的直接跳过，保证重复启动
+ * 不会每次都重写一遍、把备份文件越堆越多。
+ *
+ * @param file - 日志路径。
+ * @returns 帧数；读不出来时返回 0。
+ */
+function frameCount(file) {
+  try {
+    const text = execFileSync('zstd', ['-lv', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const match = /# Zstandard Frames:\s*(\d+)/.exec(text);
+    return match === null ? 0 : Number(match[1]);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * 改写一份日志：逐行替换、校验 seq 连续、原子替换并保留备份。
+ *
+ * @param file - 日志路径。
+ * @returns 改写的记录数（0 表示不需要动）。
+ */
 function repairFile(file) {
   const lines = readLines(file);
   const out = [];
   let legacy = 0;
+  let converted = 0;
   let lastSeq = -1;
   for (const line of lines) {
     const event = JSON.parse(line);
     const next = isLegacyWorkNote(event) ? rewrite(event) : event;
     if (isLegacyWorkNote(event)) legacy += 1;
+    else if (isConvertedWorkNote(event)) converted += 1;
     /*
      * seq 必須嚴格連續。改寫不改變任何 seq，但寫盤前校驗一次：
      * 真有問題就拋錯停下，而不是把壞檔案覆蓋回去。
@@ -174,7 +225,13 @@ function repairFile(file) {
     }
     out.push(JSON.stringify(next));
   }
-  if (legacy === 0) return 0;
+  /*
+   * 没有旧事件、也没有已改写事件：这份日志与工作说明无关，不动。
+   * 有已改写事件时要看帧布局：第 2 版留下的是单帧文件（第一帧不是 header 一行），
+   * DSH 会判成损坏；已经是多帧的说明第 3 版修过，跳过。
+   */
+  if (legacy === 0 && converted === 0) return 0;
+  if (legacy === 0 && frameCount(file) !== 1) return 0;
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   copyFileSync(file, file + '.bak-worknote-' + stamp);
@@ -183,8 +240,25 @@ function repairFile(file) {
   const plain = join(tempDir, basename(file).replace(/\.zstd$/, ''));
   const packed = plain + '.zstd';
   try {
-    writeFileSync(plain, out.join('\n') + '\n', 'utf8');
-    execFileSync('zstd', ['-q', '-f', '-o', packed, plain], { maxBuffer: 64 * 1024 * 1024 });
+    /*
+     * DSH 的读取器要求**第一帧正好是一行 header**（`assertZstdHeaderFrame`），
+     * 因为它的写入器每次 append 写一帧、header 自己单独一帧。整份文件压成一个帧
+     * 会被判成「损坏」，会话直接从列表里消失。
+     *
+     * 所以这里拆成两帧：header 一帧、其余一帧。zstd 多帧拼接是合法的，DSH 的
+     * `scanZstdFrames` 也按帧遍历，之后 Host 继续 append 的新帧接在后面即可。
+     */
+    const headerLine = out[0];
+    const bodyText = out.slice(1).map((line) => line + '\n').join('');
+    const headerPlain = join(tempDir, 'header.jsonl');
+    const bodyPlain = join(tempDir, 'body.jsonl');
+    writeFileSync(headerPlain, headerLine + '\n', 'utf8');
+    writeFileSync(bodyPlain, bodyText, 'utf8');
+    const headerFrame = headerPlain + '.zst';
+    const bodyFrame = bodyPlain + '.zst';
+    execFileSync('zstd', ['-q', '-f', '-o', headerFrame, headerPlain], { maxBuffer: 64 * 1024 * 1024 });
+    execFileSync('zstd', ['-q', '-f', '-o', bodyFrame, bodyPlain], { maxBuffer: 64 * 1024 * 1024 });
+    writeFileSync(packed, Buffer.concat([readFileSync(headerFrame), readFileSync(bodyFrame)]));
     /*
      * 先複製到同目錄的臨時名再 rename：rename 在同一檔案系統內是原子的，
      * 進程中途被殺只會留下上一份完整日誌。
@@ -195,7 +269,7 @@ function repairFile(file) {
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
-  return legacy;
+  return legacy + converted;
 }
 
 /**

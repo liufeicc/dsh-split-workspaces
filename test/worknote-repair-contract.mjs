@@ -74,6 +74,16 @@ check('seq / time / surfaceOp 原样保留',
 check('改完之后不再有旧版 developer/message',
   !lines.some((line) => line.type === 'developer/message' && JSON.stringify(line).includes('[工作说明')));
 
+/*
+ * DSH 的读取器要求第一帧正好是一行 header（`assertZstdHeaderFrame`）：
+ * 整份文件压成一个帧会被判成损坏，会话直接从列表里消失。所以修复后必须是多帧，
+ * 且帧数固定为 2（header 一帧、其余一帧）。
+ */
+const frameInfo = execFileSync('zstd', ['-lv', file], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+check('修复后是两帧的 zstd（header 单独一帧）',
+  /# Zstandard Frames:\s*2/.test(frameInfo),
+  frameInfo.split('\n').filter((line) => line.includes('Frames')).join(' '));
+
 const second = repairLegacyWorkNoteLogs(['session-demo'], {});
 check('修过之后写标记，第二次启动不再扫描',
   second.skipped === true && second.scanned === 0,

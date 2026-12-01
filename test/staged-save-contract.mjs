@@ -67,15 +67,22 @@ const cardsOf = (tree, sessionId) => findAll(tree, (node) => (
     && JSON.stringify(payload.graph.staged) === JSON.stringify(['s-a', 's-b']),
     JSON.stringify(payload?.graph));
 
+  /*
+   * 恢复时**不按会话表裁剪**。
+   *
+   * 会话表是异步到的、可能只覆盖部分工作区；拿它过滤会把「暂时没列出来」当成
+   * 「已删除」，把图裁空，随后空表被同步回 Host，服务端绑定被永久抹掉。
+   * 会话真没了，卡片渲染不出来即可。
+   */
   const restored = layout.restore(payload, {
     workspaces: [],
     isValidGraphSession: (id) => id === 's-a',
     presetIds: [],
   });
-  check('恢复时只留下仍在册的未连线节点',
+  check('恢复时不按会话表裁剪未连线节点',
     restored !== null
     && Array.isArray(restored.graph.staged)
-    && JSON.stringify(restored.graph.staged) === JSON.stringify(['s-a']),
+    && JSON.stringify(restored.graph.staged) === JSON.stringify(['s-a', 's-b']),
     JSON.stringify(restored?.graph));
 }
 

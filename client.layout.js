@@ -384,9 +384,15 @@ window.__ModuleLoader__.load({
         }
       }
 
-      // 3. 任务分派图：只保留两端都还存在的边；环形/多上级等非法结构交给
-      //    graphModel.sanitizeEdges 再处理。`null` 表示这份结构没有图，不应覆盖
-      //    Host 上已有的绑定表。
+      /*
+       * 3. 任务分派图：**不按会话表过滤**。
+       *
+       * 会话表是异步到的、且可能只覆盖部分工作区；拿它当过滤条件会把「暂时没列出来的
+       * 会话」当成「已删除」，把整张图裁空，随后空表又被同步回 Host，服务端绑定被永久
+       * 抹掉。边只是两个会话 id：目标会话真的没了，卡片渲染不出来，箭头自然不显示，
+       * 不需要在恢复阶段裁剪。环形/多上级等非法结构仍交给 graphModel.sanitizeEdges。
+       * `null` 表示这份结构没有图，不应覆盖 Host 上已有的绑定表。
+       */
       let graph = null;
       if (saved.graph !== undefined && saved.graph !== null && Array.isArray(saved.graph.edges)) {
         const edges = [];
@@ -394,21 +400,20 @@ window.__ModuleLoader__.load({
           if (edge === null || typeof edge !== 'object') continue;
           if (typeof edge.from !== 'string' || typeof edge.to !== 'string') continue;
           if (edge.from === edge.to) continue;
-          if (!validGraphSession(edge.from) || !validGraphSession(edge.to)) continue;
           const item = { from: edge.from, to: edge.to };
           if (typeof edge.note === 'string' && edge.note.trim() !== '') item.note = edge.note.trim().slice(0, EDGE_NOTE_MAX);
           edges.push(item);
         }
         graph = { edges };
         /*
-         * 待连线节点只保留仍在册的会话；已删除/归档的目标不再恢复成空卡。
+         * 待连线节点同样不按会话表过滤：理由与边一致。已删除的会话恢复出来只是
+         * 一张查不到内容的空卡，用户随手移出即可，远比「整块画布变空」安全。
          */
         if (Array.isArray(saved.graph.staged)) {
           const staged = [];
           const seen = new Set();
           for (const id of saved.graph.staged) {
             if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
-            if (!validGraphSession(id)) continue;
             seen.add(id);
             staged.push(id);
           }

@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道 —— 之前「刷新后箭头没了」查了两轮，卡住的
      * 正是「无法确认浏览器到底加载了哪一版」。
      */
-    const CLIENT_BUILD = '2026-12-01c';
+    const CLIENT_BUILD = '2026-12-01d';
 
     /** 把一个裸可观察源的 subscribe 包成 uSES 需要的稳定函数。 */
     function subscribeTo(source) {
@@ -534,6 +534,11 @@ window.__ModuleLoader__.load({
                 if (savedGraphOwned.current) return;
                 if (graphStore.getSnapshot().edges.length > 0) return;
                 const restored = graphModel.edgesFromBindings(loaded);
+                /*
+                 * 记住 Host 上一共有多少条绑定：同步闸用它区分「用户真的清空」与
+                 * 「图还没恢复出来」。这里只在首次读取时写入，之后不随本地变化更新。
+                 */
+                hostBindingCount.current = restored.length;
                 if (restored.length > 0) graphStore.setEdges(restored);
               })
               .catch(() => undefined);
@@ -1194,6 +1199,10 @@ window.__ModuleLoader__.load({
          * 所以在会话表到达之前，一次同步都不发。
          */
         const rosterReady = sessionState.ids.length > 0;
+        /** Host 上一次读回来的绑定条数：判断「本地空表」是不是真的清空动作。 */
+        const hostBindingCount = useRef(0);
+        /** 本轮有没有用户主动加/删边的动作（由画布动作回调打标）。 */
+        const edgesEdited = useRef(false);
         /*
          * 图还没有权威来源时**一次都不发**。
          *
@@ -1212,6 +1221,13 @@ window.__ModuleLoader__.load({
         useEffect(() => {
           if (!rosterReady || !graphReady) return;
           if (graphState.edges.length > 0 && !edgesResolvable) return;
+          /*
+           * 最后一道闸：**空表只有在用户真的删掉最后一条边时才推**。
+           *
+           * 冷启动时任何一次「图没恢复出来」都会算出空表；只要 Host 上原本有绑定、
+           * 这一轮又没有用户改边的动作，就当作「还没加载好」，不覆盖服务端。
+           */
+          if (bindings.length === 0 && hostBindingCount.current > 0 && !edgesEdited.current) return;
           /*
            * `syncBindings` 返回 Promise。这里必须接住它：一个没人处理的 rejected
            * Promise 在浏览器里只会变成控制台的一条警告，界面上什么都不会发生 ——
@@ -1646,8 +1662,18 @@ window.__ModuleLoader__.load({
           imageEditorAvailable: imageEditorState === true,
           onOpenImageEditor: openImageEditor,
           actions: {
-            addEdge: graphActions.addEdge,
-            removeEdge: graphActions.removeEdge,
+            /*
+             * 画布上的加/删边要打一个「用户动过图」的标：只有这种动作才有资格把
+             * 空表推给 Host。冷启动时的空表一律当作「还没加载好」。
+             */
+            addEdge: (from, to) => {
+              edgesEdited.current = true;
+              return graphActions.addEdge(from, to);
+            },
+            removeEdge: (from, to) => {
+              edgesEdited.current = true;
+              return graphActions.removeEdge(from, to);
+            },
             // 少了这一行：编辑器打开后点「保存」会调一个 undefined —— 什么都不发生。
             setNote: graphActions.setNote,
             /*

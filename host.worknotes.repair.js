@@ -45,8 +45,13 @@ const MARKER = '[工作说明';
 /** 新寫法使用的 source（與 host.worknotes.js 保持一致）。 */
 const WORK_NOTE_SOURCE = Object.freeze({ kind: 'work-note', form: 'instructions' });
 
-/** 修復記錄檔的版本；改寫規則時遞增，讓已修復的機器再跑一次。 */
-const REPAIR_VERSION = 1;
+/**
+ * 修复记录档的版本；改写规则时递增，让已经"扫过但没修到"的机器再跑一次。
+ *
+ * 1 -> 2：第一版把标记写成繁体「說明」，永远匹配不到简体正文，扫了 6 个文件却
+ * 报了 0 条并写了标记；递增版本让这些机器重新扫一遍。
+ */
+const REPAIR_VERSION = 2;
 
 /** DSH 主目錄。 */
 function dshHome() {

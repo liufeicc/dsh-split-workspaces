@@ -350,7 +350,7 @@ window.__ModuleLoader__.load({
         prevKeyRef.current = selected;
         if (previous === '' || previous === selected) return undefined;
         setTurn(pageRef.current);
-        const timer = setTimeout(() => setTurn(null), 460);
+        const timer = setTimeout(() => setTurn(null), 640);
         return () => clearTimeout(timer);
       }, [selected]);
 

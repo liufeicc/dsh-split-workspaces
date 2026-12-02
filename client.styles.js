@@ -297,9 +297,14 @@ window.__ModuleLoader__.load({
        * 翻页动效：旧页绕左侧（书脊）翻起、露出下面的新页；新页从右侧轻微
        * 抬起角度落回平面。3D 变换 + 阴影，接近真实纸张翻动。
        */
-      '@keyframes dshSplitWsPageTurn{0%{transform:rotateY(0deg);opacity:1}55%{opacity:.92}100%{transform:rotateY(-105deg);opacity:0}}',
-      '@keyframes dshSplitWsPageIn{0%{transform:rotateY(9deg) translateZ(-6px);opacity:.35}100%{transform:rotateY(0deg) translateZ(0);opacity:1}}',
-      '.dshSplitWs_liveTurn{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background:var(--paper);background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));transform-origin:left center;backface-visibility:hidden;box-shadow:12px 0 22px -12px rgba(60,50,34,.45);animation:dshSplitWsPageTurn .46s cubic-bezier(.44,.05,.55,.95) forwards;pointer-events:none}',
+      /*
+       * 纸张的柔性来自三点：翻起时带 skew（两端比中间慢半拍）、先快后慢地落下、
+       * 翻动时表面有一道高光扫过（受光角度在变）。
+       */
+      '@keyframes dshSplitWsPageTurn{0%{transform:rotateY(0deg) skewY(0deg);opacity:1}16%{transform:rotateY(-18deg) skewY(-1.4deg)}42%{transform:rotateY(-52deg) skewY(1.8deg)}68%{transform:rotateY(-82deg) skewY(-1deg);opacity:.82}88%{transform:rotateY(-96deg) skewY(.4deg);opacity:.45}100%{transform:rotateY(-104deg) skewY(0deg);opacity:0}}',
+      '@keyframes dshSplitWsPageSheen{0%{background-position:0% 0,0 0}100%{background-position:180% 0,0 0}}',
+      '@keyframes dshSplitWsPageIn{0%{transform:rotateY(10deg) translateZ(-8px);opacity:.4;filter:brightness(.86)}60%{filter:brightness(.96)}100%{transform:rotateY(0deg) translateZ(0);opacity:1;filter:brightness(1)}}',
+      '.dshSplitWs_liveTurn{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background-color:var(--paper);background-image:linear-gradient(100deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.05) 18%,rgba(90,74,50,.20) 42%,rgba(255,255,255,.30) 58%,rgba(90,74,50,.10) 78%,rgba(255,255,255,.45) 100%),linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));background-size:220% 100%,100% 100%;transform-origin:left center;backface-visibility:hidden;box-shadow:14px 0 26px -12px rgba(60,50,34,.5);animation:dshSplitWsPageTurn .62s cubic-bezier(.3,.6,.25,1) forwards,dshSplitWsPageSheen .62s ease-in-out forwards;pointer-events:none}',
       '@media (prefers-reduced-motion: reduce){.dshSplitWs_liveTurn{display:none}.dshSplitWs_liveBody{animation:none}}',
       /*
        * 金属铁环：每 62px 一个，亮边 + 暗边形成金属高光，中心留空。

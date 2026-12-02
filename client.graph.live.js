@@ -323,6 +323,8 @@ window.__ModuleLoader__.load({
       const selectedRef = useRef('');
       const startTurnRef = useRef(null);
       const finishTurnRef = useRef(null);
+      /* 合上状态的镜像：回调里要读最新值，不能依赖闭包里的旧 state。 */
+      const closedRef = useRef(false);
       /* 上一页的内容：掀起来的那张纸上要印着它，不能是一片空白。 */
       const pageRef = useRef({ label: '', phase: 'idle', ago: '', input: '', answer: '' });
       const followingRef = useRef(true);
@@ -335,7 +337,7 @@ window.__ModuleLoader__.load({
        * @param target - 目标会话 id。
        */
       const startTurn = (target) => {
-        if (target === '' || target === selectedRef.current) return;
+        if (closedRef.current || target === '' || target === selectedRef.current) return;
         runningRef.current = true;
         const dirs = ['down-right', 'down-left', 'up-right', 'up-left'];
         const dir = dirs[Math.floor(Math.random() * dirs.length)];
@@ -357,10 +359,16 @@ window.__ModuleLoader__.load({
         }
         setTurn(null);
         runningRef.current = false;
+        /* 合上期间不继续翻页：把排队的切换丢掉（下次打开会重新同步）。 */
+        if (closedRef.current) {
+          queueRef.current = [];
+          return;
+        }
         const next = queueRef.current.shift();
         if (next !== undefined) startTurnRef.current(next);
       };
       finishTurnRef.current = finishTurn;
+      closedRef.current = closed;
       startTurnRef.current = startTurn;
       selectedRef.current = selected;
 

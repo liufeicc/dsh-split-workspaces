@@ -277,42 +277,52 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_railSection{display:flex;flex-direction:column;min-height:0;gap:4px}',
       '.dshSplitWs_railNotes{flex:0 0 50%;min-height:64px;overflow:hidden}',
       /*
-       * 实时面板：像一张**纸质卡片本**。
+       * 实时面板：做成一张**真实的档案卡片**。
        *
-       * 上面一排页签、下面一大块纸面，两者用同一张纸的底色 —— 中间没有分隔线，
-       * 选中的页签只是比纸面略深一点、顶部加一条暖色标记，看起来就是同一张卡。
+       *   1. 纸张：米黄底色 + SVG 噪点纹理（不是纯色块），上沿内侧有一道纸边阴影；
+       *   2. 页签：像贴在卡片上沿的索引标签，轻微倾斜、手写体标题，选中的那张更高、
+       *      颜色更浅，和纸面同色相接；
+       *   3. 左侧两个装订孔，正文用宋体，标签用插件自带的快乐体（手写感）。
        *
-       * 颜色刻意走暖色（纸黄 + 墨色文字），在一片深色画布里像一个真实的便签本。
+       * 这些细节的意义不是装饰：一眼看上去像"一张纸"，而不是"一个深色面板"。
        */
-      '.dshSplitWs_live{--paper:#e6dfcd;--paper-2:#dcd3bd;--paper-3:#eee8d8;--ink:#3b352a;--ink-soft:#6b6254;--rule:rgba(108,94,70,.20);--warm:#96703a;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;padding:0;border:1px solid var(--rule);border-radius:12px;background:linear-gradient(180deg,var(--paper-3),var(--paper));color:var(--ink);box-shadow:0 10px 22px rgba(0,0,0,.38);overflow:hidden}',
+      '.dshSplitWs_live{--paper:#e8e0cc;--paper-2:#ddd2b8;--paper-tab:#e3d8bb;--paper-tab-on:#efe7d3;--ink:#3a3327;--ink-soft:#6b6151;--rule:rgba(108,94,70,.22);--warm:#96703a;--hand:"SplitWorkspaceKuaile","ZCOOL KuaiLe","Noto Sans CJK SC",sans-serif;--serif:"Noto Serif CJK SC","Songti SC",Georgia,serif;position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;padding:0;border:1px solid rgba(108,94,70,.32);border-radius:10px;color:var(--ink);background-color:var(--paper);background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22140%22 height=%22140%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.85%22 numOctaves=%222%22/%3E%3CfeColorMatrix type=%22saturate%22 values=%220%22/%3E%3CfeComponentTransfer%3E%3CfeFuncA type=%22table%22 tableValues=%220 0.05%22/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width=%22140%22 height=%22140%22 filter=%22url(%23n)%22/%3E%3C/svg%3E"),linear-gradient(180deg,rgba(255,255,255,.28),rgba(120,100,70,.06));box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 14px 26px -10px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.25);overflow:hidden}',
+      /* 纸边：顶部一道内侧阴影，像纸被压在桌面上 */
+      '.dshSplitWs_live::before{content:"";position:absolute;left:0;right:0;top:0;height:14px;background:linear-gradient(180deg,rgba(90,76,52,.14),transparent);pointer-events:none;z-index:2}',
+      /* 左侧两个装订孔 */
+      '.dshSplitWs_live::after{content:"";position:absolute;left:8px;top:52px;bottom:52px;width:12px;pointer-events:none;background-repeat:no-repeat;background-position:left top,left bottom;background-size:12px 12px;background-image:radial-gradient(circle at 6px 6px,rgba(70,58,40,.38) 0 4px,rgba(255,255,255,.35) 4.5px 5.5px,transparent 6px),radial-gradient(circle at 6px 6px,rgba(70,58,40,.38) 0 4px,rgba(255,255,255,.35) 4.5px 5.5px,transparent 6px)}',
       '.dshSplitWs_liveIdle{flex:1 1 auto;min-height:0}',
-      '.dshSplitWs_liveStrip{flex:none;display:flex;align-items:flex-end;gap:4px;overflow-x:auto;overflow-y:hidden;padding:8px 10px 0;background:var(--paper-2);scrollbar-width:none;-ms-overflow-style:none}',
+      '.dshSplitWs_liveStrip{position:relative;z-index:1;flex:none;display:flex;align-items:flex-end;gap:5px;overflow-x:auto;overflow-y:hidden;padding:9px 12px 0 12px;background:transparent;scrollbar-width:none;-ms-overflow-style:none}',
       '.dshSplitWs_liveStrip::-webkit-scrollbar{display:none;width:0;height:0}',
-      '.dshSplitWs_liveChip{position:relative;flex:none;width:108px;height:30px;display:flex;align-items:center;gap:6px;padding:0 10px;box-sizing:border-box;border:0;border-radius:9px 9px 0 0;background:transparent;color:var(--ink-soft);font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap;overflow:hidden;transition:color .12s ease,background .12s ease}',
-      '.dshSplitWs_liveChip:hover{color:var(--ink);background:rgba(255,255,255,.35)}',
-      '.dshSplitWs_liveChip[data-active=true]{color:var(--ink);background:linear-gradient(180deg,var(--paper),var(--paper));font-weight:600;box-shadow:inset 0 2px 0 var(--warm)}',
+      /* 索引标签：贴在纸沿上，轻微倾斜，手写体 */
+      '.dshSplitWs_liveChip{position:relative;flex:none;width:106px;height:28px;display:flex;align-items:center;gap:6px;padding:0 10px;box-sizing:border-box;border:1px solid rgba(108,94,70,.28);border-bottom:0;border-radius:7px 7px 0 0;background:linear-gradient(180deg,var(--paper-tab),var(--paper-2));color:var(--ink-soft);font-family:var(--hand);font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;transform:rotate(-.7deg);transform-origin:bottom center;box-shadow:0 2px 3px rgba(0,0,0,.10);transition:color .12s ease,transform .12s ease,box-shadow .12s ease}',
+      '.dshSplitWs_liveChip:nth-child(even){transform:rotate(.6deg)}',
+      '.dshSplitWs_liveChip:hover{color:var(--ink);transform:rotate(0deg)}',
+      '.dshSplitWs_liveChip[data-active=true]{height:32px;color:var(--ink);background:linear-gradient(180deg,var(--paper-tab-on),var(--paper));font-weight:400;transform:rotate(0deg);box-shadow:0 -1px 0 rgba(255,255,255,.7) inset,-1px -1px 0 rgba(255,255,255,.4) inset,0 -5px 8px -6px rgba(0,0,0,.4)}',
       '.dshSplitWs_liveDot{flex:none;width:7px;height:7px;border-radius:50%;background:#2f8f5b}',
       '.dshSplitWs_liveChip[data-phase=blocked] .dshSplitWs_liveDot{background:#b03a6b}',
       '.dshSplitWs_liveChip[data-phase=paused] .dshSplitWs_liveDot{background:#7a5bb5}',
       '.dshSplitWs_liveChip[data-phase=idle] .dshSplitWs_liveDot,.dshSplitWs_liveChip[data-phase=cold] .dshSplitWs_liveDot{background:#b3a894}',
       '.dshSplitWs_liveName{min-width:0;overflow:hidden;text-overflow:ellipsis}',
-      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px 16px 14px;background:var(--paper);background-image:repeating-linear-gradient(180deg,rgba(108,94,70,.05) 0 1px,transparent 1px 30px);overflow:hidden}',
+      /* 纸面：横格线 + 左侧留出装订孔的位置 */
+      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 18px 16px 30px;background:transparent;background-image:repeating-linear-gradient(180deg,rgba(108,94,70,.075) 0 1px,transparent 1px 30px);overflow:hidden}',
       '.dshSplitWs_liveHead{flex:none;display:flex;align-items:center;gap:8px}',
-      '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-size:14.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.dshSplitWs_livePhase{flex:none;font-size:11.5px;color:#2f8f5b}',
+      '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-family:var(--hand);font-size:16px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dshSplitWs_livePhase{flex:none;font-family:var(--hand);font-size:12px;color:#2f8f5b}',
       '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=blocked]{color:#b03a6b}',
       '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=paused]{color:#7a5bb5}',
       '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=idle]{color:#8a8070}',
-      '.dshSplitWs_livePane{display:flex;flex-direction:column;gap:4px;min-height:0;overflow:hidden}',
-      '.dshSplitWs_liveInput{flex:0 0 38%;padding-bottom:8px;border-bottom:1px dashed var(--rule)}',
+      '.dshSplitWs_livePane{display:flex;flex-direction:column;gap:3px;min-height:0;overflow:hidden}',
+      '.dshSplitWs_liveInput{flex:0 0 38%;padding-bottom:8px;border-bottom:1px dashed rgba(108,94,70,.3)}',
       '.dshSplitWs_liveAnswer{flex:1 1 auto}',
-      '.dshSplitWs_liveLabel{flex:none;font-size:11px;letter-spacing:.16em;color:var(--ink-soft);margin-bottom:2px}',
-      '.dshSplitWs_liveText{flex:1 1 auto;min-height:0;overflow:auto;font-size:14px;line-height:1.7;color:var(--ink);word-break:break-word;scrollbar-width:none;-ms-overflow-style:none}',
+      /* 小标签做成手写批注的样子：手写体 + 一条短横线 */
+      '.dshSplitWs_liveLabel{flex:none;font-family:var(--hand);font-size:12.5px;letter-spacing:.06em;color:#8a6b3d;margin-bottom:2px}',
+      '.dshSplitWs_liveText{flex:1 1 auto;min-height:0;overflow:auto;font-family:var(--serif);font-size:14px;line-height:1.8;color:var(--ink);word-break:break-word;scrollbar-width:none;-ms-overflow-style:none}',
       '.dshSplitWs_liveText::-webkit-scrollbar{display:none;width:0;height:0}',
-      '.dshSplitWs_liveMuted{color:var(--ink-soft);font-style:italic}',
-      '.dshSplitWs_liveNotice{flex:none;font-size:11.5px;color:var(--ink-soft);padding:0 2px 6px}',
-      '.dshSplitWs_liveEmpty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;font-size:12.5px;color:var(--ink-soft)}',
-      '.dshSplitWs_liveError{font-size:11.5px;color:#a3324f;padding:0 2px}',
+      '.dshSplitWs_liveMuted{color:var(--ink-soft);font-style:italic;font-family:var(--serif)}',
+      '.dshSplitWs_liveNotice{flex:none;font-family:var(--hand);font-size:12.5px;color:var(--ink-soft);padding:0 2px 6px}',
+      '.dshSplitWs_liveEmpty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;font-family:var(--hand);font-size:13px;color:var(--ink-soft)}',
+      '.dshSplitWs_liveError{font-family:var(--hand);font-size:12.5px;color:#a3324f;padding:0 2px}',
       /*
        * Markdown 在纸上：墨色文字、暖色分隔线、代码块用稍深的纸色块。
        */

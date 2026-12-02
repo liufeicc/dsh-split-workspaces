@@ -290,22 +290,26 @@ window.__ModuleLoader__.load({
       /* 纸边：顶部一道内侧阴影，像纸被压在桌面上 */
       '.dshSplitWs_live::before{content:"";position:absolute;left:0;right:0;top:0;height:14px;background:linear-gradient(180deg,rgba(90,76,52,.14),transparent);pointer-events:none;z-index:2}',
       /* 左侧两个装订孔 */
-      '.dshSplitWs_live::after{content:"";position:absolute;left:8px;top:52px;bottom:52px;width:12px;pointer-events:none;background-repeat:no-repeat;background-position:left top,left bottom;background-size:12px 12px;background-image:radial-gradient(circle at 6px 6px,rgba(70,58,40,.38) 0 4px,rgba(255,255,255,.35) 4.5px 5.5px,transparent 6px),radial-gradient(circle at 6px 6px,rgba(70,58,40,.38) 0 4px,rgba(255,255,255,.35) 4.5px 5.5px,transparent 6px)}',
+      /* 左侧装订区：纸张打孔 + 金属铁环，每 62px 一组，像线圈本的侧面 */
+      '.dshSplitWs_live::after{content:"";position:absolute;left:8px;top:56px;bottom:34px;width:22px;pointer-events:none;background-repeat:repeat-y;background-size:22px 62px;background-image:radial-gradient(circle at 11px 18px,transparent 0 3.4px,rgba(255,255,255,.95) 3.8px,rgba(206,198,182,.95) 4.6px,rgba(138,128,110,.95) 5.6px,rgba(70,60,44,.55) 6.3px,transparent 6.9px)}',
       '.dshSplitWs_liveIdle{flex:1 1 auto;min-height:0}',
       '.dshSplitWs_liveStrip{position:relative;z-index:1;flex:none;display:flex;align-items:flex-end;gap:5px;overflow-x:auto;overflow-y:hidden;padding:9px 12px 0 12px;background:transparent;scrollbar-width:none;-ms-overflow-style:none}',
       '.dshSplitWs_liveStrip::-webkit-scrollbar{display:none;width:0;height:0}',
       /* 索引标签：贴在纸沿上，轻微倾斜，手写体 */
-      '.dshSplitWs_liveChip{position:relative;flex:none;width:106px;height:28px;display:flex;align-items:center;gap:6px;padding:0 10px;box-sizing:border-box;border:1px solid rgba(108,94,70,.28);border-bottom:0;border-radius:7px 7px 0 0;background:linear-gradient(180deg,var(--paper-tab),var(--paper-2));color:var(--ink-soft);font-family:var(--hand);font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;transform:rotate(-.7deg);transform-origin:bottom center;box-shadow:0 2px 3px rgba(0,0,0,.10);transition:color .12s ease,transform .12s ease,box-shadow .12s ease}',
+      /* 索引标签：上沿深色切边 + 底部厚度高光 + 三个一组的手剪宽高差 */
+      '.dshSplitWs_liveChip{position:relative;flex:none;width:104px;height:28px;display:flex;align-items:center;gap:6px;padding:0 10px;box-sizing:border-box;border:1px solid rgba(108,94,70,.34);border-bottom:0;border-top-color:rgba(96,82,58,.5);border-radius:6px 6px 0 0;background:linear-gradient(180deg,#f3ead6 0%,#e6dbbf 55%,#dcd0b1 100%);color:var(--ink-soft);font-family:var(--hand);font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;transform:rotate(-.7deg);transform-origin:bottom center;box-shadow:0 1px 0 rgba(255,255,255,.7) inset,0 -1px 0 rgba(255,255,255,.35) inset,0 2px 3px rgba(80,66,45,.18);text-shadow:0 1px 0 rgba(255,255,255,.5);transition:color .12s ease,transform .12s ease,box-shadow .12s ease}',
       '.dshSplitWs_liveChip:nth-child(even){transform:rotate(.6deg)}',
+      '.dshSplitWs_liveChip:nth-child(3n){width:98px}',
+      '.dshSplitWs_liveChip:nth-child(3n+2){width:112px;height:29px}',
       '.dshSplitWs_liveChip:hover{color:var(--ink);transform:rotate(0deg)}',
-      '.dshSplitWs_liveChip[data-active=true]{height:32px;color:var(--ink);background:linear-gradient(180deg,var(--paper-tab-on),var(--paper));font-weight:400;transform:rotate(0deg);box-shadow:0 -1px 0 rgba(255,255,255,.7) inset,-1px -1px 0 rgba(255,255,255,.4) inset,0 -5px 8px -6px rgba(0,0,0,.4)}',
+      '.dshSplitWs_liveChip[data-active=true]{height:33px;color:var(--ink);background:linear-gradient(180deg,#fdf9ee 0%,#f8f2e4 60%,#f4edde 100%);font-weight:400;transform:rotate(0deg);box-shadow:0 1px 0 rgba(255,255,255,.95) inset,0 -1px 0 rgba(255,255,255,.75) inset,0 -1px 3px -1px rgba(80,66,45,.22)}',
       '.dshSplitWs_liveDot{flex:none;width:7px;height:7px;border-radius:50%;background:#2f8f5b}',
       '.dshSplitWs_liveChip[data-phase=blocked] .dshSplitWs_liveDot{background:#b03a6b}',
       '.dshSplitWs_liveChip[data-phase=paused] .dshSplitWs_liveDot{background:#7a5bb5}',
       '.dshSplitWs_liveChip[data-phase=idle] .dshSplitWs_liveDot,.dshSplitWs_liveChip[data-phase=cold] .dshSplitWs_liveDot{background:#b3a894}',
       '.dshSplitWs_liveName{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       /* 纸面：横格线 + 左侧留出装订孔的位置 */
-      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 18px 16px 30px;background:transparent;background-image:repeating-linear-gradient(180deg,rgba(108,94,70,.075) 0 1px,transparent 1px 30px);overflow:hidden}',
+      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.26)),repeating-linear-gradient(180deg,rgba(108,94,70,.07) 0 1px,transparent 1px 30px);overflow:hidden}',
       '.dshSplitWs_liveHead{flex:none;display:flex;align-items:center;gap:8px}',
       '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-family:var(--hand);font-size:16px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshSplitWs_livePhase{flex:none;font-family:var(--hand);font-size:12px;color:#2f8f5b}',

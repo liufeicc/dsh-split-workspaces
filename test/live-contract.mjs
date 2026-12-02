@@ -182,7 +182,13 @@ function fakeCtx(registry, goals) {
    * 踩过：画布卡片的会话 id 在 `key` 上，实时面板却按 `id` 取，于是
    * readCardStates 收到一串 undefined，输入/回答永远空着。
    */
+  /*
+   * 翻页动效的锚点：切换会话时要有"上一页"的接力（turn 状态 + 460ms 清理），
+   * 并且 body 的 key 必须跟着会话变，入场动画才会重放。
+   */
   const liveSource = readFileSync(join(here, '..', 'client.graph.live.js'), 'utf8');
+  check('切换会话时有翻页快照', liveSource.includes('setTurn(pageRef.current)') && liveSource.includes('setTimeout(() => setTurn(null), 460)'));
+  check('body 的 key 跟着会话变', liveSource.includes("key: 'body-' + selected"));
   check('实时面板按 key 取会话 id（不是 id）',
     !/card\.id\b/.test(liveSource) && /card\.key/.test(liveSource));
 

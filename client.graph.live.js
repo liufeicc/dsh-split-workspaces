@@ -274,6 +274,13 @@ window.__ModuleLoader__.load({
       const [selected, setSelected] = useState('');
       const [content, setContent] = useState(null);
       const [failure, setFailure] = useState('');
+      /*
+       * 翻页动效：切换会话时，把「上一页」的内容快照留在 turn 里，让它在纸面上翻走，
+       * 新内容在下面重新挂载、淡入。460ms 后清掉快照。
+       */
+      const [turn, setTurn] = useState(null);
+      const prevKeyRef = useRef('');
+      const pageRef = useRef({ label: '', phase: 'idle', ago: '', input: '', answer: '' });
       const followingRef = useRef(true);
       const statesRef = useRef(null);
       const contentRef = useRef(null);
@@ -334,6 +341,19 @@ window.__ModuleLoader__.load({
         if (selected === '' || !live.some((card) => card.key === selected)) setSelected(live[0].key);
       }, [live, selected]);
 
+      /*
+       * 会话切换：把「上一页」的快照交给翻页动画，460ms 后丢弃。
+       * 只有真正的会话切换才触发，内容刷新不触发。
+       */
+      useEffect(() => {
+        const previous = prevKeyRef.current;
+        prevKeyRef.current = selected;
+        if (previous === '' || previous === selected) return undefined;
+        setTurn(pageRef.current);
+        const timer = setTimeout(() => setTurn(null), 460);
+        return () => clearTimeout(timer);
+      }, [selected]);
+
       /* 选中会话的内容：跟着 revision 变才重新拉。 */
       const revision = selected === '' || states === null ? 0 : (states[selected]?.revision ?? 0);
       useEffect(() => {
@@ -361,6 +381,16 @@ window.__ModuleLoader__.load({
       const current = live.find((card) => card.key === selected);
       const inputText = content?.input?.text ?? '';
       const answerText = content?.answer?.text ?? '';
+      /* 每次渲染都记下当前页，切换的瞬间它就是「上一页」。 */
+      pageRef.current = {
+        label: current === undefined ? '' : current.label,
+        phase: states?.[selected]?.phase ?? 'idle',
+        ago: states?.[selected]?.phase === 'idle' && agoText(states?.[selected]?.updatedAt, Date.now()) !== ''
+          ? agoText(states[selected].updatedAt, Date.now())
+          : '',
+        input: inputText,
+        answer: answerText,
+      };
 
       if (!supported) {
         return h('div', { key: 'live-unsupported', className: 'dshSplitWs_live dshSplitWs_liveIdle' },
@@ -394,7 +424,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dshSplitWs_live' },
         failure === '' ? null : h('div', { key: 'fail', className: 'dshSplitWs_liveError' }, failure),
         h('div', {
-          key: 'body',
+          key: 'body-' + selected,
           className: 'dshSplitWs_liveBody',
           ref: contentRef,
           onMouseEnter: onEnterContent,
@@ -421,6 +451,22 @@ window.__ModuleLoader__.load({
               answerText === ''
                 ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noAnswer'))
                 : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(answerText))))),
+        /*
+         * 翻走的「上一页」：盖在纸面上、绕左侧书脊向右翻起。
+         */
+        turn === null ? null : h('div', { key: 'turn', className: 'dshSplitWs_liveTurn', 'aria-hidden': 'true' },
+          h('div', { key: 'head', className: 'dshSplitWs_liveHead' },
+            h('span', { key: 'name', className: 'dshSplitWs_liveTitle' }, turn.label),
+            h('span', { key: 'phase', className: 'dshSplitWs_livePhase', 'data-phase': turn.phase },
+              phaseText(turn.phase, t) + (turn.ago === '' ? '' : ' · ' + turn.ago))),
+          h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
+            h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
+            h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+              h('div', { className: 'dshSplitWs_md' }, renderMarkdown(turn.input)))),
+          h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
+            h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
+            h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+              h('div', { className: 'dshSplitWs_md' }, renderMarkdown(turn.answer))))),
         h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }
 

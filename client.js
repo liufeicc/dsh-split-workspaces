@@ -6,8 +6,8 @@
  * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
  * 重新拉取带 `immutable` 缓存的旧 chunk。
  *
- * 2026-12-02：构建标记推到 2026-12-02bf（默认视图：把 layout 加进 inject 声明，
- * 不再直接读 ctx.layout —— Cordis 里读未声明服务会抛 without inject）。
+ * 2026-12-02：构建标记推到 2026-12-02bg（默认视图还要把面板内部标签切到「任务分派」：
+ * 面板默认是平铺模式，只选面板会停在平铺）。
  *
  * 上一版（2026-12-01c）只改了调用点，真正的裁剪发生在 `client.layout.js` 的
  * `restore()` 里，所以画布仍然变空；这一版把两处都改掉。
@@ -920,7 +920,10 @@ window.__ModuleLoader__.load({
           try {
             const layout = typeof ctx.get === 'function' ? ctx.get('layout') : undefined;
             if (layout === undefined || layout === null || typeof layout.selectPanel !== 'function') {
-              console.warn('[split-workspaces] 默认视图：layout 服务不可用', String(delay));
+              /* 只记最后一次，避免离线测试/未装载布局时刷屏。 */
+              if (delay === attempts[attempts.length - 1]) {
+                console.warn('[split-workspaces] 默认视图：layout 服务不可用');
+              }
               return;
             }
             let active;
@@ -933,6 +936,11 @@ window.__ModuleLoader__.load({
             } catch {
               active = undefined;
             }
+            /*
+             * 面板内部的默认标签也切到「任务分派」：面板默认是平铺模式，
+             * 只选面板不切模式的话，刷新后看到的是平铺。
+             */
+            viewModeStore.setMode(mods.graphModel.MODE_GRAPH);
             if (active === PANEL_ID) return;
             layout.selectPanel(PANEL_ID);
           } catch (reason) {

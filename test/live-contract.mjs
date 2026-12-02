@@ -206,9 +206,11 @@ function fakeCtx(registry, goals) {
 
   const entrySource = readFileSync(join(here, '..', 'client.js'), 'utf8');
   /* 刷新后默认进入任务分派；插件没启用时这段不会执行，自然是原界面 */
-  check('默认进入任务分派（有重试）',
-    entrySource.includes('ctx.layout') && entrySource.includes('selectPanel(PANEL_ID)')
-    && entrySource.includes('const attempts = [60, 200, 500, 1000]'));
+  check('默认进入任务分派（有重试、并切到分派标签）',
+    entrySource.includes("ctx.get('layout')")
+    && entrySource.includes('selectPanel(PANEL_ID)')
+    && entrySource.includes('const attempts = [60, 200, 500, 1000]')
+    && entrySource.includes('setMode(mods.graphModel.MODE_GRAPH)'));
   check('graphActions 里确实定义了这两个方法',
     /readCardStates:\s*\(sessionIds\)\s*=>/.test(entrySource)
     && /readSessionContent:\s*\(sessionId\)\s*=>/.test(entrySource));

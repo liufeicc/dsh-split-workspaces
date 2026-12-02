@@ -78,6 +78,22 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 把文本里"被转义过的换行"还原成真换行。
+     *
+     * 有些消息（尤其是目标轮次模板）在写入时把换行存成了字面量 `\n`（反斜杠 + n），
+     * Markdown 渲染前如果不再转回来，整段就会显示成一长行、还带着 `\n` 字样。
+     *
+     * @param text - 原始文本。
+     * @returns 还原后的文本。
+     */
+    function unescapeNewlines(text) {
+      return String(text ?? '')
+        .replace(/\\r\\n/g, '\n')
+        .replace(/\\n/g, '\n')
+        .replace(/\\t/g, '\t');
+    }
+
+    /**
      * 行内 Markdown：`code`、**粗体**、*斜体*、[链接](url)。
      *
      * 只用 React 元素拼装，不碰 innerHTML —— 模型输出里出现 HTML 时会被当成普通
@@ -287,11 +303,43 @@ window.__ModuleLoader__.load({
        */
       const [flipDir, setFlipDir] = useState('forward');
       const turnTimer = useRef(null);
+      /*
+       * 翻页排队：一次翻页没结束前又来了新的会话更新，不能打断当前动画，
+       * 先入队，等这一页翻完再依次翻下一张。
+       */
+      const queueRef = useRef([]);
+      const runningRef = useRef(false);
+      const selectedRef = useRef('');
+      const startTurnRef = useRef(null);
       /* 上一页的内容：掀起来的那张纸上要印着它，不能是一片空白。 */
       const pageRef = useRef({ label: '', phase: 'idle', ago: '', input: '', answer: '' });
       const followingRef = useRef(true);
       const statesRef = useRef(null);
       const contentRef = useRef(null);
+
+      /**
+       * 开始一次翻页：盖旧页 + 切会话在同一批更新里完成，动画结束后处理队列。
+       *
+       * @param target - 目标会话 id。
+       */
+      const startTurn = (target) => {
+        if (target === '' || target === selectedRef.current) return;
+        runningRef.current = true;
+        const dir = Math.random() < 0.5 ? 'reverse' : 'forward';
+        setFlipDir(dir);
+        setTurn({ dir, ...pageRef.current });
+        setSelected(target);
+        selectedRef.current = target;
+        if (turnTimer.current !== null) clearTimeout(turnTimer.current);
+        turnTimer.current = setTimeout(() => {
+          setTurn(null);
+          runningRef.current = false;
+          const next = queueRef.current.shift();
+          if (next !== undefined) startTurnRef.current(next);
+        }, 2000);
+      };
+      startTurnRef.current = startTurn;
+      selectedRef.current = selected;
 
       const ids = useMemo(() => (Array.isArray(cards) ? cards.map((card) => card.key) : []), [cards]);
       /*
@@ -326,18 +374,14 @@ window.__ModuleLoader__.load({
               setStates(next);
               setFailure('');
               if (changed !== '' && followingRef.current) {
-                /*
-                 * 三件事必须在**同一批更新**里完成：
-                 *   1. 定方向；2. 把上一页盖上去；3. 切会话。
-                 * 如果等 useEffect 再盖，React 会先把新页渲染出来，于是"新页先出现、
-                 * 动画后开始" —— 就是这个 bug。
-                 */
-                const dir = Math.random() < 0.5 ? 'reverse' : 'forward';
-                setFlipDir(dir);
-                setTurn({ dir, ...pageRef.current });
-                setSelected(changed);
-                if (turnTimer.current !== null) clearTimeout(turnTimer.current);
-                turnTimer.current = setTimeout(() => setTurn(null), 2000);
+                if (runningRef.current) {
+                  /* 正在翻页：排队，等当前这张翻完再翻它。 */
+                  if (changed !== selectedRef.current && !queueRef.current.includes(changed)) {
+                    queueRef.current.push(changed);
+                  }
+                } else {
+                  startTurnRef.current(changed);
+                }
               }
             })
             .catch(() => undefined)
@@ -456,13 +500,13 @@ window.__ModuleLoader__.load({
             h('div', { key: 'text', className: 'dshSplitWs_liveText' },
               inputText === ''
                 ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noInput'))
-                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(inputText)))),
+                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(inputText))))),
           h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
             h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
             h('div', { key: 'text', className: 'dshSplitWs_liveText' },
               answerText === ''
                 ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noAnswer'))
-                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(answerText))))),
+                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(answerText)))))),
         /*
          * 翻走的「上一页」：盖在纸面上、绕左侧书脊向右翻起。
          */
@@ -481,16 +525,16 @@ window.__ModuleLoader__.load({
               h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
                 h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
                 h('div', { key: 'text', className: 'dshSplitWs_liveText' },
-                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(turn.input)))),
+                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(turn.input))))),
               h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
                 h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
                 h('div', { key: 'text', className: 'dshSplitWs_liveText' },
-                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(turn.answer)))))),
+                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(turn.answer))))))),
           h('div', { key: 'edge', className: 'dshSplitWs_turnEdge' }),
           h('div', { key: 'fold', className: 'dshSplitWs_turnFold' })),
         h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }
 
-    return { GraphLive, stripCards, latestChange, phaseText, agoText, renderMarkdown, POLL_MS };
+    return { GraphLive, stripCards, latestChange, phaseText, agoText, renderMarkdown, unescapeNewlines, POLL_MS };
   },
 });

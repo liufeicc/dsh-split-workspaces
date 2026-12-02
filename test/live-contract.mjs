@@ -187,8 +187,11 @@ function fakeCtx(registry, goals) {
    * 并且 body 的 key 必须跟着会话变，入场动画才会重放。
    */
   const liveSource = readFileSync(join(here, '..', 'client.graph.live.js'), 'utf8');
-  check('切换会话时有翻页快照', liveSource.includes('setTurn({ dir, ...pageRef.current })') && liveSource.includes('setTimeout(() => setTurn(null), 2000)'));
+  check('切换会话时有翻页快照', liveSource.includes('setTurn({ dir, ...pageRef.current })') && liveSource.includes('}, 2000);'));
   check('body 的 key 跟着会话变', liveSource.includes("key: 'body-' + selected"));
+  /* 一次翻页没结束又来新更新时要排队，不能打断当前动画 */
+  check('翻页带队列', liveSource.includes('queueRef.current.push(changed)')
+    && liveSource.includes('const next = queueRef.current.shift()'));
   check('掀纸层分正反两个方向', liveSource.includes("'data-dir': turn.dir === 'reverse' ? 'reverse' : 'forward'"));
   check('实时面板按 key 取会话 id（不是 id）',
     !/card\.id\b/.test(liveSource) && /card\.key/.test(liveSource));
@@ -247,6 +250,14 @@ function fakeCtx(registry, goals) {
       const serialized = JSON.stringify(md('[站点](https://example.com)'));
       return serialized.includes('"type":"a"') && serialized.includes('https://example.com');
     })());
+
+  /*
+   * 目标轮次模板里的换行被存成了字面量 `\n`，渲染前要还原成真换行，
+   * 否则整段挤成一行、还带着反斜杠。
+   */
+  check('字面量 \\n 还原成真换行',
+    live.unescapeNewlines('第一行\\n第二行').split('\n').length === 2);
+  check('普通文本不受影响', live.unescapeNewlines('没有转义的换行') === '没有转义的换行');
 
   check('相对时间文案', live.agoText(1500, 2000) === '刚刚'
     && live.agoText(2000 - 5 * 60_000, 2000) === '5 分钟前'

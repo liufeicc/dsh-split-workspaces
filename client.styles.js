@@ -164,7 +164,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_saveLayout[data-state=saved]{color:var(--dsw-alias-state-success-primary)}',
       '.dshSplitWs_saveSpinner{animation:dshSplitWsSpin .9s linear infinite}',
       '@keyframes dshSplitWsSpin{to{transform:rotate(360deg)}}',
-      '@media (prefers-reduced-motion:reduce){.dshSplitWs_saveSpinner{animation:none}}',
+      '@media (prefers-reduced-motion: reduce){.dshSplitWs_liveTurn{display:none}.dshSplitWs_liveBody,.dshSplitWs_liveBodyBack{animation:none}}',
       '.dshSplitWs_primary{background:var(--dsw-alias-brand-primary);border-color:transparent;color:var(--dsw-alias-bg-base)}',
       '.dshSplitWs_primary:hover:not(:disabled){background:var(--dsw-alias-brand-primary)}',
       '.dshSplitWs_iconButton{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}',
@@ -301,11 +301,21 @@ window.__ModuleLoader__.load({
        * 纸张的柔性来自三点：翻起时带 skew（两端比中间慢半拍）、先快后慢地落下、
        * 翻动时表面有一道高光扫过（受光角度在变）。
        */
-      '@keyframes dshSplitWsPageTurn{0%{transform:rotateY(0deg) skewY(0deg);opacity:1}16%{transform:rotateY(-18deg) skewY(-1.4deg)}42%{transform:rotateY(-52deg) skewY(1.8deg)}68%{transform:rotateY(-82deg) skewY(-1deg);opacity:.82}88%{transform:rotateY(-96deg) skewY(.4deg);opacity:.45}100%{transform:rotateY(-104deg) skewY(0deg);opacity:0}}',
+      /*
+       * 正翻：纸被从右边缘拎起来往左翻。弯曲幅度 ±3.6°，分七段走，总时长 0.86s，
+       * 越到后面越慢，像纸在空气里飘落。
+       */
+      '@keyframes dshSplitWsPageTurn{0%{transform:rotateY(0deg) skewY(0deg);opacity:1}12%{transform:rotateY(-14deg) skewY(-2.8deg)}26%{transform:rotateY(-34deg) skewY(3.2deg)}42%{transform:rotateY(-56deg) skewY(-3.6deg)}60%{transform:rotateY(-76deg) skewY(2.6deg);opacity:.86}78%{transform:rotateY(-90deg) skewY(-1.8deg);opacity:.6}92%{transform:rotateY(-99deg) skewY(.8deg);opacity:.28}100%{transform:rotateY(-104deg) skewY(0deg);opacity:0}}',
+      /*
+       * 反翻：新页从左侧折起状态展开，是正翻的倒放。
+       */
+      '@keyframes dshSplitWsPageUnfold{0%{transform:rotateY(-104deg) skewY(0deg);opacity:0}8%{transform:rotateY(-99deg) skewY(-1.8deg);opacity:.32}22%{transform:rotateY(-90deg) skewY(2.6deg);opacity:.6}40%{transform:rotateY(-76deg) skewY(-3.6deg);opacity:.82}58%{transform:rotateY(-56deg) skewY(3.2deg);opacity:.92}74%{transform:rotateY(-34deg) skewY(-2.8deg);opacity:.97}88%{transform:rotateY(-14deg) skewY(1.2deg);opacity:1}100%{transform:rotateY(0deg) skewY(0deg);opacity:1}}',
       '@keyframes dshSplitWsPageSheen{0%{background-position:0% 0,0 0}100%{background-position:180% 0,0 0}}',
       '@keyframes dshSplitWsPageIn{0%{transform:rotateY(10deg) translateZ(-8px);opacity:.4;filter:brightness(.86)}60%{filter:brightness(.96)}100%{transform:rotateY(0deg) translateZ(0);opacity:1;filter:brightness(1)}}',
-      '.dshSplitWs_liveTurn{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background-color:var(--paper);background-image:linear-gradient(100deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.05) 18%,rgba(90,74,50,.20) 42%,rgba(255,255,255,.30) 58%,rgba(90,74,50,.10) 78%,rgba(255,255,255,.45) 100%),linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));background-size:220% 100%,100% 100%;transform-origin:left center;backface-visibility:hidden;box-shadow:14px 0 26px -12px rgba(60,50,34,.5);animation:dshSplitWsPageTurn .62s cubic-bezier(.3,.6,.25,1) forwards,dshSplitWsPageSheen .62s ease-in-out forwards;pointer-events:none}',
+      '.dshSplitWs_liveTurn{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background-color:var(--paper);background-image:linear-gradient(100deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.05) 18%,rgba(90,74,50,.20) 42%,rgba(255,255,255,.30) 58%,rgba(90,74,50,.10) 78%,rgba(255,255,255,.45) 100%),linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));background-size:220% 100%,100% 100%;transform-origin:left center;backface-visibility:hidden;box-shadow:14px 0 26px -12px rgba(60,50,34,.5);animation:dshSplitWsPageTurn .86s cubic-bezier(.3,.6,.25,1) forwards,dshSplitWsPageSheen .86s ease-in-out forwards;pointer-events:none}',
       '@media (prefers-reduced-motion: reduce){.dshSplitWs_liveTurn{display:none}.dshSplitWs_liveBody{animation:none}}',
+      /* 反翻：新页自己从折起状态展开（正翻的倒放） */
+      '.dshSplitWs_liveBodyBack{animation:dshSplitWsPageUnfold .86s cubic-bezier(.28,.55,.22,1) both}',
       /*
        * 金属铁环：每 62px 一个，亮边 + 暗边形成金属高光，中心留空。
        * 单独一层是因为纸卡本身被遮罩挖了孔，伪元素会被一起挖掉。
@@ -343,7 +353,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveChip[data-phase=idle] .dshSplitWs_liveDot,.dshSplitWs_liveChip[data-phase=cold] .dshSplitWs_liveDot{background:#b3a894}',
       '.dshSplitWs_liveName{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       /* 纸面：横格线 + 左侧留出装订孔的位置 */
-      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));overflow:hidden}',
+      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));animation:dshSplitWsPageIn .86s cubic-bezier(.22,.61,.36,1);transform-origin:left center;overflow:hidden}',
       '.dshSplitWs_liveHead{flex:none;display:flex;align-items:center;gap:8px}',
       '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-family:var(--hand);font-size:16px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshSplitWs_livePhase{flex:none;font-family:var(--hand);font-size:12px;color:#2f8f5b}',

@@ -279,6 +279,13 @@ window.__ModuleLoader__.load({
        * 新内容在下面重新挂载、淡入。460ms 后清掉快照。
        */
       const [turn, setTurn] = useState(null);
+      /*
+       * 翻页方向：每次自动跟随时随机选一种。
+       *   forward —— 旧页从书脊翻走，露出新页；
+       *   reverse —— 新页从左侧折过来展开（相当于倒放）。
+       * 方向必须在切换的同一批更新里定下来，body 挂载时才能带上正确的动画类。
+       */
+      const [flipDir, setFlipDir] = useState('forward');
       const prevKeyRef = useRef('');
       const pageRef = useRef({ label: '', phase: 'idle', ago: '', input: '', answer: '' });
       const followingRef = useRef(true);
@@ -317,7 +324,11 @@ window.__ModuleLoader__.load({
               statesRef.current = next;
               setStates(next);
               setFailure('');
-              if (changed !== '' && followingRef.current) setSelected(changed);
+              if (changed !== '' && followingRef.current) {
+                /* 先定方向再切换：两个 setState 会合并到同一次渲染，body 挂载即可用上。 */
+                setFlipDir(Math.random() < 0.5 ? 'reverse' : 'forward');
+                setSelected(changed);
+              }
             })
             .catch(() => undefined)
             .finally(() => {
@@ -349,8 +360,10 @@ window.__ModuleLoader__.load({
         const previous = prevKeyRef.current;
         prevKeyRef.current = selected;
         if (previous === '' || previous === selected) return undefined;
+        /* 反翻时由新页自己从折起状态展开，不需要旧页盖在上面。 */
+        if (flipDir === 'reverse') return undefined;
         setTurn(pageRef.current);
-        const timer = setTimeout(() => setTurn(null), 640);
+        const timer = setTimeout(() => setTurn(null), 880);
         return () => clearTimeout(timer);
       }, [selected]);
 
@@ -425,7 +438,7 @@ window.__ModuleLoader__.load({
         failure === '' ? null : h('div', { key: 'fail', className: 'dshSplitWs_liveError' }, failure),
         h('div', {
           key: 'body-' + selected,
-          className: 'dshSplitWs_liveBody',
+          className: flipDir === 'reverse' ? 'dshSplitWs_liveBody dshSplitWs_liveBodyBack' : 'dshSplitWs_liveBody',
           ref: contentRef,
           onMouseEnter: onEnterContent,
           onMouseLeave: onLeaveContent,

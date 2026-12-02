@@ -450,15 +450,20 @@ window.__ModuleLoader__.load({
             (notes ?? []).length === 0
               ? null
               : h('span', { key: 'filters', className: 'dshSplitWs_railFilters' },
-                  noteFilter === ''
-                    ? null
-                    : h('button', {
-                        key: 'all',
-                        type: 'button',
-                        className: 'dshSplitWs_railFilterAll',
-                        title: t('graph.rail.filterAll'),
-                        onClick: () => setNoteFilter(''),
-                      }, t('graph.rail.filterAll')),
+                  /*
+                   * 第一个圆点是「全部」：四色拼成一个环，选中时和其他圆点一样亮起。
+                   * 用圆点而不是文字胶囊，是为了和后面四个颜色圆点排成一条整齐的队列。
+                   */
+                  h('button', {
+                    key: 'all',
+                    type: 'button',
+                    className: 'dshSplitWs_railFilterDot',
+                    'data-color': 'all',
+                    'data-active': noteFilter === '' ? 'true' : undefined,
+                    title: t('graph.rail.filterAll'),
+                    'aria-label': t('graph.rail.filterAll'),
+                    onClick: () => setNoteFilter(''),
+                  }),
                   NOTE_COLORS.map((color) => h('button', {
                     key: color,
                     type: 'button',

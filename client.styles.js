@@ -164,7 +164,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_saveLayout[data-state=saved]{color:var(--dsw-alias-state-success-primary)}',
       '.dshSplitWs_saveSpinner{animation:dshSplitWsSpin .9s linear infinite}',
       '@keyframes dshSplitWsSpin{to{transform:rotate(360deg)}}',
-      '@media (prefers-reduced-motion: reduce){.dshSplitWs_liveTurn{display:none}.dshSplitWs_liveBody,.dshSplitWs_liveBodyBack{animation:none}}',
+      '@media (prefers-reduced-motion: reduce){.dshSplitWs_turnLayer{display:none}.dshSplitWs_liveBody{animation:none}}',
       '.dshSplitWs_primary{background:var(--dsw-alias-brand-primary);border-color:transparent;color:var(--dsw-alias-bg-base)}',
       '.dshSplitWs_primary:hover:not(:disabled){background:var(--dsw-alias-brand-primary)}',
       '.dshSplitWs_iconButton{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}',
@@ -294,28 +294,23 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveWrap{position:relative;display:flex;flex:1 1 auto;min-height:0}',
       '.dshSplitWs_liveIdle{flex:1 1 auto;min-height:0}',
       /*
-       * 翻页动效：旧页绕左侧（书脊）翻起、露出下面的新页；新页从右侧轻微
-       * 抬起角度落回平面。3D 变换 + 阴影，接近真实纸张翻动。
+       * 翻页动效：改成「掀纸」而不是「转板」。
+       *
+       * 3D 旋转无论如何调，看起来都是一块刚性平面在转；真实翻页的柔性来自纸张
+       * 被卷起来的过程 —— 右边缘先离面、折痕向前推进、纸面只剩一条越来越窄的弧边。
+       * 这里用 clip-path 画这条弧边（不是直线剪裁），配合一道跟着折痕走的软阴影。
        */
-      /*
-       * 纸张的柔性来自三点：翻起时带 skew（两端比中间慢半拍）、先快后慢地落下、
-       * 翻动时表面有一道高光扫过（受光角度在变）。
-       */
-      /*
-       * 正翻：纸被从右边缘拎起来往左翻。弯曲幅度 ±3.6°，分七段走，总时长 0.86s，
-       * 越到后面越慢，像纸在空气里飘落。
-       */
-      '@keyframes dshSplitWsPageTurn{0%{transform:rotateY(0deg) skewY(0deg);opacity:1}12%{transform:rotateY(-14deg) skewY(-2.8deg)}26%{transform:rotateY(-34deg) skewY(3.2deg)}42%{transform:rotateY(-56deg) skewY(-3.6deg)}60%{transform:rotateY(-76deg) skewY(2.6deg);opacity:.86}78%{transform:rotateY(-90deg) skewY(-1.8deg);opacity:.6}92%{transform:rotateY(-99deg) skewY(.8deg);opacity:.28}100%{transform:rotateY(-104deg) skewY(0deg);opacity:0}}',
-      /*
-       * 反翻：新页从左侧折起状态展开，是正翻的倒放。
-       */
-      '@keyframes dshSplitWsPageUnfold{0%{transform:rotateY(-104deg) skewY(0deg);opacity:0}8%{transform:rotateY(-99deg) skewY(-1.8deg);opacity:.32}22%{transform:rotateY(-90deg) skewY(2.6deg);opacity:.6}40%{transform:rotateY(-76deg) skewY(-3.6deg);opacity:.82}58%{transform:rotateY(-56deg) skewY(3.2deg);opacity:.92}74%{transform:rotateY(-34deg) skewY(-2.8deg);opacity:.97}88%{transform:rotateY(-14deg) skewY(1.2deg);opacity:1}100%{transform:rotateY(0deg) skewY(0deg);opacity:1}}',
-      '@keyframes dshSplitWsPageSheen{0%{background-position:0% 0,0 0}100%{background-position:180% 0,0 0}}',
-      '@keyframes dshSplitWsPageIn{0%{transform:rotateY(10deg) translateZ(-8px);opacity:.4;filter:brightness(.86)}60%{filter:brightness(.96)}100%{transform:rotateY(0deg) translateZ(0);opacity:1;filter:brightness(1)}}',
-      '.dshSplitWs_liveTurn{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background-color:var(--paper);background-image:linear-gradient(100deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.05) 18%,rgba(90,74,50,.20) 42%,rgba(255,255,255,.30) 58%,rgba(90,74,50,.10) 78%,rgba(255,255,255,.45) 100%),linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));background-size:220% 100%,100% 100%;transform-origin:left center;backface-visibility:hidden;box-shadow:14px 0 26px -12px rgba(60,50,34,.5);animation:dshSplitWsPageTurn 3s cubic-bezier(.3,.6,.25,1) forwards,dshSplitWsPageSheen 3s ease-in-out forwards;pointer-events:none}',
-      '@media (prefers-reduced-motion: reduce){.dshSplitWs_liveTurn{display:none}.dshSplitWs_liveBody{animation:none}}',
+      '@keyframes dshSplitWsPeel{0%{clip-path:polygon(0 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,0 100%)}24%{clip-path:polygon(0 0,86% 0,80% 25%,82% 50%,80% 75%,86% 100%,0 100%)}44%{clip-path:polygon(0 0,62% 0,55% 25%,58% 50%,55% 75%,62% 100%,0 100%)}64%{clip-path:polygon(0 0,40% 0,33% 25%,36% 50%,33% 75%,40% 100%,0 100%)}82%{clip-path:polygon(0 0,16% 0,10% 25%,13% 50%,10% 75%,16% 100%,0 100%)}100%{clip-path:polygon(0 0,0 0,0 25%,0 50%,0 75%,0 100%,0 100%)}}',
+      '@keyframes dshSplitWsPeelFold{0%{left:100%;opacity:0}8%{opacity:.9}44%{left:58%}64%{left:36%}82%{left:13%}100%{left:0;opacity:.35}}',
+      '@keyframes dshSplitWsPageIn{0%{opacity:.45;transform:translateY(3px);filter:brightness(.94)}100%{opacity:1;transform:translateY(0);filter:brightness(1)}}',
+      '.dshSplitWs_turnLayer{position:absolute;inset:0;z-index:3;pointer-events:none}',
+      /* 反向：整层镜像，就是从左往右掀 */
+      '.dshSplitWs_turnLayer[data-dir=reverse]{transform:scaleX(-1)}',
+      '.dshSplitWs_turnSheet{position:absolute;inset:0;background-color:var(--paper);background-image:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.3));animation:dshSplitWsPeel 3s cubic-bezier(.33,.55,.32,1) forwards;box-shadow:inset -14px 0 22px -16px rgba(70,58,38,.65)}',
+      /* 折痕阴影：跟着弧边移动的软阴影，纸卷起来时投下的那一道 */
+      '.dshSplitWs_turnFold{position:absolute;top:0;bottom:0;width:84px;margin-left:-84px;background:linear-gradient(270deg,rgba(70,58,38,.28),rgba(70,58,38,.10) 40%,transparent);filter:blur(5px);animation:dshSplitWsPeelFold 3s cubic-bezier(.33,.55,.32,1) forwards}',
+      '@media (prefers-reduced-motion: reduce){.dshSplitWs_turnLayer{display:none}.dshSplitWs_liveBody{animation:none}}',
       /* 反翻：新页自己从折起状态展开（正翻的倒放） */
-      '.dshSplitWs_liveBodyBack{animation:dshSplitWsPageUnfold 3s cubic-bezier(.25,.45,.3,1) both}',
       /*
        * 金属铁环：每 62px 一个，亮边 + 暗边形成金属高光，中心留空。
        * 单独一层是因为纸卡本身被遮罩挖了孔，伪元素会被一起挖掉。
@@ -353,7 +348,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveChip[data-phase=idle] .dshSplitWs_liveDot,.dshSplitWs_liveChip[data-phase=cold] .dshSplitWs_liveDot{background:#b3a894}',
       '.dshSplitWs_liveName{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       /* 纸面：横格线 + 左侧留出装订孔的位置 */
-      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));animation:dshSplitWsPageIn 3s cubic-bezier(.25,.5,.3,1);transform-origin:left center;overflow:hidden}',
+      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));animation:dshSplitWsPageIn 1.8s cubic-bezier(.25,.5,.3,1);transform-origin:left center;overflow:hidden}',
       '.dshSplitWs_liveHead{flex:none;display:flex;align-items:center;gap:8px}',
       '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-family:var(--serif);font-weight:600;font-size:15px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshSplitWs_livePhase{flex:none;font-family:var(--serif);font-size:11.5px;color:#2f8f5b}',

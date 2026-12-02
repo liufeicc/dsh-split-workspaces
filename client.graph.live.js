@@ -304,8 +304,9 @@ window.__ModuleLoader__.load({
         if (!host || !pageA || !pageB || typeof PageFlip !== 'function') {
           /*
            * 库没加载（代码块顺序、缓存）时直接结束，退回普通渲染 ——
-           * 不能因为翻页组件缺失把面板卡住。
+           * 不能因为翻页组件缺失把面板卡住；同时在控制台留一条线索。
            */
+          console.warn('[split-workspaces] 没有可用的 StPageFlip，跳过翻页动画');
           onDone();
           return undefined;
         }

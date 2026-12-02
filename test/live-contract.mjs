@@ -161,6 +161,14 @@ function fakeCtx(registry, goals) {
   check('画布 actions 里有 readSessionContent',
     /readSessionContent:\s*graphActions\.readSessionContent/.test(viewSource));
 
+  /*
+   * 踩过：画布卡片的会话 id 在 `key` 上，实时面板却按 `id` 取，于是
+   * readCardStates 收到一串 undefined，输入/回答永远空着。
+   */
+  const liveSource = readFileSync(join(here, '..', 'client.graph.live.js'), 'utf8');
+  check('实时面板按 key 取会话 id（不是 id）',
+    !/card\.id\b/.test(liveSource) && /card\.key/.test(liveSource));
+
   const entrySource = readFileSync(join(here, '..', 'client.js'), 'utf8');
   check('graphActions 里确实定义了这两个方法',
     /readCardStates:\s*\(sessionIds\)\s*=>/.test(entrySource)
@@ -171,20 +179,21 @@ function fakeCtx(registry, goals) {
 
 {
   const live = await loadBundle(join(here, '..', 'client.graph.live.js'), { react: ReactStub });
+  /* 画布卡片的会话 id 字段叫 `key`（不是 `id`），这里按真实形状造数据。 */
   const cards = [
-    { id: 'a', label: 'A' },
-    { id: 'b', label: 'B' },
-    { id: 'c', label: 'C' },
+    { key: 'a', label: 'A' },
+    { key: 'b', label: 'B' },
+    { key: 'c', label: 'C' },
   ];
   const states = {
     a: { phase: 'running', revision: 5, updatedAt: 1000 },
     b: { phase: 'idle', revision: 2, updatedAt: 900 - 3600_000 },
     c: { phase: 'blocked', revision: 7, updatedAt: 1100 },
   };
-  const order = live.stripCards(cards, states).map((card) => card.id);
+  const order = live.stripCards(cards, states).map((card) => card.key);
   check('画布上的会话全部显示，按状态排序', order.join(',') === 'a,c,b', order.join(','));
 
-  const cold = live.stripCards(cards, { a: { phase: 'idle', updatedAt: 1000 } }).map((card) => card.id);
+  const cold = live.stripCards(cards, { a: { phase: 'idle', updatedAt: 1000 } }).map((card) => card.key);
   check('没有状态的会话也显示（排在最后）', cold.join(',') === 'a,b,c', cold.join(','));
 
   check('相对时间文案', live.agoText(1500, 2000) === '刚刚'

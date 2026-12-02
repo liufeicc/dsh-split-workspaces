@@ -44,8 +44,8 @@ window.__ModuleLoader__.load({
        * 正在跑的在前、受阻/暂停次之、空闲与未加载的在后，同档按最后活动时间倒序。
        */
       return cards.slice().sort((left, right) => {
-        const a = states === null || states === undefined ? {} : (states[left.id] ?? {});
-        const b = states === null || states === undefined ? {} : (states[right.id] ?? {});
+        const a = states === null || states === undefined ? {} : (states[left.key] ?? {});
+        const b = states === null || states === undefined ? {} : (states[right.key] ?? {});
         const order = (PHASE_ORDER[a.phase] ?? PHASE_ORDER.cold) - (PHASE_ORDER[b.phase] ?? PHASE_ORDER.cold);
         if (order !== 0) return order;
         return (Number.isFinite(b.updatedAt) ? b.updatedAt : 0) - (Number.isFinite(a.updatedAt) ? a.updatedAt : 0);
@@ -67,15 +67,15 @@ window.__ModuleLoader__.load({
       let best = '';
       let bestAt = -Infinity;
       for (const card of Array.isArray(cards) ? cards : []) {
-        const before = previous === null || previous === undefined ? undefined : previous[card.id];
-        const after = next === null || next === undefined ? undefined : next[card.id];
+        const before = previous === null || previous === undefined ? undefined : previous[card.key];
+        const after = next === null || next === undefined ? undefined : next[card.key];
         if (after === undefined) continue;
         const beforeRevision = before === undefined ? -1 : before.revision;
         if (after.revision === beforeRevision) continue;
         const at = Number.isFinite(after.updatedAt) ? after.updatedAt : 0;
         if (at >= bestAt) {
           bestAt = at;
-          best = card.id;
+          best = card.key;
         }
       }
       return best;
@@ -132,7 +132,7 @@ window.__ModuleLoader__.load({
       const contentRef = useRef(null);
       const chipRefs = useRef(new Map());
 
-      const ids = useMemo(() => (Array.isArray(cards) ? cards.map((card) => card.id) : []), [cards]);
+      const ids = useMemo(() => (Array.isArray(cards) ? cards.map((card) => card.key) : []), [cards]);
       /*
        * 能力探测：入口代码块与这个代码块**可能不是同一版本**（浏览器缓存、热更新、
        * Host 没重启）。缺方法时只让这一块显示提示，不能让它抛出异常把整个棋盘打空。
@@ -185,7 +185,7 @@ window.__ModuleLoader__.load({
           setSelected('');
           return;
         }
-        if (selected === '' || !live.some((card) => card.id === selected)) setSelected(live[0].id);
+        if (selected === '' || !live.some((card) => card.key === selected)) setSelected(live[0].key);
       }, [live, selected]);
 
       /* 选中会话的内容：跟着 revision 变才重新拉。 */
@@ -219,7 +219,7 @@ window.__ModuleLoader__.load({
       const onEnterContent = useCallback(() => { followingRef.current = false; }, []);
       const onLeaveContent = useCallback(() => { followingRef.current = true; }, []);
 
-      const current = live.find((card) => card.id === selected);
+      const current = live.find((card) => card.key === selected);
       const inputText = content?.input?.text ?? '';
       const answerText = content?.answer?.text ?? '';
 
@@ -251,18 +251,18 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dshSplitWs_live' },
         h('div', { key: 'strip', className: 'dshSplitWs_liveStrip', ref: stripRef },
           live.map((card) => h('button', {
-            key: card.id,
+            key: card.key,
             type: 'button',
             ref: (node) => {
-              if (node === null || node === undefined) chipRefs.current.delete(card.id);
-              else chipRefs.current.set(card.id, node);
+              if (node === null || node === undefined) chipRefs.current.delete(card.key);
+              else chipRefs.current.set(card.key, node);
             },
             className: 'dshSplitWs_liveChip',
-            'data-phase': states?.[card.id]?.phase ?? 'idle',
-            'data-active': card.id === selected ? 'true' : undefined,
+            'data-phase': states?.[card.key]?.phase ?? 'idle',
+            'data-active': card.key === selected ? 'true' : undefined,
             title: card.label,
             onClick: () => {
-              setSelected(card.id);
+              setSelected(card.key);
               followingRef.current = true;
             },
           },

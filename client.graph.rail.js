@@ -78,6 +78,8 @@ window.__ModuleLoader__.load({
       switch (event.kind) {
         case 'dispatch':
           return { text: t('graph.rail.kindDispatch', { from: source, to: target }), tone: 'dispatch' };
+        case 'consult':
+          return { text: t('graph.rail.kindConsult', { from: source, to: target }), tone: 'consult' };
         case 'active':
           return { text: t('graph.rail.kindActive', { target }), tone: 'active' };
         case 'complete':

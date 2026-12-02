@@ -820,6 +820,11 @@ export function createConsultTool(service, ownerId) {
       if (requested.length > MAX_CONSULT_TARGETS) {
         throw new Error('一次最多咨询 ' + MAX_CONSULT_TARGETS + ' 个目标，请分几批。');
       }
+      /*
+       * 先记「咨询」再等回答：咨询可能要几分钟，活动流应当立刻显示「谁问了谁」，
+       * 而不是等回答完才出现。
+       */
+      for (const binding of requested) service.recordActivity('consult', callerId, binding.id);
       return runConsults({
         ctx: service.ctx,
         bindings: requested,

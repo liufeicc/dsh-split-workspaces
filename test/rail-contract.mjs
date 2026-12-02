@@ -143,6 +143,23 @@ freshHome();
   state.view = { phase: 'complete' };
   stop.tick();
   const done = service.readActivity({ since: first.latest });
+  /* 没有 goal、但 agent 在跑（consult_task 就是这样）：也要记 active。 */
+  freshHome();
+  const consultSvc = new PaneDispatchService({});
+  consultSvc.bindings.set('owner-3', [{ id: 'target-3', label: 'ADVISOR' }]);
+  const ctx3 = {
+    get: (name) => (name === 'agents'
+      ? { get: () => ({ id: 'target-3', status: 'running', session: { id: 'target-3' } }) }
+      : name === 'goals' ? { get: () => undefined } : undefined),
+  };
+  const stop3 = installActivityPoller(ctx3, consultSvc, { everyMs: 60000 });
+  stop3.tick();
+  const consultEvents = consultSvc.readActivity({ since: 0 });
+  check('没有 goal 但在跑的会话也会记 active',
+    consultEvents.events.length === 1 && consultEvents.events[0].kind === 'active',
+    JSON.stringify(consultEvents.events));
+  stop3();
+
   check('之后变成完成会再记一条 complete',
     done.events.length === 1 && done.events[0].kind === 'complete',
     JSON.stringify(done.events));
@@ -186,6 +203,7 @@ freshHome();
     const map = {
       'graph.rail.kindDispatch': '{from} → {to} 派单',
       'graph.rail.kindActive': '{target} 正在运行',
+      'graph.rail.kindConsult': '{from} → {to} 咨询',
       'graph.rail.kindComplete': '{target} 完成',
       'graph.rail.kindBlocked': '{target} 受阻：{reason}',
       'graph.rail.kindReview': '{from} → {to} 待审核',
@@ -206,6 +224,8 @@ freshHome();
     rail.describeActivity({ kind: 'blocked', source: 'a', target: 'b', detail: '轮数用完了' }, titleOf, t).text === 'WORKER 受阻：轮数用完了');
   check('运行中只有目标、不带箭头',
     rail.describeActivity({ kind: 'active', source: 'a', target: 'b' }, titleOf, t).text === 'WORKER 正在运行');
+  check('咨询带两端标题',
+    rail.describeActivity({ kind: 'consult', source: 'a', target: 'b' }, titleOf, t).text === 'LEADER → WORKER 咨询');
   check('每种类型的着色键都不同',
     new Set(['dispatch', 'complete', 'review', 'corrected', 'blocked', 'paused', 'interrupted', 'stopped']
       .map((kind) => rail.describeActivity({ kind, source: 'a', target: 'b' }, titleOf, t).tone)).size === 8);

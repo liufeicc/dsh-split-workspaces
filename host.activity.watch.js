@@ -57,6 +57,8 @@ export function installActivityPoller(ctx, service, options = {}) {
   const everyMs = Number.isFinite(options.everyMs) && options.everyMs > 0 ? options.everyMs : ACTIVITY_POLL_MS;
   /** sessionId → 上一次看到的状态。第一次看到的终态不入账，见文件头。 */
   const last = new Map();
+  /** sessionId → 上一次记「正在运行」的时间；一分钟内不重复记。 */
+  const lastActiveAt = new Map();
   let stopped = false;
 
   const tick = () => {
@@ -90,21 +92,38 @@ export function installActivityPoller(ctx, service, options = {}) {
       try {
         view = goals.get(agent);
       } catch {
-        continue;
+        view = undefined;
       }
-      const { status, reason } = classifyGoal(view, agent);
+      /*
+       * 没有 goal 也可能在跑：`consult_task` 就是往目标会话里投一条消息，
+       * 不会给它建目标。这时按 agent 自己的状态判断，否则「咨询」在活动流里
+       * 永远看不见。
+       */
+      const { status, reason } = view === undefined || view === null
+        ? { status: agent.status === 'running' ? 'running' : 'idle', reason: '' }
+        : classifyGoal(view, agent);
       const kind = kindOf(status);
-      if (kind === '') continue;
 
       const previous = last.get(targetId);
       if (previous === status) continue;
       last.set(targetId, status);
+      /* `idle` 之类只更新记忆、不记账：它表示「这一轮结束了」，不是有意义的里程碑。 */
+      if (kind === '') continue;
 
       /*
        * 第一次看到：只记「正在运行」。终态可能是很久以前的事，补记会把面板刷成
        * 一屏历史；`active` 则正是用户此刻想确认的那件事。
        */
       if (previous === undefined && kind !== 'active') continue;
+      /*
+       * 「正在运行」在一分钟内有记录就跳过：用户自己在目标会话里来回对话时，
+       * 每一轮都会 running → idle → running，不该刷出一串重复条目。
+       */
+      if (kind === 'active') {
+        const at = lastActiveAt.get(targetId) ?? 0;
+        if (Date.now() - at < 60_000) continue;
+        lastActiveAt.set(targetId, Date.now());
+      }
       try {
         service.recordActivity(kind, ownerId, targetId, kind === 'blocked' ? reason : '');
       } catch {

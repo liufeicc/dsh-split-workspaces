@@ -349,6 +349,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_railFeedDot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--sw-muted,#7c98b3)}',
       '.dshSplitWs_railFeedRow[data-tone=dispatch] .dshSplitWs_railFeedDot{background:#5ee7ff}',
       '.dshSplitWs_railFeedRow[data-tone=active] .dshSplitWs_railFeedDot{background:#4fd8a8}',
+      '.dshSplitWs_railFeedRow[data-tone=consult] .dshSplitWs_railFeedDot{background:#c084fc}',
       '.dshSplitWs_railFeedRow[data-tone=complete] .dshSplitWs_railFeedDot{background:#6ef0b8}',
       '.dshSplitWs_railFeedRow[data-tone=review] .dshSplitWs_railFeedDot{background:#ffd166}',
       '.dshSplitWs_railFeedRow[data-tone=corrected] .dshSplitWs_railFeedDot{background:#ff9f6e}',

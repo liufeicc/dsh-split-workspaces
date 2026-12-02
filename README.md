@@ -242,7 +242,7 @@ permission.
   Ctrl+Enter saves), four paper colours, colour filtering from the section header (default all;
   a new note inherits the active filter), copy-to-clipboard, up to 500 characters, stored in
   `storages/pane_notes.json`. The bottom half is an activity feed of the latest 50
-  dispatch / running / complete / blocked / paused / interrupted / review / corrected events,
+  dispatch / consult / running / complete / blocked / paused / interrupted / review / corrected events,
   colour-coded by kind (a 4-second poll also watches the goal state of bound targets, so agents
   started outside the plug-in or surviving a host restart still show up); clicking one opens that session's floating pane. Host persists it in
   `storages/pane_activity.json`.

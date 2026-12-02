@@ -9,8 +9,8 @@
  * ## 形态
  *
  * 一条事件：`{ seq, kind, source, target, at, detail? }`。
- *   - `kind`：`dispatch` / `complete` / `blocked` / `paused` / `interrupted` /
- *     `review` / `corrected` / `stopped` / `unknown`；
+ *   - `kind`：`dispatch` / `active` / `complete` / `blocked` / `paused` /
+ *     `interrupted` / `review` / `corrected` / `stopped` / `unknown`；
  *   - `source`：发起方会话 id（没有时为 `''`）；
  *   - `target`：目标会话 id；
  *   - `detail`：可选的一句补充（受阻原因等）。
@@ -34,6 +34,7 @@ export const ACTIVITY_MEMORY_KEEP = 200;
 /** 允许的事件类型；写错时按 unknown 处理。 */
 const KINDS = new Set([
   'dispatch',
+  'active',
   'complete',
   'blocked',
   'paused',

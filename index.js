@@ -92,6 +92,7 @@ import {
 import { adoptOrphanGoals } from './host.watch.js';
 import { errorText, noticeMessage } from './host.message.js';
 import { installWorkNoteInjection } from './host.worknotes.js';
+import { installActivityPoller } from './host.activity.watch.js';
 import { repairLegacyWorkNoteLogs } from './host.worknotes.repair.js';
 import { notifyReviewsPending } from './host.review-notify.js';
 import { PaneDispatchService } from './host.service.js';
@@ -318,6 +319,11 @@ export function apply(ctx) {
       ctx.logger?.warn?.('split-workspaces: 修复旧版工作说明日志失败：' + (error?.message ?? error));
     }
     offs.push(installWorkNoteInjection(ctx, service));
+    /*
+     * 活动流轮询：让「不是经由本插件派单」或「跨重启仍在跑」的目标也出现在右侧。
+     * 只读活 agent 的 goal 状态，不唤醒冷会话。
+     */
+    offs.push(installActivityPoller(ctx, service));
     offs.push(ctx.on('agent/created', ({ agent }) => {
       refresh(agent.id);
       /*

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { check, freshHome, report } from './dispatch-harness.mjs';
 import { ReactStub, loadBundle } from './harness.mjs';
 import { PaneDispatchService } from '../host.service.js';
+import { installActivityPoller } from '../host.activity.watch.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -111,6 +112,59 @@ freshHome();
     JSON.stringify(trimmed.events.slice(-1)));
 }
 
+// ── 2.5 状态轮询：不是经由派单、或跨重启仍在跑的目标也要能出现 ─────────────
+
+{
+  /* 每一段都用全新的 DSH_HOME：活动流是落盘的，不隔离就会读到上一段的 50 条。 */
+  freshHome();
+  const service = new PaneDispatchService({});
+  service.bindings.set('owner-1', [{ id: 'target-1', label: 'WORKER' }]);
+
+  /** 假注册表：`get` 返回活 agent，goal 视图由 `state.view` 决定。 */
+  const state = { view: { phase: 'active', activation: 'armed' } };
+  const ctx = {
+    get: (name) => (name === 'agents'
+      ? { get: (id) => (id === 'target-1' ? { id: 'target-1', status: 'running', session: { id: 'target-1' } } : undefined) }
+      : name === 'goals' ? { get: () => state.view } : undefined),
+  };
+  const stop = installActivityPoller(ctx, service, { everyMs: 60000 });
+  stop.tick();
+
+  const first = service.readActivity({ since: 0 });
+  check('第一次看到正在运行的目标会记一条 active',
+    first.events.length === 1 && first.events[0].kind === 'active' && first.events[0].source === 'owner-1',
+    JSON.stringify(first.events));
+
+  stop.tick();
+  check('状态没变时不会重复记',
+    service.readActivity({ since: 0 }).events.length === 1,
+    String(service.readActivity({ since: 0 }).events.length));
+
+  state.view = { phase: 'complete' };
+  stop.tick();
+  const done = service.readActivity({ since: first.latest });
+  check('之后变成完成会再记一条 complete',
+    done.events.length === 1 && done.events[0].kind === 'complete',
+    JSON.stringify(done.events));
+
+  /* 第一次看到就是终态：不补历史，避免重启后被旧目标刷屏。 */
+  freshHome();
+  const other = new PaneDispatchService({});
+  other.bindings.set('owner-2', [{ id: 'target-2', label: 'OLD' }]);
+  const ctx2 = {
+    get: (name) => (name === 'agents'
+      ? { get: () => ({ id: 'target-2', status: 'idle', session: { id: 'target-2' } }) }
+      : name === 'goals' ? { get: () => ({ phase: 'complete' }) } : undefined),
+  };
+  const stop2 = installActivityPoller(ctx2, other, { everyMs: 60000 });
+  stop2.tick();
+  check('第一次看到终态不补记历史', other.readActivity({ since: 0 }).events.length === 0,
+    JSON.stringify(other.readActivity({ since: 0 }).events));
+
+  stop();
+  stop2();
+}
+
 // ── 3. 客户端纯函数 ─────────────────────────────────────────────────────────
 
 {
@@ -121,6 +175,7 @@ freshHome();
   const t = (key, values) => {
     const map = {
       'graph.rail.kindDispatch': '{from} → {to} 派单',
+      'graph.rail.kindActive': '{target} 正在运行',
       'graph.rail.kindComplete': '{target} 完成',
       'graph.rail.kindBlocked': '{target} 受阻：{reason}',
       'graph.rail.kindReview': '{from} → {to} 待审核',
@@ -139,6 +194,8 @@ freshHome();
     rail.describeActivity({ kind: 'complete', source: 'a', target: 'b' }, titleOf, t).text === 'WORKER 完成');
   check('受阻文案带原因',
     rail.describeActivity({ kind: 'blocked', source: 'a', target: 'b', detail: '轮数用完了' }, titleOf, t).text === 'WORKER 受阻：轮数用完了');
+  check('运行中只有目标、不带箭头',
+    rail.describeActivity({ kind: 'active', source: 'a', target: 'b' }, titleOf, t).text === 'WORKER 正在运行');
   check('每种类型的着色键都不同',
     new Set(['dispatch', 'complete', 'review', 'corrected', 'blocked', 'paused', 'interrupted', 'stopped']
       .map((kind) => rail.describeActivity({ kind, source: 'a', target: 'b' }, titleOf, t).tone)).size === 8);

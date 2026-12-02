@@ -65,6 +65,8 @@ window.__ModuleLoader__.load({
       switch (event.kind) {
         case 'dispatch':
           return { text: t('graph.rail.kindDispatch', { from: source, to: target }), tone: 'dispatch' };
+        case 'active':
+          return { text: t('graph.rail.kindActive', { target }), tone: 'active' };
         case 'complete':
           return { text: t('graph.rail.kindComplete', { target }), tone: 'complete' };
         case 'blocked':
@@ -251,7 +253,7 @@ window.__ModuleLoader__.load({
               event.stopPropagation();
               void remove();
             },
-          }, h('span', { key: 'glyph', className: 'dshSplitWs_railX' }, '×'))));
+          })));
     }
 
     /**

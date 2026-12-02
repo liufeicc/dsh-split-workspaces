@@ -30,6 +30,7 @@
     "host.worknotes.repair.js",
     "host.notes.js",
     "host.activity.js",
+    "host.activity.watch.js",
     "host.wait.js",
     "host.batch.js",
     "host.redirect.js",

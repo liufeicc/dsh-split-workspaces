@@ -6,8 +6,8 @@
  * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
  * 重新拉取带 `immutable` 缓存的旧 chunk。
  *
- * 2026-12-02：构建标记推到 2026-12-02bd（默认视图选择改为 1 秒内重试 4 次，
- * 避免首屏注册顺序导致选中失败或被会话导航重置）。
+ * 2026-12-02：构建标记推到 2026-12-02be（默认视图：layout 服务取值加 ctx.get 兜底，
+ * 每次尝试写一条 console.info/warn，便于从桌面版日志定位）。
  *
  * 上一版（2026-12-01c）只改了调用点，真正的裁剪发生在 `client.layout.js` 的
  * `restore()` 里，所以画布仍然变空；这一版把两处都改掉。
@@ -922,17 +922,31 @@ window.__ModuleLoader__.load({
       ctx.effect(() => {
         const attempts = [60, 200, 500, 1000];
         const timers = attempts.map((delay) => setTimeout(() => {
-          const layout = ctx.layout;
-          if (layout === undefined || layout === null || typeof layout.selectPanel !== 'function') return;
+          /* 服务可能还没 provide：先试 ctx.layout，再退回 ctx.get('layout')。 */
+          const layout = ctx.layout !== undefined && ctx.layout !== null
+            ? ctx.layout
+            : (typeof ctx.get === 'function' ? ctx.get('layout') : undefined);
+          if (layout === undefined || layout === null || typeof layout.selectPanel !== 'function') {
+            console.info('[split-workspaces] 默认视图：layout 服务不可用', String(delay));
+            return;
+          }
           let active;
           try {
-            active = layout.panelInfo === undefined ? undefined : layout.panelInfo.activePanelId;
+            active = layout.panelInfo === undefined || layout.panelInfo === null
+              ? undefined
+              : (typeof layout.panelInfo.getSnapshot === 'function'
+                ? layout.panelInfo.getSnapshot().activePanelId
+                : layout.panelInfo.activePanelId);
           } catch {
             active = undefined;
           }
-          if (active === PANEL_ID) return;
+          if (active === PANEL_ID) {
+            console.info('[split-workspaces] 默认视图：已在任务分派', String(delay));
+            return;
+          }
           try {
             layout.selectPanel(PANEL_ID);
+            console.info('[split-workspaces] 默认视图：已切换', String(delay), '原值=', String(active));
           } catch (reason) {
             console.warn('[split-workspaces] 默认视图切换失败：',
               reason instanceof Error ? reason.message : String(reason));

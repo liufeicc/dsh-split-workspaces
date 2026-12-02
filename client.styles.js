@@ -335,9 +335,9 @@ window.__ModuleLoader__.load({
        * 用 transition 而不是 keyframes：两个方向都平滑，页面加载也不会重放。
        */
       '.dshSplitWs_liveCover{position:absolute;inset:0;z-index:5;perspective:1500px;pointer-events:none}',
-      '.dshSplitWs_liveCoverLeaf{position:absolute;inset:0;transform-origin:left center;transform:rotateY(-104deg);transition:transform 2s cubic-bezier(.42,.05,.32,1),box-shadow 2s cubic-bezier(.42,.05,.32,1);backface-visibility:hidden;box-shadow:-14px 0 34px -14px rgba(0,0,0,.75);pointer-events:none}',
+      '.dshSplitWs_liveCoverLeaf{position:absolute;inset:0;transform-origin:left center;transform:rotateZ(14deg) rotateY(-96deg) rotateZ(-14deg);transition:transform 2s cubic-bezier(.42,.05,.32,1),box-shadow 2s cubic-bezier(.42,.05,.32,1);backface-visibility:hidden;box-shadow:-16px 0 36px -14px rgba(0,0,0,.8);pointer-events:none}',
       '.dshSplitWs_liveCover[data-closed=true]{pointer-events:auto}',
-      '.dshSplitWs_liveCover[data-closed=true] .dshSplitWs_liveCoverLeaf{transform:rotateY(0deg);box-shadow:0 0 0 rgba(0,0,0,0);pointer-events:auto}',
+      '.dshSplitWs_liveCover[data-closed=true] .dshSplitWs_liveCoverLeaf{transform:rotateZ(14deg) rotateY(0deg) rotateZ(-14deg);box-shadow:0 0 0 rgba(0,0,0,0);pointer-events:auto}',
       '.dshSplitWs_liveCoverOpen{animation:none}',
       '.dshSplitWs_liveCover[data-closed=true] .dshSplitWs_liveCoverOpen{animation:dshSplitWsCoverFaceIn .3s ease-out .8s both}',
       '@keyframes dshSplitWsCoverFaceIn{0%{opacity:0}100%{opacity:1}}',

@@ -489,6 +489,7 @@ window.__ModuleLoader__.load({
                 h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
                 h('div', { key: 'text', className: 'dshSplitWs_liveText' },
                   h('div', { className: 'dshSplitWs_md' }, renderMarkdown(turn.answer)))))),
+          h('div', { key: 'edge', className: 'dshSplitWs_turnEdge' }),
           h('div', { key: 'fold', className: 'dshSplitWs_turnFold' })),
         h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }

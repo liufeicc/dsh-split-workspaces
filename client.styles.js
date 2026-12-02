@@ -304,18 +304,31 @@ window.__ModuleLoader__.load({
        * 斜向掀纸：折痕不是一条竖线，而是从右下角斜着往上推进 ——
        * 上沿比下沿慢，所以边缘天然是斜的；每条边还带一点外凸，避免变成直角切。
        */
-      '@keyframes dshSplitWsPeel{0%{clip-path:polygon(0 0,100% 0,100% 30%,100% 50%,100% 70%,100% 100%,0 100%)}18%{clip-path:polygon(0 0,94% 0,90% 30%,96% 50%,100% 70%,100% 100%,0 100%)}40%{clip-path:polygon(0 0,74% 0,70% 30%,76% 50%,84% 70%,90% 100%,0 100%)}62%{clip-path:polygon(0 0,48% 0,43% 30%,50% 50%,60% 70%,68% 100%,0 100%)}82%{clip-path:polygon(0 0,20% 0,15% 30%,22% 50%,32% 70%,40% 100%,0 100%)}100%{clip-path:polygon(0 0,0 0,0 30%,0 50%,0 70%,0 100%,0 100%)}}',
+      /*
+       * 斜向掀纸：折痕从右下角斜着往上推进。上沿始终落后下沿一截，
+       * 每条边带一点外凸，避免变成直角切。
+       *
+       * 关键帧每 10% 一个，配合 linear 缓动 —— 如果用少数几个关键帧 + 
+       * cubic-bezier，浏览器会在**每一段**都重新做一次缓入缓出，看起来就是
+       * 中途顿一下。密关键帧 + linear 才是一条连续的减速曲线。
+       */
+      '@keyframes dshSplitWsPeel{0%{clip-path:polygon(0 0,100% 0,98% 30%,103% 50%,100% 70%,100% 100%,0 100%)}10%{clip-path:polygon(0 0,97% 0,95% 30%,100% 50%,99% 70%,97% 100%,0 100%)}20%{clip-path:polygon(0 0,88% 0,86% 30%,92% 50%,92% 70%,90% 100%,0 100%)}30%{clip-path:polygon(0 0,75% 0,73% 30%,79% 50%,80% 70%,78% 100%,0 100%)}40%{clip-path:polygon(0 0,58% 0,56% 30%,65% 50%,67% 70%,65% 100%,0 100%)}50%{clip-path:polygon(0 0,41% 0,39% 30%,48% 50%,52% 70%,50% 100%,0 100%)}60%{clip-path:polygon(0 0,24% 0,22% 30%,32% 50%,37% 70%,35% 100%,0 100%)}70%{clip-path:polygon(0 0,7% 0,5% 30%,18% 50%,24% 70%,22% 100%,0 100%)}80%{clip-path:polygon(0 0,0% 0,0% 30%,8% 50%,12% 70%,10% 100%,0 100%)}90%{clip-path:polygon(0 0,0% 0,0% 30%,4% 50%,5% 70%,3% 100%,0 100%)}100%{clip-path:polygon(0 0,0% 0,0% 30%,3% 50%,2% 70%,0% 100%,0 100%)}}',
       '@keyframes dshSplitWsPeelFold{0%{left:100%;opacity:0}8%{opacity:.9}44%{left:58%}64%{left:36%}82%{left:13%}100%{left:0;opacity:.35}}',
       '@keyframes dshSplitWsPageIn{0%{opacity:.45;transform:translateY(3px);filter:brightness(.94)}100%{opacity:1;transform:translateY(0);filter:brightness(1)}}',
       '.dshSplitWs_turnLayer{position:absolute;inset:0;z-index:3;pointer-events:none}',
       /* 反向：整层镜像，就是从左往右掀 */
       '.dshSplitWs_turnLayer[data-dir=reverse]{transform:scaleX(-1)}',
-      '.dshSplitWs_turnSheet{position:absolute;inset:0;background-color:var(--paper);background-image:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.3));animation:dshSplitWsPeel 2s cubic-bezier(.33,.55,.32,1) forwards;box-shadow:inset -14px 0 22px -16px rgba(70,58,38,.65)}',
+      '.dshSplitWs_turnSheet{position:absolute;inset:0;background-color:var(--paper);background-image:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.3));animation:dshSplitWsPeel 2s linear forwards;box-shadow:inset -14px 0 22px -16px rgba(70,58,38,.65)}',
       /* 纸上的内容：反向翻页时整层被镜像，这里再镜像回来，文字才可读 */
       '.dshSplitWs_turnInner{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;overflow:hidden}',
       '.dshSplitWs_turnLayer[data-dir=reverse] .dshSplitWs_turnInner{transform:scaleX(-1)}',
       /* 折痕阴影：跟着弧边移动的软阴影，纸卷起来时投下的那一道 */
-      '.dshSplitWs_turnFold{position:absolute;top:-6%;bottom:-6%;width:96px;margin-left:-96px;background:linear-gradient(270deg,rgba(70,58,38,.30),rgba(70,58,38,.12) 42%,transparent);filter:blur(6px);transform:rotate(-14deg);transform-origin:center;animation:dshSplitWsPeelFold 2s cubic-bezier(.33,.55,.32,1) forwards}',
+      /*
+       * 纸的厚度：折痕处压一条 10px 的窄带 —— 先一道亮边（纸的裁切面受光），
+       * 再过渡到暗部（纸叠起来的阴影侧）。跟折痕同步移动、同步倾斜。
+       */
+      '.dshSplitWs_turnEdge{position:absolute;top:-6%;bottom:-6%;width:10px;margin-left:-4px;background:linear-gradient(270deg,rgba(255,255,255,.95) 0%,rgba(247,241,229,.95) 18%,rgba(206,196,175,.95) 42%,rgba(148,136,114,.9) 72%,rgba(96,84,64,.55) 100%);transform:rotate(-14deg);transform-origin:center;animation:dshSplitWsPeelFold 2s linear forwards;filter:blur(.4px)}',
+      '.dshSplitWs_turnFold{position:absolute;top:-6%;bottom:-6%;width:96px;margin-left:-96px;background:linear-gradient(270deg,rgba(70,58,38,.30),rgba(70,58,38,.12) 42%,transparent);filter:blur(6px);transform:rotate(-14deg);transform-origin:center;animation:dshSplitWsPeelFold 2s linear forwards}',
       '@media (prefers-reduced-motion: reduce){.dshSplitWs_turnLayer{display:none}.dshSplitWs_liveBody{animation:none}}',
       /* 反翻：新页自己从折起状态展开（正翻的倒放） */
       /*

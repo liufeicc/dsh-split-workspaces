@@ -44,6 +44,7 @@
     "client.graph.view.js",
     "client.graph.rail.js",
     "client.graph.live.js",
+    "client.pageflip.js",
     "client.graph.model.js",
     "client.dispatch.js",
     "client.targets.js",

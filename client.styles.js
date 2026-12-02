@@ -323,22 +323,21 @@ window.__ModuleLoader__.load({
        * 合上/打开也是"翻纸"：封面的前缘是一条弧边（不是直边），上沿落后于下沿，
        * 1 秒推进；打开时反向。动画只由点击触发（data-anim），加载时不重放。
        */
-      '@keyframes dshSplitWsCoverShut{0%{clip-path:polygon(0% 0%,0% 0%,4% 25%,6% 50%,4% 75%,0% 100%,0% 100%)}14%{clip-path:polygon(0% 0%,14% 0%,18% 25%,20% 50%,18% 75%,14% 100%,0% 100%)}34%{clip-path:polygon(0% 0%,34% 0%,38% 25%,40% 50%,38% 75%,34% 100%,0% 100%)}56%{clip-path:polygon(0% 0%,56% 0%,60% 25%,62% 50%,60% 75%,56% 100%,0% 100%)}78%{clip-path:polygon(0% 0%,78% 0%,82% 25%,84% 50%,82% 75%,78% 100%,0% 100%)}100%{clip-path:polygon(0% 0%,100% 0%,100% 25%,100% 50%,100% 75%,100% 100%,0% 100%)}}',
-      '@keyframes dshSplitWsCoverOpen{0%{clip-path:polygon(0% 0%,100% 0%,100% 25%,100% 50%,100% 75%,100% 100%,0% 100%)}14%{clip-path:polygon(0% 0%,86% 0%,90% 25%,92% 50%,90% 75%,86% 100%,0% 100%)}34%{clip-path:polygon(0% 0%,66% 0%,70% 25%,72% 50%,70% 75%,66% 100%,0% 100%)}56%{clip-path:polygon(0% 0%,44% 0%,48% 25%,50% 50%,48% 75%,44% 100%,0% 100%)}78%{clip-path:polygon(0% 0%,22% 0%,26% 25%,28% 50%,26% 75%,22% 100%,0% 100%)}100%{clip-path:polygon(0% 0%,0% 0%,4% 25%,6% 50%,4% 75%,0% 100%,0% 100%)}}',
-      '.dshSplitWs_liveCoverShadow{position:absolute;top:0;bottom:0;z-index:4;width:90px;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(40,32,20,.42) 70%,rgba(40,32,20,.55));filter:blur(7px);opacity:0;transform:rotate(-6deg)}',
-      '.dshSplitWs_liveCover[data-anim=shut]~.dshSplitWs_liveCoverShadow{animation:dshSplitWsCoverShadowShut 1s cubic-bezier(.33,.55,.32,1) both}',
-      '.dshSplitWs_liveCover[data-anim=open]~.dshSplitWs_liveCoverShadow{animation:dshSplitWsCoverShadowOpen 1s cubic-bezier(.33,.55,.32,1) both}',
-      '@keyframes dshSplitWsCoverShadowShut{0%{left:-6%;opacity:0}12%{opacity:.95}88%{opacity:.95}100%{left:98%;opacity:0}}',
-      '@keyframes dshSplitWsCoverShadowOpen{0%{left:98%;opacity:0}12%{opacity:.95}88%{opacity:.95}100%{left:-6%;opacity:0}}',
-      '.dshSplitWs_liveCover{position:absolute;inset:0;z-index:5;clip-path:polygon(0 0,0 0,0 25%,0 50%,0 75%,0 100%,0 100%);pointer-events:none}',
-      '.dshSplitWs_liveCover[data-closed=true]{clip-path:polygon(0 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,0 100%);pointer-events:auto}',
-      '.dshSplitWs_liveCover[data-anim=shut]{animation:dshSplitWsCoverShut 1s cubic-bezier(.33,.55,.32,1) both}',
-      '.dshSplitWs_liveCover[data-anim=open]{animation:dshSplitWsCoverOpen 1s cubic-bezier(.33,.55,.32,1) both}',
-      '.dshSplitWs_liveCover[data-closed=true]{clip-path:inset(0 0 0 0);pointer-events:auto}',
       '.dshSplitWs_liveCoverOpen{box-shadow:inset -1px 0 0 rgba(255,255,255,.28),inset -10px 0 18px -12px rgba(0,0,0,.7);position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0;border:0;cursor:pointer;color:#d9c9a3;background:linear-gradient(155deg,#2f3a44 0%,#222c35 55%,#1a222a 100%)}',
       /* 布面纹理 + 书脊阴影 + 金线边框 */
       '.dshSplitWs_liveCoverOpen::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),linear-gradient(90deg,rgba(0,0,0,.35),transparent 22%)}',
       '.dshSplitWs_liveCoverOpen::after{content:"";position:absolute;inset:12px;border:1px solid rgba(217,201,163,.35);border-radius:3px;pointer-events:none}',
+      /*
+       * 合上/打开：封面页绕**左侧书脊**做 3D 旋转（不是擦除）。
+       *
+       * 关键在 transform-origin 在左边 + 外层的 perspective：翻动时封面页会绕书脊
+       * 转出平面，右边先离面、阴影从书脊一侧铺开，看起来就是一本硬皮书合上。
+       * 用 transition 而不是 keyframes：两个方向都平滑，页面加载也不会重放。
+       */
+      '.dshSplitWs_liveCover{position:absolute;inset:0;z-index:5;perspective:1500px;pointer-events:none}',
+      '.dshSplitWs_liveCoverLeaf{position:absolute;inset:0;transform-origin:left center;transform:rotateY(-104deg);transition:transform 2s cubic-bezier(.42,.05,.32,1),box-shadow 2s cubic-bezier(.42,.05,.32,1);backface-visibility:hidden;box-shadow:-14px 0 34px -14px rgba(0,0,0,.75);pointer-events:none}',
+      '.dshSplitWs_liveCover[data-closed=true]{pointer-events:auto}',
+      '.dshSplitWs_liveCover[data-closed=true] .dshSplitWs_liveCoverLeaf{transform:rotateY(0deg);box-shadow:0 0 0 rgba(0,0,0,0);pointer-events:auto}',
       '.dshSplitWs_liveCoverOpen{animation:none}',
       '.dshSplitWs_liveCover[data-closed=true] .dshSplitWs_liveCoverOpen{animation:dshSplitWsCoverFaceIn .3s ease-out .8s both}',
       '@keyframes dshSplitWsCoverFaceIn{0%{opacity:0}100%{opacity:1}}',

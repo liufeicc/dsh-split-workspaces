@@ -362,19 +362,7 @@ window.__ModuleLoader__.load({
         }
       }, [closed]);
 
-      /*
-       * 合上/打开时播放一次翻纸动画：合上 = 封面从左侧翻过来盖住，
-       * 打开 = 反向翻开。动画只由点击触发，页面加载时不重放。
-       */
-      const [coverAnim, setCoverAnim] = useState('');
-      const coverTimer = useRef(null);
-      const toggleCover = () => {
-        const next = !closed;
-        setClosed(next);
-        setCoverAnim(next ? 'shut' : 'open');
-        if (coverTimer.current !== null) clearTimeout(coverTimer.current);
-        coverTimer.current = setTimeout(() => setCoverAnim(''), 1000);
-      };
+      const toggleCover = () => setClosed((value) => !value);
       /*
        * 能力探测：入口代码块与这个代码块**可能不是同一版本**（浏览器缓存、热更新、
        * Host 没重启）。缺方法时只让这一块显示提示，不能让它抛出异常把整个棋盘打空。
@@ -577,26 +565,17 @@ window.__ModuleLoader__.load({
         /*
          * 封面：合上时从左向右铺开盖住整块；点它就能重新打开。
          */
-        h('div', {
-          key: 'cover',
-          className: 'dshSplitWs_liveCover',
-          'data-closed': closed ? 'true' : 'false',
-          'data-anim': coverAnim === '' ? undefined : coverAnim,
-        },
-          h('button', {
-            key: 'open',
-            type: 'button',
-            className: 'dshSplitWs_liveCoverOpen',
-            title: t('graph.live.open'),
-            onClick: () => setClosed(false),
-          },
-            h('span', { key: 'title', className: 'dshSplitWs_liveCoverTitle' }, t('graph.live.coverTitle')),
-            h('span', { key: 'hint', className: 'dshSplitWs_liveCoverHint' }, t('graph.live.coverHint')))),
-        /*
-         * 折边阴影：跟着封面推过去的一道软阴影，落在下面的纸面上 ——
-         * 没有它，整块看起来就是"擦除"，不像一张纸盖过来。
-         */
-        h('div', { key: 'cover-shadow', className: 'dshSplitWs_liveCoverShadow', 'aria-hidden': 'true' }),
+        h('div', { key: 'cover', className: 'dshSplitWs_liveCover', 'data-closed': closed ? 'true' : 'false' },
+          h('div', { key: 'leaf', className: 'dshSplitWs_liveCoverLeaf' },
+            h('button', {
+              key: 'open',
+              type: 'button',
+              className: 'dshSplitWs_liveCoverOpen',
+              title: t('graph.live.open'),
+              onClick: () => setClosed(false),
+            },
+              h('span', { key: 'title', className: 'dshSplitWs_liveCoverTitle' }, t('graph.live.coverTitle')),
+              h('span', { key: 'hint', className: 'dshSplitWs_liveCoverHint' }, t('graph.live.coverHint'))))),
         closed ? null : h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }
 

@@ -366,7 +366,7 @@ window.__ModuleLoader__.load({
          * 这一层是空白的纸，不需要复制旧页内容 —— 掀动过程里旧页本来就看不清。
          */
         setTurn({ dir: flipDir, ...pageRef.current });
-        const timer = setTimeout(() => setTurn(null), 3000);
+        const timer = setTimeout(() => setTurn(null), 2000);
         return () => clearTimeout(timer);
       }, [selected]);
 

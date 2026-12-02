@@ -187,7 +187,7 @@ function fakeCtx(registry, goals) {
    * 并且 body 的 key 必须跟着会话变，入场动画才会重放。
    */
   const liveSource = readFileSync(join(here, '..', 'client.graph.live.js'), 'utf8');
-  check('切换会话时有翻页快照', liveSource.includes('setTurn({ dir: flipDir, ...pageRef.current })') && liveSource.includes('setTimeout(() => setTurn(null), 3000)'));
+  check('切换会话时有翻页快照', liveSource.includes('setTurn({ dir: flipDir, ...pageRef.current })') && liveSource.includes('setTimeout(() => setTurn(null), 2000)'));
   check('body 的 key 跟着会话变', liveSource.includes("key: 'body-' + selected"));
   check('掀纸层分正反两个方向', liveSource.includes("'data-dir': turn.dir === 'reverse' ? 'reverse' : 'forward'"));
   check('实时面板按 key 取会话 id（不是 id）',

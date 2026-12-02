@@ -316,6 +316,9 @@ window.__ModuleLoader__.load({
           if (stage.parentElement !== null) stage.parentElement.removeChild(stage);
           onDone();
         };
+        /* 上一轮如果没清理干净，先移除，避免多个舞台叠在一起。 */
+        const stale = host.querySelector('.dshSplitWs_pfStage');
+        if (stale !== null) stale.remove();
         const stage = document.createElement('div');
         stage.className = 'dshSplitWs_pfStage';
         host.appendChild(stage);
@@ -327,10 +330,14 @@ window.__ModuleLoader__.load({
           book = new PageFlip(stage, {
             width,
             height,
-            size: 'stretch',
-            minWidth: 120,
+            /*
+             * size:'fixed' + usePortrait：块宽度小于 2×页宽时会走单页模式，
+             * 这正是我们要的（双页并排看起来像打开的书，不是翻一张纸）。
+             */
+            size: 'fixed',
+            minWidth: width,
             maxWidth: width,
-            minHeight: 100,
+            minHeight: height,
             maxHeight: height,
             showCover: false,
             usePortrait: true,
@@ -355,6 +362,8 @@ window.__ModuleLoader__.load({
             if (!started) return;
             if (event !== null && event !== undefined && event.data === 'read') finish();
           });
+          /* 看门狗：某些浏览器/布局下 changeState 不回调，不能一直挂着。 */
+          window.setTimeout(finish, 5200);
           window.setTimeout(() => {
             started = true;
             try {

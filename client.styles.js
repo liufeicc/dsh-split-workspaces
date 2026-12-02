@@ -349,7 +349,7 @@ window.__ModuleLoader__.load({
        */
       '.dshSplitWs_pfHost{position:absolute;inset:0;z-index:4}',
       '.dshSplitWs_pfSource{display:none}',
-      '.dshSplitWs_pfStage{position:absolute;inset:0;overflow:hidden}',
+      '.dshSplitWs_pfStage{position:absolute;inset:0;overflow:hidden;background:var(--paper)}',
       '.dshSplitWs_pfPage{box-sizing:border-box;width:100%;height:100%;overflow:hidden;padding:14px 18px 16px 36px;display:flex;flex-direction:column;gap:8px;background-color:var(--paper);background-image:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.24));color:var(--ink);font-family:var(--hand)}',
       /* StPageFlip 自己会给页面元素写内联样式；这里只保证它不是全透明 */
       '.dshSplitWs_pfStage .stf__item{background:var(--paper)}',

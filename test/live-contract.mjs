@@ -198,7 +198,8 @@ function fakeCtx(registry, goals) {
 
   check('翻页带队列', liveSource.includes('queueRef.current.push(changed)')
     && liveSource.includes('const next = queueRef.current.shift()'));
-  check('飞页方向随机左右', liveSource.includes("'data-dir': turn.dir === 'reverse' ? 'left' : 'right'"));
+  check('飞页方向随机（上下左右四选一）',
+    liveSource.includes("'data-dir': turn.dir") && liveSource.includes("'down-right', 'down-left', 'up-right', 'up-left'"));
   check('飞页靠动画结束收尾', liveSource.includes('onAnimationEnd') && liveSource.includes('dshSplitWs_fly'));
   check('实时面板按 key 取会话 id（不是 id）',
     !/card\.id\b/.test(liveSource) && /card\.key/.test(liveSource));

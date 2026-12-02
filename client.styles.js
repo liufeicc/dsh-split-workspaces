@@ -321,6 +321,18 @@ window.__ModuleLoader__.load({
        * 合上/打开也是"翻纸"：封面的前缘是一条弧边（不是直边），上沿落后于下沿，
        * 1 秒推进；打开时反向。动画只由点击触发（data-anim），加载时不重放。
        */
+      /* 花边：双层金线 + 四角角花 */
+      '.dshSplitWs_coverFrame{position:absolute;inset:16px;border:1px solid rgba(216,196,150,.42);border-radius:2px;pointer-events:none}',
+      '.dshSplitWs_coverFrame::after{content:"";position:absolute;inset:5px;border:1px solid rgba(216,196,150,.2);border-radius:1px}',
+      '.dshSplitWs_coverCorner{position:absolute;width:18px;height:18px;border:1px solid rgba(216,196,150,.85)}',
+      '.dshSplitWs_coverCorner[data-corner=tl]{left:-5px;top:-5px;border-right:0;border-bottom:0;border-radius:3px 0 0 0}',
+      '.dshSplitWs_coverCorner[data-corner=tr]{right:-5px;top:-5px;border-left:0;border-bottom:0;border-radius:0 3px 0 0}',
+      '.dshSplitWs_coverCorner[data-corner=bl]{left:-5px;bottom:-5px;border-right:0;border-top:0;border-radius:0 0 0 3px}',
+      '.dshSplitWs_coverCorner[data-corner=br]{right:-5px;bottom:-5px;border-left:0;border-top:0;border-radius:0 0 3px 0}',
+      /* 标题匾：深色内凹 + 金线框，像书脊上的烫金铭牌 */
+      '.dshSplitWs_coverPlaque{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 30px;border:1px solid rgba(216,196,150,.5);border-radius:2px;background:linear-gradient(180deg,rgba(10,16,20,.55),rgba(10,16,20,.25));box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 6px 18px -10px rgba(0,0,0,.8)}',
+      '.dshSplitWs_coverPlaque::before{content:"";position:absolute;inset:4px;border:1px solid rgba(216,196,150,.2);border-radius:1px;pointer-events:none}',
+      '.dshSplitWs_coverRule{width:54px;height:1px;background:linear-gradient(90deg,transparent,rgba(216,196,150,.75),transparent)}',
       '.dshSplitWs_liveCoverOpen{box-shadow:inset -1px 0 0 rgba(255,255,255,.28),inset -10px 0 18px -12px rgba(0,0,0,.7);position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0;border:0;cursor:pointer;color:#d9c9a3;background:linear-gradient(155deg,#2f3a44 0%,#222c35 55%,#1a222a 100%)}',
       /* 布面纹理 + 书脊阴影 + 金线边框 */
       '.dshSplitWs_liveCoverOpen::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),linear-gradient(90deg,rgba(0,0,0,.35),transparent 22%)}',
@@ -332,9 +344,12 @@ window.__ModuleLoader__.load({
        *   100% 加速甩出画面并旋转、缩小、淡出，下面就是新页。
        * 方向由 data-dir 决定（左/右随机）。
        */
-      '@keyframes dshSplitWsFly{0%{transform:translate3d(0,0,0) rotate(0deg) scale(1);opacity:1}9%{transform:translate3d(0,-10px,0) rotate(-1.2deg) scale(1.004);opacity:1}100%{transform:translate3d(var(--fly-x,42%),78%,0) rotate(var(--fly-rot,16deg)) scale(.9);opacity:0}}',
-      '.dshSplitWs_fly{position:absolute;inset:0;z-index:4;pointer-events:none;transform-origin:50% 40%;animation:dshSplitWsFly 1.05s cubic-bezier(.32,.06,.35,1) forwards;will-change:transform,opacity}',
-      '.dshSplitWs_fly[data-dir=left]{--fly-x:-42%;--fly-rot:-16deg}',
+      '@keyframes dshSplitWsFly{0%{transform:translate3d(0,0,0) rotate(0deg) scale(1);opacity:1}7%{transform:translate3d(0,-10px,0) rotate(-1.2deg) scale(1.004);opacity:1}100%{transform:translate3d(var(--fly-x,42%),var(--fly-y,78%),0) rotate(var(--fly-rot,16deg)) scale(.88);opacity:0}}',
+      '.dshSplitWs_fly{position:absolute;inset:0;z-index:4;pointer-events:none;transform-origin:50% 40%;animation:dshSplitWsFly 2s cubic-bezier(.36,.06,.32,1) forwards;will-change:transform,opacity}',
+            '.dshSplitWs_fly[data-dir=down-right]{--fly-x:44%;--fly-y:82%;--fly-rot:17deg}',
+      '.dshSplitWs_fly[data-dir=down-left]{--fly-x:-44%;--fly-y:82%;--fly-rot:-17deg}',
+      '.dshSplitWs_fly[data-dir=up-right]{--fly-x:38%;--fly-y:-74%;--fly-rot:-14deg}',
+      '.dshSplitWs_fly[data-dir=up-left]{--fly-x:-38%;--fly-y:-74%;--fly-rot:14deg}',
       '.dshSplitWs_flyInner{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;overflow:hidden;border-radius:10px;background-color:var(--paper);background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22140%22 height=%22140%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.85%22 numOctaves=%222%22/%3E%3CfeColorMatrix type=%22saturate%22 values=%220%22/%3E%3CfeComponentTransfer%3E%3CfeFuncA type=%22table%22 tableValues=%220 0.05%22/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width=%22140%22 height=%22140%22 filter=%22url(%23n)%22/%3E%3C/svg%3E"),linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,.25));box-shadow:0 14px 26px -10px rgba(40,32,20,.45),inset -10px 0 18px -14px rgba(60,48,30,.4)}',
       /*
        * 合上/打开：封面页绕**左侧书脊**做 3D 旋转（不是擦除）。
@@ -350,7 +365,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveCoverOpen{animation:none}',
       '.dshSplitWs_liveCover[data-closed=true] .dshSplitWs_liveCoverOpen{animation:dshSplitWsCoverFaceIn .3s ease-out .8s both}',
       '@keyframes dshSplitWsCoverFaceIn{0%{opacity:0}100%{opacity:1}}',
-      '.dshSplitWs_liveCoverTitle{position:relative;font-family:var(--serif);font-size:15px;letter-spacing:.32em;text-indent:.32em;text-shadow:0 1px 0 rgba(0,0,0,.5)}',
+      '.dshSplitWs_liveCoverTitle{position:relative;font-family:var(--serif);font-size:17px;letter-spacing:.4em;text-indent:.4em;color:#e6d3a4;text-shadow:0 1px 0 rgba(0,0,0,.55)}',
       '.dshSplitWs_liveCoverHint{position:relative;font-family:var(--serif);font-size:11px;letter-spacing:.18em;color:rgba(217,201,163,.62)}',
       /* 反向：整层镜像，就是从左往右掀 */
       /* 纸上的内容：反向翻页时整层被镜像，这里再镜像回来，文字才可读 */

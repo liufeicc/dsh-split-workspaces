@@ -337,14 +337,15 @@ window.__ModuleLoader__.load({
       const startTurn = (target) => {
         if (target === '' || target === selectedRef.current) return;
         runningRef.current = true;
-        const dir = Math.random() < 0.5 ? 'reverse' : 'forward';
+        const dirs = ['down-right', 'down-left', 'up-right', 'up-left'];
+        const dir = dirs[Math.floor(Math.random() * dirs.length)];
         setFlipDir(dir);
         setTurn({ dir, ...pageRef.current });
         setSelected(target);
         selectedRef.current = target;
         if (turnTimer.current !== null) clearTimeout(turnTimer.current);
         /* 兜底：动画事件没触发（窗口被隐藏等）时也要收尾。 */
-        turnTimer.current = setTimeout(() => finishTurnRef.current(), 1600);
+        turnTimer.current = setTimeout(() => finishTurnRef.current(), 2600);
       };
       /*
        * 一次飞页结束：清掉覆盖层，接着处理队列（同一套逻辑）。
@@ -559,7 +560,7 @@ window.__ModuleLoader__.load({
         turn === null ? null : h('div', {
           key: 'fly',
           className: 'dshSplitWs_fly',
-          'data-dir': turn.dir === 'reverse' ? 'left' : 'right',
+          'data-dir': turn.dir,
           'aria-hidden': 'true',
           onAnimationEnd: (event) => {
             /* 只认覆盖层自身的动画结束，忽略子元素冒泡上来的。 */
@@ -591,8 +592,15 @@ window.__ModuleLoader__.load({
               title: t('graph.live.open'),
               onClick: () => setClosed(false),
             },
-              h('span', { key: 'title', className: 'dshSplitWs_liveCoverTitle' }, t('graph.live.coverTitle')),
-              h('span', { key: 'hint', className: 'dshSplitWs_liveCoverHint' }, t('graph.live.coverHint'))))),
+              h('div', { key: 'frame', className: 'dshSplitWs_coverFrame', 'aria-hidden': 'true' },
+                h('span', { key: 'tl', className: 'dshSplitWs_coverCorner', 'data-corner': 'tl' }),
+                h('span', { key: 'tr', className: 'dshSplitWs_coverCorner', 'data-corner': 'tr' }),
+                h('span', { key: 'bl', className: 'dshSplitWs_coverCorner', 'data-corner': 'bl' }),
+                h('span', { key: 'br', className: 'dshSplitWs_coverCorner', 'data-corner': 'br' })),
+              h('div', { key: 'plaque', className: 'dshSplitWs_coverPlaque' },
+                h('span', { key: 'title', className: 'dshSplitWs_liveCoverTitle' }, t('graph.live.coverTitle')),
+                h('span', { key: 'rule', className: 'dshSplitWs_coverRule', 'aria-hidden': 'true' }),
+                h('span', { key: 'hint', className: 'dshSplitWs_liveCoverHint' }, t('graph.live.coverHint')))))),
         closed ? null : h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }
 

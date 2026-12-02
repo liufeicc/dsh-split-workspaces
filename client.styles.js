@@ -282,7 +282,8 @@ window.__ModuleLoader__.load({
        */
       '.dshSplitWs_live{display:flex;flex-direction:column;min-height:0;flex:1 1 auto;gap:6px;padding:0 0 2px}',
       '.dshSplitWs_liveIdle{flex:1 1 auto;min-height:0}',
-      '.dshSplitWs_liveStrip{flex:none;display:flex;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 6px;scrollbar-width:thin}',
+      '.dshSplitWs_liveStrip{flex:none;display:flex;align-items:center;gap:6px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 6px;scrollbar-width:none;-ms-overflow-style:none}',
+      '.dshSplitWs_liveStrip::-webkit-scrollbar{display:none;width:0;height:0}',
       '.dshSplitWs_liveChip{flex:none;width:96px;height:26px;display:flex;align-items:center;gap:5px;padding:0 8px;box-sizing:border-box;border:.5px solid rgba(94,231,255,.18);border-radius:8px;background:rgba(10,20,34,.6);color:#bfd8ea;font:inherit;font-size:11px;cursor:pointer;white-space:nowrap;overflow:hidden;transition:border-color .12s ease,color .12s ease,box-shadow .12s ease}',
       '.dshSplitWs_liveChip:hover{color:#eaf9ff;border-color:rgba(94,231,255,.45)}',
       '.dshSplitWs_liveChip[data-active=true]{color:#eaf9ff;border-color:rgba(94,231,255,.8);box-shadow:0 0 0 1px rgba(94,231,255,.35),0 0 12px rgba(94,231,255,.18)}',
@@ -306,6 +307,28 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveLabel{flex:none;font-size:10px;letter-spacing:.1em;color:#7c98b3}',
       '.dshSplitWs_liveText{flex:1 1 auto;min-height:0;overflow:auto;font-size:12.5px;line-height:1.6;color:#dff4ff;white-space:pre-wrap;word-break:break-word}',
       '.dshSplitWs_liveMuted{color:#6b8299}',
+      /*
+       * 输入/回答区用 Markdown 渲染，样式向聊天面板看齐：标题收窄、代码块带底色、
+       * 表格有细边框、引用左侧竖线。
+       */
+      '.dshSplitWs_md{font-size:12.5px;line-height:1.65;color:#dff4ff}',
+      '.dshSplitWs_md>*:first-child{margin-top:0}',
+      '.dshSplitWs_md>*:last-child{margin-bottom:0}',
+      '.dshSplitWs_md p{margin:0 0 6px}',
+      '.dshSplitWs_md .dshSplitWs_mdHeading{margin:8px 0 4px;font-size:12.5px;line-height:1.4;color:#eaf9ff;font-weight:600}',
+      '.dshSplitWs_md h1{font-size:14px}.dshSplitWs_md h2{font-size:13.5px}.dshSplitWs_md h3{font-size:13px}',
+      '.dshSplitWs_md .dshSplitWs_mdList{margin:0 0 6px;padding-left:18px}',
+      '.dshSplitWs_md .dshSplitWs_mdList li{margin:1px 0}',
+      '.dshSplitWs_md .dshSplitWs_mdCode{padding:1px 4px;border-radius:4px;background:rgba(94,231,255,.12);font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px}',
+      '.dshSplitWs_md .dshSplitWs_mdPre{margin:0 0 6px;padding:8px 10px;border-radius:8px;background:rgba(4,10,18,.75);border:.5px solid rgba(94,231,255,.16);overflow:auto}',
+      '.dshSplitWs_md .dshSplitWs_mdCodeBlock{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;line-height:1.55;color:#c8e6ff;white-space:pre}',
+      '.dshSplitWs_md .dshSplitWs_mdTable{border-collapse:collapse;margin:0 0 6px;font-size:11.5px}',
+      '.dshSplitWs_md .dshSplitWs_mdTable th,.dshSplitWs_md .dshSplitWs_mdTable td{border:.5px solid rgba(94,231,255,.18);padding:3px 8px;text-align:left}',
+      '.dshSplitWs_md .dshSplitWs_mdTable th{background:rgba(94,231,255,.08);font-weight:600}',
+      '.dshSplitWs_md .dshSplitWs_mdQuote{margin:0 0 6px;padding:2px 0 2px 10px;border-left:2px solid rgba(94,231,255,.35);color:#a9c6dc}',
+      '.dshSplitWs_md .dshSplitWs_mdHr{border:0;border-top:1px solid rgba(94,231,255,.18);margin:8px 0}',
+      '.dshSplitWs_md a{color:#5ee7ff;text-decoration:none}',
+      '.dshSplitWs_md a:hover{text-decoration:underline}',
       '.dshSplitWs_liveNotice{flex:none;font-size:10.5px;color:#7c98b3;padding:0 2px 4px}',
       '.dshSplitWs_liveEmpty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;font-size:11.5px;color:#7c98b3}',
       '.dshSplitWs_liveError{font-size:10.5px;color:var(--dsw-alias-state-error-primary);padding:0 2px}',

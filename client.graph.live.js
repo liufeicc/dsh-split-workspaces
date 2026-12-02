@@ -37,19 +37,15 @@ window.__ModuleLoader__.load({
      * @param states - `{ [id]: { phase } }`。
      * @returns 活跃会话数组，保持画布顺序。
      */
-    function stripCards(cards, states) {
+    function stripCards(cards) {
       if (!Array.isArray(cards)) return [];
       /*
-       * 用户要求：**画布上的会话全部显示**。这里只负责排序 ——
-       * 正在跑的在前、受阻/暂停次之、空闲与未加载的在后，同档按最后活动时间倒序。
+       * **保持画布上的顺序，不重排**。
+       *
+       * 重排会让"有新消息的卡片"跳到第一个位置，卡片条频繁跳动、点错位置；
+       * 现在的做法是位置固定，有新消息时把视图滚到它那里（见下面的 scrollIntoView）。
        */
-      return cards.slice().sort((left, right) => {
-        const a = states === null || states === undefined ? {} : (states[left.key] ?? {});
-        const b = states === null || states === undefined ? {} : (states[right.key] ?? {});
-        const order = (PHASE_ORDER[a.phase] ?? PHASE_ORDER.cold) - (PHASE_ORDER[b.phase] ?? PHASE_ORDER.cold);
-        if (order !== 0) return order;
-        return (Number.isFinite(b.updatedAt) ? b.updatedAt : 0) - (Number.isFinite(a.updatedAt) ? a.updatedAt : 0);
-      });
+      return cards.slice();
     }
 
     /**
@@ -79,6 +75,158 @@ window.__ModuleLoader__.load({
         }
       }
       return best;
+    }
+
+    /**
+     * 行内 Markdown：`code`、**粗体**、*斜体*、[链接](url)。
+     *
+     * 只用 React 元素拼装，不碰 innerHTML —— 模型输出里出现 HTML 时会被当成普通
+     * 文本转义，不会执行。
+     *
+     * @param text - 一段行内文本。
+     * @param keyPrefix - React key 前缀。
+     * @returns 节点数组。
+     */
+    function renderInline(text, keyPrefix) {
+      const source = String(text ?? '');
+      const pattern = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\n]+\*|\[[^\]]+\]\([^)\s]+\))/g;
+      const nodes = [];
+      let last = 0;
+      let index = 0;
+      let match;
+      while ((match = pattern.exec(source)) !== null) {
+        if (match.index > last) nodes.push(source.slice(last, match.index));
+        const token = match[0];
+        const key = keyPrefix + '-' + String(index);
+        if (token.startsWith('`')) {
+          nodes.push(h('code', { key, className: 'dshSplitWs_mdCode' }, token.slice(1, -1)));
+        } else if (token.startsWith('**')) {
+          nodes.push(h('strong', { key }, renderInline(token.slice(2, -2), key)));
+        } else if (token.startsWith('*')) {
+          nodes.push(h('em', { key }, renderInline(token.slice(1, -1), key)));
+        } else {
+          const link = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(token);
+          if (link === null) nodes.push(token);
+          else nodes.push(h('a', { key, href: link[2], target: '_blank', rel: 'noreferrer noopener' }, link[1]));
+        }
+        last = match.index + token.length;
+        index += 1;
+      }
+      if (last < source.length) nodes.push(source.slice(last));
+      return nodes;
+    }
+
+    /**
+     * 把一段 Markdown 渲染成 React 元素。
+     *
+     * 只覆盖模型输出里最常见的语法：标题、段落、列表、引用、代码块、表格、分隔线，
+     * 加上行内的代码/粗体/斜体/链接。不够的部分按普通文本显示，不会丢内容。
+     *
+     * @param text - Markdown 原文。
+     * @returns 元素数组。
+     */
+    function renderMarkdown(text) {
+      const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+      const blocks = [];
+      let index = 0;
+      let key = 0;
+      const push = (node) => {
+        blocks.push(node);
+        key += 1;
+      };
+      while (index < lines.length) {
+        const line = lines[index];
+        if (/^\s*$/.test(line)) {
+          index += 1;
+          continue;
+        }
+        /* 代码块：```lang ... ``` */
+        const fence = /^\s*```(.*)$/.exec(line);
+        if (fence !== null) {
+          const body = [];
+          index += 1;
+          while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) {
+            body.push(lines[index]);
+            index += 1;
+          }
+          index += 1;
+          push(h('pre', { key: 'pre-' + String(key), className: 'dshSplitWs_mdPre' },
+            h('code', { key: 'code', className: 'dshSplitWs_mdCodeBlock' }, body.join('\n'))));
+          continue;
+        }
+        /* 表格：表头 + 分隔行 */
+        if (line.includes('|') && index + 1 < lines.length && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[index + 1])) {
+          const splitRow = (row) => row.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map((cell) => cell.trim());
+          const head = splitRow(line);
+          index += 2;
+          const rows = [];
+          while (index < lines.length && lines[index].includes('|') && !/^\s*$/.test(lines[index])) {
+            rows.push(splitRow(lines[index]));
+            index += 1;
+          }
+          push(h('table', { key: 'table-' + String(key), className: 'dshSplitWs_mdTable' },
+            h('thead', { key: 'head' }, h('tr', { key: 'row' }, head.map((cell, cellIndex) => h('th', { key: 'h' + String(cellIndex) }, renderInline(cell, 'th' + String(cellIndex)))))),
+            h('tbody', { key: 'body' }, rows.map((row, rowIndex) => h('tr', { key: 'r' + String(rowIndex) },
+              row.map((cell, cellIndex) => h('td', { key: 'd' + String(cellIndex) }, renderInline(cell, 'td' + String(rowIndex) + '-' + String(cellIndex)))))))));
+          continue;
+        }
+        /* 标题 */
+        const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+        if (heading !== null) {
+          const level = Math.min(4, heading[1].length);
+          push(h('h' + String(level), { key: 'h-' + String(key), className: 'dshSplitWs_mdHeading' }, renderInline(heading[2], 'h' + String(key))));
+          index += 1;
+          continue;
+        }
+        /* 分隔线 */
+        if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+          push(h('hr', { key: 'hr-' + String(key), className: 'dshSplitWs_mdHr' }));
+          index += 1;
+          continue;
+        }
+        /* 引用 */
+        if (/^\s*>/.test(line)) {
+          const body = [];
+          while (index < lines.length && /^\s*>/.test(lines[index])) {
+            body.push(lines[index].replace(/^\s*>\s?/, ''));
+            index += 1;
+          }
+          push(h('blockquote', { key: 'q-' + String(key), className: 'dshSplitWs_mdQuote' }, renderMarkdown(body.join('\n'))));
+          continue;
+        }
+        /* 列表：连续的 - / * / + 或 1. */
+        const bullet = /^\s*[-*+]\s+/.test(line);
+        const ordered = /^\s*\d+[.)]\s+/.test(line);
+        if (bullet || ordered) {
+          const items = [];
+          while (index < lines.length && (bullet
+            ? /^\s*[-*+]\s+/.test(lines[index])
+            : /^\s*\d+[.)]\s+/.test(lines[index]))) {
+            items.push(lines[index].replace(/^\s*(?:[-*+]|\d+[.)])\s+/, ''));
+            index += 1;
+          }
+          const listKey = 'list-' + String(key);
+          push(h(ordered ? 'ol' : 'ul', { key: listKey, className: 'dshSplitWs_mdList' },
+            items.map((item, itemIndex) => h('li', { key: 'i' + String(itemIndex) }, renderInline(item, listKey + '-' + String(itemIndex))))));
+          continue;
+        }
+        /* 段落：吃到空行或下一个块级标记 */
+        const paragraph = [];
+        while (index < lines.length
+          && !/^\s*$/.test(lines[index])
+          && !/^\s*(?:```|#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/.test(lines[index])
+          && !/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(lines[index])) {
+          paragraph.push(lines[index]);
+          index += 1;
+        }
+        if (paragraph.length === 0) {
+          push(h('p', { key: 'p-' + String(key) }, renderInline(line, 'p' + String(key))));
+          index += 1;
+          continue;
+        }
+        push(h('p', { key: 'p-' + String(key), className: 'dshSplitWs_mdPara' }, renderInline(paragraph.join('\n'), 'p' + String(key))));
+      }
+      return blocks;
     }
 
     /**
@@ -179,7 +327,7 @@ window.__ModuleLoader__.load({
       }, [actions, ids, cards, supported]);
 
       /* 选中的会话如果掉出活跃列表，退回第一个活跃会话。 */
-      const live = stripCards(cards, states);
+      const live = stripCards(cards);
       useEffect(() => {
         if (live.length === 0) {
           setSelected('');
@@ -290,15 +438,15 @@ window.__ModuleLoader__.load({
             h('div', { key: 'text', className: 'dshSplitWs_liveText' },
               inputText === ''
                 ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noInput'))
-                : inputText)),
+                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(inputText)))),
           h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
             h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
             h('div', { key: 'text', className: 'dshSplitWs_liveText' },
               answerText === ''
                 ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noAnswer'))
-                : answerText))));
+                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(answerText))))));
     }
 
-    return { GraphLive, stripCards, latestChange, phaseText, agoText, POLL_MS };
+    return { GraphLive, stripCards, latestChange, phaseText, agoText, renderMarkdown, POLL_MS };
   },
 });

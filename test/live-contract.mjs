@@ -191,10 +191,38 @@ function fakeCtx(registry, goals) {
     c: { phase: 'blocked', revision: 7, updatedAt: 1100 },
   };
   const order = live.stripCards(cards, states).map((card) => card.key);
-  check('画布上的会话全部显示，按状态排序', order.join(',') === 'a,c,b', order.join(','));
+  check('画布上的会话全部显示，且保持画布顺序', order.join(',') === 'a,b,c', order.join(','));
 
   const cold = live.stripCards(cards, { a: { phase: 'idle', updatedAt: 1000 } }).map((card) => card.key);
-  check('没有状态的会话也显示（排在最后）', cold.join(',') === 'a,b,c', cold.join(','));
+  check('没有状态的会话也显示', cold.join(',') === 'a,b,c', cold.join(','));
+
+  /*
+   * Markdown：把渲染结果压成可断言的字符串形状。
+   * ReactStub 的 createElement 返回普通对象，直接遍历即可。
+   */
+  const flatten = (node) => {
+    if (node === null || node === undefined || node === false) return '';
+    if (typeof node === 'string' || typeof node === 'number') return String(node);
+    if (Array.isArray(node)) return node.map(flatten).join('');
+    /* ReactStub 的元素形状是 `{ type, props, children }`，children 是独立数组。 */
+    if (typeof node === 'object' && Array.isArray(node.children)) return flatten(node.children);
+    return '';
+  };
+  const tags = (tree) => tree.map((node) => node.type);
+
+  const md = live.renderMarkdown;
+  check('标题 / 段落 / 列表 / 代码块 / 表格都能识别',
+    tags(md('# 标题\n\n正文\n\n- 甲\n- 乙\n\n```js\nconst a = 1;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |'))
+      .join(',') === 'h1,p,ul,pre,table',
+    tags(md('# 标题\n\n正文\n\n- 甲\n- 乙\n\n```js\nconst a = 1;\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |')).join(','));
+  check('行内粗体渲染成 strong', flatten(md('这是**重点**内容')) === '这是重点内容'
+    && JSON.stringify(md('这是**重点**内容')[0].children).includes('strong'));
+  check('代码块原样保留', flatten(md('```\nconst a = 1;\n```')) === 'const a = 1;');
+  check('链接渲染成 a 且带 target',
+    (() => {
+      const serialized = JSON.stringify(md('[站点](https://example.com)'));
+      return serialized.includes('"type":"a"') && serialized.includes('https://example.com');
+    })());
 
   check('相对时间文案', live.agoText(1500, 2000) === '刚刚'
     && live.agoText(2000 - 5 * 60_000, 2000) === '5 分钟前'

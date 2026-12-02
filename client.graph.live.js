@@ -279,129 +279,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 用 StPageFlip 做一次真实的书籍翻页。
-     *
-     * 为什么单独建 DOM：StPageFlip 会接管容器的结构（外层 wrapper、内层 block、
-     * 它自己的阴影节点），卸载时还会 `block.remove()`。直接让它操作 React 渲染的
-     * 节点，React 之后会找不到节点而报错。所以这里在 host 里临时建一个 stage，
-     * 把两页内容**克隆**进去交给它，结束时整块移除。
-     *
-     * @param props - `{ from, to, onDone, t }`；from/to 是 {label, phase, ago, input, answer}。
-     * @returns 元素。
-     */
-    function FlipBook(props) {
-      const { from, to, onDone, t } = props;
-      const hostRef = useRef(null);
-      const sourceARef = useRef(null);
-      const sourceBRef = useRef(null);
-      const doneRef = useRef(false);
-
-      useEffect(() => {
-        const host = hostRef.current;
-        const PageFlip = typeof window === 'undefined' ? undefined : window.St && window.St.PageFlip;
-        const pageA = sourceARef.current;
-        const pageB = sourceBRef.current;
-        if (!host || !pageA || !pageB || typeof PageFlip !== 'function') {
-          /*
-           * 库没加载（代码块顺序、缓存）时直接结束，退回普通渲染 ——
-           * 不能因为翻页组件缺失把面板卡住；同时在控制台留一条线索。
-           */
-          console.warn('[split-workspaces] 没有可用的 StPageFlip，跳过翻页动画');
-          onDone();
-          return undefined;
-        }
-        const finish = () => {
-          if (doneRef.current) return;
-          doneRef.current = true;
-          if (stage.parentElement !== null) stage.parentElement.removeChild(stage);
-          onDone();
-        };
-        /* 上一轮如果没清理干净，先移除，避免多个舞台叠在一起。 */
-        const stale = host.querySelector('.dshSplitWs_pfStage');
-        if (stale !== null) stale.remove();
-        const stage = document.createElement('div');
-        stage.className = 'dshSplitWs_pfStage';
-        host.appendChild(stage);
-        let book;
-        try {
-          const rect = host.getBoundingClientRect();
-          const width = Math.max(160, Math.round(rect.width));
-          const height = Math.max(120, Math.round(rect.height));
-          book = new PageFlip(stage, {
-            width,
-            height,
-            /*
-             * size:'fixed' + usePortrait：块宽度小于 2×页宽时会走单页模式，
-             * 这正是我们要的（双页并排看起来像打开的书，不是翻一张纸）。
-             */
-            size: 'fixed',
-            minWidth: width,
-            maxWidth: width,
-            minHeight: height,
-            maxHeight: height,
-            showCover: false,
-            usePortrait: true,
-            drawShadow: true,
-            flippingTime: 2000,
-            maxShadowOpacity: 0.45,
-            useMouseEvents: false,
-            showPageCorners: false,
-            disableFlipByClick: true,
-            mobileScrollSupport: true,
-          });
-          /* 克隆的是页内容本身（父层是隐藏的 source，不能把隐藏也带进去）。 */
-          const pageOne = pageA.firstElementChild;
-          const pageTwo = pageB.firstElementChild;
-          if (pageOne === null || pageTwo === null) {
-            finish();
-            return undefined;
-          }
-          book.loadFromHTML([pageOne.cloneNode(true), pageTwo.cloneNode(true)]);
-          let started = false;
-          book.on('changeState', (event) => {
-            if (!started) return;
-            if (event !== null && event !== undefined && event.data === 'read') finish();
-          });
-          /* 看门狗：某些浏览器/布局下 changeState 不回调，不能一直挂着。 */
-          window.setTimeout(finish, 5200);
-          window.setTimeout(() => {
-            started = true;
-            try {
-              book.flipNext('top');
-            } catch {
-              finish();
-            }
-          }, 40);
-        } catch {
-          finish();
-        }
-        return () => {
-          if (doneRef.current) return;
-          doneRef.current = true;
-          if (stage.parentElement !== null) stage.parentElement.removeChild(stage);
-        };
-      }, []);
-
-      const renderPage = (page, key) => h('div', { key, className: 'dshSplitWs_pfPage' },
-        h('div', { className: 'dshSplitWs_liveHead' },
-          h('span', { className: 'dshSplitWs_liveTitle' }, page.label),
-          h('span', { className: 'dshSplitWs_livePhase', 'data-phase': page.phase },
-            phaseText(page.phase, t) + (page.ago === '' ? '' : ' · ' + page.ago))),
-        h('div', { className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
-          h('span', { className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
-          h('div', { className: 'dshSplitWs_liveText' },
-            h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(page.input))))),
-        h('div', { className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
-          h('span', { className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
-          h('div', { className: 'dshSplitWs_liveText' },
-            h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(page.answer))))));
-
-      return h('div', { className: 'dshSplitWs_pfHost', ref: hostRef },
-        h('div', { key: 'a', className: 'dshSplitWs_pfSource', ref: sourceARef }, renderPage(from, 'pa')),
-        h('div', { key: 'b', className: 'dshSplitWs_pfSource', ref: sourceBRef }, renderPage(to, 'pb')));
-    }
-
-    /**
      * 实时面板。
      *
      * @param props - `{ actions, cards, t }`。
@@ -436,6 +313,7 @@ window.__ModuleLoader__.load({
           return false;
         }
       });
+      const turnTimer = useRef(null);
       /*
        * 翻页排队：一次翻页没结束前又来了新的会话更新，不能打断当前动画，
        * 先入队，等这一页翻完再依次翻下一张。
@@ -444,7 +322,6 @@ window.__ModuleLoader__.load({
       const runningRef = useRef(false);
       const selectedRef = useRef('');
       const startTurnRef = useRef(null);
-      const finishTurnRef = useRef(null);
       /* 上一页的内容：掀起来的那张纸上要印着它，不能是一片空白。 */
       const pageRef = useRef({ label: '', phase: 'idle', ago: '', input: '', answer: '' });
       const followingRef = useRef(true);
@@ -464,18 +341,14 @@ window.__ModuleLoader__.load({
         setTurn({ dir, ...pageRef.current });
         setSelected(target);
         selectedRef.current = target;
+        if (turnTimer.current !== null) clearTimeout(turnTimer.current);
+        turnTimer.current = setTimeout(() => {
+          setTurn(null);
+          runningRef.current = false;
+          const next = queueRef.current.shift();
+          if (next !== undefined) startTurnRef.current(next);
+        }, 2000);
       };
-      /*
-       * 一次翻页结束（StPageFlip 或降级路径都会回调到这里）：清掉翻页层，
-       * 然后接着翻队列里的下一个。
-       */
-      const finishTurn = () => {
-        setTurn(null);
-        runningRef.current = false;
-        const next = queueRef.current.shift();
-        if (next !== undefined) startTurnRef.current(next);
-      };
-      finishTurnRef.current = finishTurn;
       startTurnRef.current = startTurn;
       selectedRef.current = selected;
 
@@ -553,6 +426,11 @@ window.__ModuleLoader__.load({
         }
         if (selected === '' || !live.some((card) => card.key === selected)) setSelected(live[0].key);
       }, [live, selected]);
+
+      /* 卸载时清掉翻页计时器。 */
+      useEffect(() => () => {
+        if (turnTimer.current !== null) clearTimeout(turnTimer.current);
+      }, []);
 
       /* 选中会话的内容：跟着 revision 变才重新拉。 */
       const revision = selected === '' || states === null ? 0 : (states[selected]?.revision ?? 0);
@@ -662,23 +540,28 @@ window.__ModuleLoader__.load({
         /*
          * 翻走的「上一页」：盖在纸面上、绕左侧书脊向右翻起。
          */
-        /*
-         * 翻页：交给 StPageFlip 做真实的书籍翻页（旧页翻走、露出新页）。
-         * 缺库时 FlipBook 会立刻回调 onDone，退回普通切换，不会卡住。
-         */
-        turn === null ? null : h(FlipBook, {
-          key: 'flip',
-          from: turn,
-          to: {
-            label: current === undefined ? '' : current.label,
-            phase: states?.[selected]?.phase ?? 'idle',
-            ago: '',
-            input: '',
-            answer: '',
-          },
-          onDone: finishTurn,
-          t,
-        }),
+        turn === null ? null : h('div', {
+          key: 'turn',
+          className: 'dshSplitWs_turnLayer',
+          'data-dir': turn.dir === 'reverse' ? 'reverse' : 'forward',
+          'aria-hidden': 'true',
+        },
+          h('div', { key: 'sheet', className: 'dshSplitWs_turnSheet' },
+            h('div', { key: 'inner', className: 'dshSplitWs_turnInner' },
+              h('div', { key: 'head', className: 'dshSplitWs_liveHead' },
+                h('span', { key: 'name', className: 'dshSplitWs_liveTitle' }, turn.label),
+                h('span', { key: 'phase', className: 'dshSplitWs_livePhase', 'data-phase': turn.phase },
+                  phaseText(turn.phase, t) + (turn.ago === '' ? '' : ' · ' + turn.ago))),
+              h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
+                h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
+                h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(turn.input))))),
+              h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
+                h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
+                h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(turn.answer))))))),
+          h('div', { key: 'edge', className: 'dshSplitWs_turnEdge' }),
+          h('div', { key: 'fold', className: 'dshSplitWs_turnFold' })),
         /*
          * 封面：合上时从左向右铺开盖住整块；点它就能重新打开。
          */
@@ -696,6 +579,6 @@ window.__ModuleLoader__.load({
         closed ? null : h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }
 
-    return { GraphLive, FlipBook, stripCards, latestChange, phaseText, agoText, renderMarkdown, unescapeNewlines, POLL_MS };
+    return { GraphLive, stripCards, latestChange, phaseText, agoText, renderMarkdown, unescapeNewlines, POLL_MS };
   },
 });

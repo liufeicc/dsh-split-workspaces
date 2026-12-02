@@ -187,8 +187,7 @@ function fakeCtx(registry, goals) {
    * 并且 body 的 key 必须跟着会话变，入场动画才会重放。
    */
   const liveSource = readFileSync(join(here, '..', 'client.graph.live.js'), 'utf8');
-  check('切换会话时有翻页快照', liveSource.includes('setTurn({ dir, ...pageRef.current })'));
-  check('翻页结束由 FlipBook 回调驱动', liveSource.includes('onDone: finishTurn') && liveSource.includes('const next = queueRef.current.shift()'));
+  check('切换会话时有翻页快照', liveSource.includes('setTurn({ dir, ...pageRef.current })') && liveSource.includes('}, 2000);'));
   check('body 的 key 跟着会话变', liveSource.includes("key: 'body-' + selected"));
   /* 一次翻页没结束又来新更新时要排队，不能打断当前动画 */
   /* 合上/打开：封面层 + 记忆开关 */
@@ -199,6 +198,7 @@ function fakeCtx(registry, goals) {
 
   check('翻页带队列', liveSource.includes('queueRef.current.push(changed)')
     && liveSource.includes('const next = queueRef.current.shift()'));
+  check('掀纸层分正反两个方向', liveSource.includes("'data-dir': turn.dir === 'reverse' ? 'reverse' : 'forward'"));
   check('实时面板按 key 取会话 id（不是 id）',
     !/card\.id\b/.test(liveSource) && /card\.key/.test(liveSource));
 

@@ -6,8 +6,7 @@
  * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
  * 重新拉取带 `immutable` 缓存的旧 chunk。
  *
- * 2026-12-02：构建标记推到 2026-12-02ax（StPageFlip 强制单页模式 + 固定尺寸；
- * 加 5.2s 看门狗与残留舞台清理，避免翻页卡住或多层叠加）。
+ * 2026-12-02：构建标记推到 2026-12-02au（封面改成绕斜向书脊旋转：rotateZ+rotateY+rotateZ）。
  *
  * 上一版（2026-12-01c）只改了调用点，真正的裁剪发生在 `client.layout.js` 的
  * `restore()` 里，所以画布仍然变空；这一版把两处都改掉。
@@ -157,7 +156,6 @@ window.__ModuleLoader__.load({
       './client.graph.view.js',
       './client.graph.rail.js',
       './client.graph.live.js',
-      './client.pageflip.js',
       './client.menu.js',
       './client.pane.js',
       './client.views.js',
@@ -177,8 +175,8 @@ window.__ModuleLoader__.load({
         return Promise.reject(new Error('client module loader 不支持包内代码块（require.async 缺失）'));
       }
       return Promise.all(CHUNK_FILES.map((file) => require.async(file)))
-        .then(([styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, graphRail, graphLive, pageflip, menu, pane, views, fx, view]) => ({
-          styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, graphRail, graphLive, pageflip, menu, pane, views, fx, view,
+        .then(([styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, graphRail, graphLive, menu, pane, views, fx, view]) => ({
+          styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, graphRail, graphLive, menu, pane, views, fx, view,
         }));
     }
 

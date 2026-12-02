@@ -343,16 +343,6 @@ window.__ModuleLoader__.load({
       '@keyframes dshSplitWsCoverFaceIn{0%{opacity:0}100%{opacity:1}}',
       '.dshSplitWs_liveCoverTitle{position:relative;font-family:var(--serif);font-size:15px;letter-spacing:.32em;text-indent:.32em;text-shadow:0 1px 0 rgba(0,0,0,.5)}',
       '.dshSplitWs_liveCoverHint{position:relative;font-family:var(--serif);font-size:11px;letter-spacing:.18em;color:rgba(217,201,163,.62)}',
-      /*
-       * StPageFlip 的宿主：盖在面板上，跑完整个翻页就被移除。
-       * stage 由组件临时创建，source 只用来"取快照"，本身不可见。
-       */
-      '.dshSplitWs_pfHost{position:absolute;inset:0;z-index:4}',
-      '.dshSplitWs_pfSource{display:none}',
-      '.dshSplitWs_pfStage{position:absolute;inset:0;overflow:hidden;background:var(--paper)}',
-      '.dshSplitWs_pfPage{box-sizing:border-box;width:100%;height:100%;overflow:hidden;padding:14px 18px 16px 36px;display:flex;flex-direction:column;gap:8px;background-color:var(--paper);background-image:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.24));color:var(--ink);font-family:var(--hand)}',
-      /* StPageFlip 自己会给页面元素写内联样式；这里只保证它不是全透明 */
-      '.dshSplitWs_pfStage .stf__item{background:var(--paper)}',
       '.dshSplitWs_turnLayer{position:absolute;inset:0;z-index:3;pointer-events:none}',
       /* 反向：整层镜像，就是从左往右掀 */
       '.dshSplitWs_turnLayer[data-dir=reverse]{transform:scaleX(-1)}',

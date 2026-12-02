@@ -592,6 +592,11 @@ window.__ModuleLoader__.load({
           },
             h('span', { key: 'title', className: 'dshSplitWs_liveCoverTitle' }, t('graph.live.coverTitle')),
             h('span', { key: 'hint', className: 'dshSplitWs_liveCoverHint' }, t('graph.live.coverHint')))),
+        /*
+         * 折边阴影：跟着封面推过去的一道软阴影，落在下面的纸面上 ——
+         * 没有它，整块看起来就是"擦除"，不像一张纸盖过来。
+         */
+        h('div', { key: 'cover-shadow', className: 'dshSplitWs_liveCoverShadow', 'aria-hidden': 'true' }),
         closed ? null : h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }
 

@@ -323,8 +323,13 @@ window.__ModuleLoader__.load({
        * 合上/打开也是"翻纸"：封面的前缘是一条弧边（不是直边），上沿落后于下沿，
        * 1 秒推进；打开时反向。动画只由点击触发（data-anim），加载时不重放。
        */
-      '@keyframes dshSplitWsCoverShut{0%{clip-path:polygon(0 0,0 0,0 25%,0 50%,0 75%,0 100%,0 100%)}14%{clip-path:polygon(0 0,24% 0,20% 25%,26% 50%,32% 75%,38% 100%,0 100%)}34%{clip-path:polygon(0 0,52% 0,47% 25%,54% 50%,62% 75%,70% 100%,0 100%)}56%{clip-path:polygon(0 0,76% 0,71% 25%,78% 50%,86% 75%,93% 100%,0 100%)}78%{clip-path:polygon(0 0,94% 0,90% 25%,96% 50%,100% 75%,100% 100%,0 100%)}100%{clip-path:polygon(0 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,0 100%)}}',
-      '@keyframes dshSplitWsCoverOpen{0%{clip-path:polygon(0 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,0 100%)}22%{clip-path:polygon(0 0,94% 0,90% 25%,96% 50%,100% 75%,100% 100%,0 100%)}44%{clip-path:polygon(0 0,76% 0,71% 25%,78% 50%,86% 75%,93% 100%,0 100%)}66%{clip-path:polygon(0 0,52% 0,47% 25%,54% 50%,62% 75%,70% 100%,0 100%)}86%{clip-path:polygon(0 0,24% 0,20% 25%,26% 50%,32% 75%,38% 100%,0 100%)}100%{clip-path:polygon(0 0,0 0,0 25%,0 50%,0 75%,0 100%,0 100%)}}',
+      '@keyframes dshSplitWsCoverShut{0%{clip-path:polygon(0% 0%,0% 0%,4% 25%,6% 50%,4% 75%,0% 100%,0% 100%)}14%{clip-path:polygon(0% 0%,14% 0%,18% 25%,20% 50%,18% 75%,14% 100%,0% 100%)}34%{clip-path:polygon(0% 0%,34% 0%,38% 25%,40% 50%,38% 75%,34% 100%,0% 100%)}56%{clip-path:polygon(0% 0%,56% 0%,60% 25%,62% 50%,60% 75%,56% 100%,0% 100%)}78%{clip-path:polygon(0% 0%,78% 0%,82% 25%,84% 50%,82% 75%,78% 100%,0% 100%)}100%{clip-path:polygon(0% 0%,100% 0%,100% 25%,100% 50%,100% 75%,100% 100%,0% 100%)}}',
+      '@keyframes dshSplitWsCoverOpen{0%{clip-path:polygon(0% 0%,100% 0%,100% 25%,100% 50%,100% 75%,100% 100%,0% 100%)}14%{clip-path:polygon(0% 0%,86% 0%,90% 25%,92% 50%,90% 75%,86% 100%,0% 100%)}34%{clip-path:polygon(0% 0%,66% 0%,70% 25%,72% 50%,70% 75%,66% 100%,0% 100%)}56%{clip-path:polygon(0% 0%,44% 0%,48% 25%,50% 50%,48% 75%,44% 100%,0% 100%)}78%{clip-path:polygon(0% 0%,22% 0%,26% 25%,28% 50%,26% 75%,22% 100%,0% 100%)}100%{clip-path:polygon(0% 0%,0% 0%,4% 25%,6% 50%,4% 75%,0% 100%,0% 100%)}}',
+      '.dshSplitWs_liveCoverShadow{position:absolute;top:0;bottom:0;z-index:4;width:90px;pointer-events:none;background:linear-gradient(90deg,transparent,rgba(40,32,20,.42) 70%,rgba(40,32,20,.55));filter:blur(7px);opacity:0;transform:rotate(-6deg)}',
+      '.dshSplitWs_liveCover[data-anim=shut]~.dshSplitWs_liveCoverShadow{animation:dshSplitWsCoverShadowShut 1s cubic-bezier(.33,.55,.32,1) both}',
+      '.dshSplitWs_liveCover[data-anim=open]~.dshSplitWs_liveCoverShadow{animation:dshSplitWsCoverShadowOpen 1s cubic-bezier(.33,.55,.32,1) both}',
+      '@keyframes dshSplitWsCoverShadowShut{0%{left:-6%;opacity:0}12%{opacity:.95}88%{opacity:.95}100%{left:98%;opacity:0}}',
+      '@keyframes dshSplitWsCoverShadowOpen{0%{left:98%;opacity:0}12%{opacity:.95}88%{opacity:.95}100%{left:-6%;opacity:0}}',
       '.dshSplitWs_liveCover{position:absolute;inset:0;z-index:5;clip-path:polygon(0 0,0 0,0 25%,0 50%,0 75%,0 100%,0 100%);pointer-events:none}',
       '.dshSplitWs_liveCover[data-closed=true]{clip-path:polygon(0 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,0 100%);pointer-events:auto}',
       '.dshSplitWs_liveCover[data-anim=shut]{animation:dshSplitWsCoverShut 1s cubic-bezier(.33,.55,.32,1) both}',
@@ -334,6 +339,9 @@ window.__ModuleLoader__.load({
       /* 布面纹理 + 书脊阴影 + 金线边框 */
       '.dshSplitWs_liveCoverOpen::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),linear-gradient(90deg,rgba(0,0,0,.35),transparent 22%)}',
       '.dshSplitWs_liveCoverOpen::after{content:"";position:absolute;inset:12px;border:1px solid rgba(217,201,163,.35);border-radius:3px;pointer-events:none}',
+      '.dshSplitWs_liveCoverOpen{animation:none}',
+      '.dshSplitWs_liveCover[data-closed=true] .dshSplitWs_liveCoverOpen{animation:dshSplitWsCoverFaceIn .3s ease-out .8s both}',
+      '@keyframes dshSplitWsCoverFaceIn{0%{opacity:0}100%{opacity:1}}',
       '.dshSplitWs_liveCoverTitle{position:relative;font-family:var(--serif);font-size:15px;letter-spacing:.32em;text-indent:.32em;text-shadow:0 1px 0 rgba(0,0,0,.5)}',
       '.dshSplitWs_liveCoverHint{position:relative;font-family:var(--serif);font-size:11px;letter-spacing:.18em;color:rgba(217,201,163,.62)}',
       '.dshSplitWs_turnLayer{position:absolute;inset:0;z-index:3;pointer-events:none}',

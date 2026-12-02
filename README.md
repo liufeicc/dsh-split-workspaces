@@ -238,8 +238,8 @@ permission.
 - **Right rail: notes + live panel**: the lower half shows a chip strip of every session on the canvas (running first,
   then idle ones in grey with "idle · 5 min ago", and never-loaded ones as "not loaded"); selecting a chip shows its latest input and its latest complete assistant answer
   (never half-streamed text); both panes render Markdown (headings, lists, code blocks,
-  tables, inline styles). The strip and the panes form one physical file card (paper grain texture, handwritten index
-tabs, punch holes, serif body text), and a new input clears the previous answer until this turn produces its own. New content auto-follows; moving the pointer into the content area
+  tables, inline styles). The panes form one physical file card (paper grain texture, spiral binding holes, serif body text);
+the tab strip is hidden for now and the panel simply follows whichever session has new content, and a new input clears the previous answer until this turn produces its own. New content auto-follows; moving the pointer into the content area
   stops following. With no active session it shows a one-line "checked N sessions, none running"
   notice; the activity feed is still recorded on the Host but no longer rendered.
 - **Notes + activity**: the canvas has a right column (hidden on narrow screens,

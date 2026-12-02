@@ -297,7 +297,11 @@ window.__ModuleLoader__.load({
        * 金属铁环：每 62px 一个，亮边 + 暗边形成金属高光，中心留空。
        * 单独一层是因为纸卡本身被遮罩挖了孔，伪元素会被一起挖掉。
        */
-      '.dshSplitWs_liveRings{position:absolute;left:5px;top:38px;width:24px;bottom:26px;pointer-events:none;background-image:radial-gradient(circle at 12px 9px,rgba(0,0,0,.28) 0 4.6px,transparent 5px),radial-gradient(circle at 12px 9px,transparent 0 3.1px,#9a9282 3.4px,#e8e3d6 4.1px,#b9b0a0 4.9px,#6d6658 5.5px,#4a4438 6.0px,transparent 6.4px);background-size:24px 18px;background-repeat:repeat-y}',
+      /*
+       * 线圈：SVG 画的连续螺旋（每 16px 一个 C 形回环），深色主笔 + 高光副笔，
+       * 比一圈圈同心圆更像真实的线圈本。
+       */
+      '.dshSplitWs_liveRings{position:absolute;left:-3px;top:26px;bottom:18px;width:40px;pointer-events:none;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2226%22 height=%2216%22%3E%3Cg fill=%22none%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M15 .6C24 4.6 24 11.4 15 15.4%22 stroke=%22%234b463d%22 stroke-width=%222.6%22/%3E%3Cpath d=%22M15 .6C24 4.6 24 11.4 15 15.4%22 stroke=%22%23d7d0c2%22 stroke-width=%221.1%22 transform=%22translate(-.8 -.8)%22/%3E%3Cpath d=%22M15 3C21.4 6 21.4 10 15 13%22 stroke=%22%238f8879%22 stroke-width=%22.6%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");background-size:26px 16px;background-repeat:repeat-y;background-position:0 0}',
       '.dshSplitWs_liveStrip{position:relative;z-index:1;flex:none;display:flex;align-items:flex-end;gap:5px;overflow-x:auto;overflow-y:hidden;padding:9px 12px 0 12px;background:transparent;scrollbar-width:none;-ms-overflow-style:none}',
       '.dshSplitWs_liveStrip::-webkit-scrollbar{display:none;width:0;height:0}',
       /* 索引标签：贴在纸沿上，轻微倾斜，手写体 */

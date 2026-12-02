@@ -276,9 +276,7 @@ window.__ModuleLoader__.load({
       const [failure, setFailure] = useState('');
       const followingRef = useRef(true);
       const statesRef = useRef(null);
-      const stripRef = useRef(null);
       const contentRef = useRef(null);
-      const chipRefs = useRef(new Map());
 
       const ids = useMemo(() => (Array.isArray(cards) ? cards.map((card) => card.key) : []), [cards]);
       /*
@@ -355,13 +353,6 @@ window.__ModuleLoader__.load({
         return () => { alive = false; };
       }, [actions, selected, revision, supported]);
 
-      /* 选中卡片的横向滚动：只滚卡片条，不滚页面。 */
-      useEffect(() => {
-        if (selected === '') return;
-        const chip = chipRefs.current.get(selected);
-        if (chip === undefined || chip === null) return;
-        chip.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-      }, [selected]);
 
       /** 鼠标进内容区就停止跟随；离开恢复。 */
       const onEnterContent = useCallback(() => { followingRef.current = false; }, []);
@@ -396,26 +387,11 @@ window.__ModuleLoader__.load({
           h('div', { key: 'empty', className: 'dshSplitWs_liveEmpty' }, t('graph.live.empty')));
       }
 
+      /*
+       * 顶部**不再渲染页签**（用户要求先不切换），只保留自动跟随：谁有新内容就选中谁，
+       * 当前是谁写在下面的标题行里。
+       */
       return h('div', { className: 'dshSplitWs_live' },
-        h('div', { key: 'strip', className: 'dshSplitWs_liveStrip', ref: stripRef },
-          live.map((card) => h('button', {
-            key: card.key,
-            type: 'button',
-            ref: (node) => {
-              if (node === null || node === undefined) chipRefs.current.delete(card.key);
-              else chipRefs.current.set(card.key, node);
-            },
-            className: 'dshSplitWs_liveChip',
-            'data-phase': states?.[card.key]?.phase ?? 'idle',
-            'data-active': card.key === selected ? 'true' : undefined,
-            title: card.label,
-            onClick: () => {
-              setSelected(card.key);
-              followingRef.current = true;
-            },
-          },
-            h('span', { key: 'dot', className: 'dshSplitWs_liveDot', 'aria-hidden': 'true' }),
-            h('span', { key: 'name', className: 'dshSplitWs_liveName' }, card.label)))),
         failure === '' ? null : h('div', { key: 'fail', className: 'dshSplitWs_liveError' }, failure),
         h('div', {
           key: 'body',

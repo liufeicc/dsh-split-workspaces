@@ -6,7 +6,8 @@
  * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
  * 重新拉取带 `immutable` 缓存的旧 chunk。
  *
- * 2026-12-02：构建标记推到 2026-12-02bb（封面合上/打开改回绕左侧竖直书脊的水平旋转）。
+ * 2026-12-02：构建标记推到 2026-12-02bc（启动/刷新后默认进入任务分派：
+ * 面板注册完主动 selectPanel；插件没启用时这段不执行，界面保持原样）。
  *
  * 上一版（2026-12-01c）只改了调用点，真正的裁剪发生在 `client.layout.js` 的
  * `restore()` 里，所以画布仍然变空；这一版把两处都改掉。
@@ -901,6 +902,26 @@ window.__ModuleLoader__.load({
         order: 20,
         label: () => t('panel.title'),
       }, menu.PanelIcon)), 'split-workspaces: sidebar row');
+
+      /*
+       * 默认进入「任务分派」：面板注册完之后主动选中一次，刷新/启动后直接落在这里。
+       *
+       * 为什么放一个 60ms 的延时：main 插槽的注册在下一个 effect 里完成，
+       * `selectPanel` 会校验面板是否存在，抢跑会抛异常。插件没启用时这段代码
+       * 根本不会执行，所以"没开插件就保持原来的界面"是自然成立的，不需要额外判断。
+       */
+      ctx.effect(() => {
+        const timer = setTimeout(() => {
+          const layout = ctx.layout;
+          if (layout === undefined || layout === null || typeof layout.selectPanel !== 'function') return;
+          try {
+            layout.selectPanel(PANEL_ID);
+          } catch {
+            /* 面板还没注册好（首屏竞争）：保持原界面即可，用户点侧边栏照样能进。 */
+          }
+        }, 60);
+        return () => clearTimeout(timer);
+      }, 'split-workspaces: default view');
 
       ctx.effect(() => ctx.slots.inject(PANE_SLOT, () => ctx.slots.register({
         name: PANE_SLOT,

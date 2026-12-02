@@ -190,6 +190,12 @@ function fakeCtx(registry, goals) {
   check('切换会话时有翻页快照', liveSource.includes('setTurn({ dir, ...pageRef.current })') && liveSource.includes('}, 2000);'));
   check('body 的 key 跟着会话变', liveSource.includes("key: 'body-' + selected"));
   /* 一次翻页没结束又来新更新时要排队，不能打断当前动画 */
+  /* 合上/打开：封面层 + 记忆开关 */
+  check('有合上/打开按钮和封面层',
+    liveSource.includes("className: 'dshSplitWs_liveFold'") && liveSource.includes("className: 'dshSplitWs_liveCover'"));
+  check('合上状态会被记住', liveSource.includes("'dsh.splitWorkspaces.liveClosed'"));
+  check('合上时暂停轮询', liveSource.includes('if (!supported || closed) return undefined;'));
+
   check('翻页带队列', liveSource.includes('queueRef.current.push(changed)')
     && liveSource.includes('const next = queueRef.current.shift()'));
   check('掀纸层分正反两个方向', liveSource.includes("'data-dir': turn.dir === 'reverse' ? 'reverse' : 'forward'"));

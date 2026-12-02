@@ -315,6 +315,18 @@ window.__ModuleLoader__.load({
       '@keyframes dshSplitWsPeel{0%{clip-path:polygon(0 0,100% 0,98% 30%,103% 50%,100% 70%,100% 100%,0 100%)}10%{clip-path:polygon(0 0,97% 0,95% 30%,100% 50%,99% 70%,97% 100%,0 100%)}20%{clip-path:polygon(0 0,88% 0,86% 30%,92% 50%,92% 70%,90% 100%,0 100%)}30%{clip-path:polygon(0 0,75% 0,73% 30%,79% 50%,80% 70%,78% 100%,0 100%)}40%{clip-path:polygon(0 0,58% 0,56% 30%,65% 50%,67% 70%,65% 100%,0 100%)}50%{clip-path:polygon(0 0,41% 0,39% 30%,48% 50%,52% 70%,50% 100%,0 100%)}60%{clip-path:polygon(0 0,24% 0,22% 30%,32% 50%,37% 70%,35% 100%,0 100%)}70%{clip-path:polygon(0 0,7% 0,5% 30%,18% 50%,24% 70%,22% 100%,0 100%)}80%{clip-path:polygon(0 0,0% 0,0% 30%,8% 50%,12% 70%,10% 100%,0 100%)}90%{clip-path:polygon(0 0,0% 0,0% 30%,4% 50%,5% 70%,3% 100%,0 100%)}100%{clip-path:polygon(0 0,0% 0,0% 30%,3% 50%,2% 70%,0% 100%,0 100%)}}',
       '@keyframes dshSplitWsPeelFold{0%{left:100%;opacity:0}8%{opacity:.9}44%{left:58%}64%{left:36%}82%{left:13%}100%{left:0;opacity:.35}}',
       '@keyframes dshSplitWsPageIn{0%{opacity:.45;transform:translateY(3px);filter:brightness(.94)}100%{opacity:1;transform:translateY(0);filter:brightness(1)}}',
+      /*
+       * 封面：深色布面精装 + 一圈金线，合上时用 clip-path 从左向右铺开（1s），
+       * 打开时反向收起。合上后整块只显示它自己。
+       */
+      '.dshSplitWs_liveCover{position:absolute;inset:0;z-index:5;clip-path:inset(0 100% 0 0);transition:clip-path 1s cubic-bezier(.45,.05,.35,1);pointer-events:none}',
+      '.dshSplitWs_liveCover[data-closed=true]{clip-path:inset(0 0 0 0);pointer-events:auto}',
+      '.dshSplitWs_liveCoverOpen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0;border:0;cursor:pointer;color:#d9c9a3;background:linear-gradient(155deg,#2f3a44 0%,#222c35 55%,#1a222a 100%)}',
+      /* 布面纹理 + 书脊阴影 + 金线边框 */
+      '.dshSplitWs_liveCoverOpen::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),linear-gradient(90deg,rgba(0,0,0,.35),transparent 22%)}',
+      '.dshSplitWs_liveCoverOpen::after{content:"";position:absolute;inset:12px;border:1px solid rgba(217,201,163,.35);border-radius:3px;pointer-events:none}',
+      '.dshSplitWs_liveCoverTitle{position:relative;font-family:var(--serif);font-size:15px;letter-spacing:.32em;text-indent:.32em;text-shadow:0 1px 0 rgba(0,0,0,.5)}',
+      '.dshSplitWs_liveCoverHint{position:relative;font-family:var(--serif);font-size:11px;letter-spacing:.18em;color:rgba(217,201,163,.62)}',
       '.dshSplitWs_turnLayer{position:absolute;inset:0;z-index:3;pointer-events:none}',
       /* 反向：整层镜像，就是从左往右掀 */
       '.dshSplitWs_turnLayer[data-dir=reverse]{transform:scaleX(-1)}',
@@ -372,6 +384,15 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveHead{flex:none;display:flex;align-items:center;gap:8px}',
       '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-family:var(--serif);font-weight:600;font-size:15px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshSplitWs_livePhase{flex:none;font-family:var(--serif);font-size:11.5px;color:#2f8f5b}',
+      /*
+       * 合上/打开按钮：CSS 画的小书 —— 左边一条书脊、右边一页纸。
+       * 合上时右页变成实心封面，一眼能看出当前是"关着"。
+       */
+      '.dshSplitWs_liveFold{position:relative;flex:none;width:22px;height:20px;padding:0;border:1px solid rgba(108,94,70,.35);border-radius:5px;background:rgba(255,255,255,.4);color:#6b6151;cursor:pointer}',
+      '.dshSplitWs_liveFold:hover{background:rgba(255,255,255,.7);color:#3b352a}',
+      '.dshSplitWs_liveFold::before{content:"";position:absolute;left:5px;top:5px;bottom:5px;width:2px;border-radius:1px;background:currentColor}',
+      '.dshSplitWs_liveFold::after{content:"";position:absolute;left:9px;top:4px;width:9px;height:12px;border:1px solid currentColor;border-radius:1px 2px 2px 1px;background:transparent}',
+      '.dshSplitWs_liveFold[data-closed=true]::after{background:currentColor;opacity:.85}',
       '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=blocked]{color:#b03a6b}',
       '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=paused]{color:#7a5bb5}',
       '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=idle]{color:#8a8070}',

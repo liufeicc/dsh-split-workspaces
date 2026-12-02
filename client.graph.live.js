@@ -302,6 +302,17 @@ window.__ModuleLoader__.load({
        * 方向必须在切换的同一批更新里定下来，body 挂载时才能带上正确的动画类。
        */
       const [flipDir, setFlipDir] = useState('forward');
+      /*
+       * 合上 / 打开：合上后整块被封面盖住，轮询也停下（相当于功能关闭）；
+       * 选择记在 localStorage，刷新后保持。
+       */
+      const [closed, setClosed] = useState(() => {
+        try {
+          return window.localStorage.getItem('dsh.splitWorkspaces.liveClosed') === '1';
+        } catch {
+          return false;
+        }
+      });
       const turnTimer = useRef(null);
       /*
        * 翻页排队：一次翻页没结束前又来了新的会话更新，不能打断当前动画，
@@ -342,6 +353,14 @@ window.__ModuleLoader__.load({
       selectedRef.current = selected;
 
       const ids = useMemo(() => (Array.isArray(cards) ? cards.map((card) => card.key) : []), [cards]);
+
+      useEffect(() => {
+        try {
+          window.localStorage.setItem('dsh.splitWorkspaces.liveClosed', closed ? '1' : '0');
+        } catch {
+          /* 隐私模式禁用存储时忽略：功能照用，只是不记忆。 */
+        }
+      }, [closed]);
       /*
        * 能力探测：入口代码块与这个代码块**可能不是同一版本**（浏览器缓存、热更新、
        * Host 没重启）。缺方法时只让这一块显示提示，不能让它抛出异常把整个棋盘打空。
@@ -353,7 +372,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         let alive = true;
         let timer = null;
-        if (!supported) return undefined;
+        if (!supported || closed) return undefined;
         const pull = () => {
           void Promise.resolve(actions.readCardStates(ids))
             .then((result) => {
@@ -394,7 +413,7 @@ window.__ModuleLoader__.load({
           alive = false;
           if (timer !== null) clearTimeout(timer);
         };
-      }, [actions, ids, cards, supported]);
+      }, [actions, ids, cards, supported, closed]);
 
       /* 选中的会话如果掉出活跃列表，退回第一个活跃会话。 */
       const live = stripCards(cards);
@@ -414,7 +433,7 @@ window.__ModuleLoader__.load({
       /* 选中会话的内容：跟着 revision 变才重新拉。 */
       const revision = selected === '' || states === null ? 0 : (states[selected]?.revision ?? 0);
       useEffect(() => {
-        if (!supported || selected === '') {
+        if (!supported || closed || selected === '') {
           setContent(null);
           return undefined;
         }
@@ -428,7 +447,7 @@ window.__ModuleLoader__.load({
           })
           .catch(() => undefined);
         return () => { alive = false; };
-      }, [actions, selected, revision, supported]);
+      }, [actions, selected, revision, supported, closed]);
 
 
       /** 鼠标进内容区就停止跟随；离开恢复。 */
@@ -477,7 +496,7 @@ window.__ModuleLoader__.load({
        * 顶部**不再渲染页签**（用户要求先不切换），只保留自动跟随：谁有新内容就选中谁，
        * 当前是谁写在下面的标题行里。
        */
-      return h('div', { className: 'dshSplitWs_live' },
+      return h('div', { className: 'dshSplitWs_live', 'data-closed': closed ? 'true' : 'false' },
         failure === '' ? null : h('div', { key: 'fail', className: 'dshSplitWs_liveError' }, failure),
         h('div', {
           key: 'body-' + selected,
@@ -494,7 +513,16 @@ window.__ModuleLoader__.load({
               'data-phase': states?.[selected]?.phase ?? 'idle',
             }, states?.[selected]?.phase === 'idle' && agoText(states?.[selected]?.updatedAt, Date.now()) !== ''
               ? phaseText('idle', t) + ' · ' + agoText(states[selected].updatedAt, Date.now())
-              : phaseText(states?.[selected]?.phase, t))),
+              : phaseText(states?.[selected]?.phase, t)),
+            h('button', {
+              key: 'fold',
+              type: 'button',
+              className: 'dshSplitWs_liveFold',
+              'data-closed': closed ? 'true' : 'false',
+              title: closed ? t('graph.live.open') : t('graph.live.close'),
+              'aria-label': closed ? t('graph.live.open') : t('graph.live.close'),
+              onClick: () => setClosed((value) => !value),
+            })),
           h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
             h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
             h('div', { key: 'text', className: 'dshSplitWs_liveText' },
@@ -532,7 +560,20 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(turn.answer))))))),
           h('div', { key: 'edge', className: 'dshSplitWs_turnEdge' }),
           h('div', { key: 'fold', className: 'dshSplitWs_turnFold' })),
-        h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
+        /*
+         * 封面：合上时从左向右铺开盖住整块；点它就能重新打开。
+         */
+        h('div', { key: 'cover', className: 'dshSplitWs_liveCover', 'data-closed': closed ? 'true' : 'false' },
+          h('button', {
+            key: 'open',
+            type: 'button',
+            className: 'dshSplitWs_liveCoverOpen',
+            title: t('graph.live.open'),
+            onClick: () => setClosed(false),
+          },
+            h('span', { key: 'title', className: 'dshSplitWs_liveCoverTitle' }, t('graph.live.coverTitle')),
+            h('span', { key: 'hint', className: 'dshSplitWs_liveCoverHint' }, t('graph.live.coverHint')))),
+        closed ? null : h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }
 
     return { GraphLive, stripCards, latestChange, phaseText, agoText, renderMarkdown, unescapeNewlines, POLL_MS };

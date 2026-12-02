@@ -83,7 +83,7 @@ window.__ModuleLoader__.load({
       descriptorFor('readWorkNotes', 'PaneWorkNotesReadRequest'),
       descriptorFor('setWorkNote', 'PaneWorkNoteSetRequest'),
       descriptorFor('removeWorkNote', 'PaneWorkNoteRemoveRequest'),
-      descriptorFor('listNotes', 'PaneNotesListRequest'),
+      descriptorNoArgs('listNotes'),
       descriptorFor('addNote', 'PaneNoteAddRequest'),
       descriptorFor('updateNote', 'PaneNoteUpdateRequest'),
       descriptorFor('removeNote', 'PaneNoteRemoveRequest'),
@@ -91,6 +91,28 @@ window.__ModuleLoader__.load({
       descriptorFor('readLayout', 'PaneLayoutReadRequest'),
       descriptorFor('writeLayout', 'PaneLayoutWriteRequest'),
     ];
+
+    /**
+     * 造一条**无参数**方法描述符。
+     *
+     * 网关按描述符校验 `args`：Host 方法 `listNotes()` 没有形参，描述符就必须声明
+     * 零参数；照抄「一个 request」会让每次调用都报
+     * `unexpected "request"`。
+     *
+     * @param method - 宿主服务上的方法名。
+     * @returns 一条远端描述符。
+     */
+    function descriptorNoArgs(method) {
+      return {
+        id: PLUGIN_ID + '#' + SERVICE_KEY + '/' + method,
+        service: SERVICE_KEY,
+        namespace: SERVICE_KEY,
+        method,
+        invocation: { kind: 'direct' },
+        parameters: [],
+        result: { mode: 'src-json' },
+      };
+    }
 
     /** 把任意抛出物转成一句人能读的话。 */
     function errorText(reason) {
@@ -558,7 +580,7 @@ window.__ModuleLoader__.load({
           }
           if (service === undefined || service === null) return { ok: false, reason: 'notMounted' };
           try {
-            const result = await service.listNotes({});
+            const result = await service.listNotes();
             if (result === undefined || result === null) return { ok: false, reason: 'notMounted' };
             if (!result.ok) {
               return { ok: false, reason: result.error === undefined || result.error === null ? 'listNotes failed' : result.error.message };

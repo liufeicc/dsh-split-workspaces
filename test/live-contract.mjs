@@ -143,6 +143,23 @@ function fakeCtx(registry, goals) {
     goalContent.input.text === '修掉崩溃，别改接口',
     JSON.stringify(goalContent.input.text));
 
+  /* 新输入之后、这一轮还没产出回答：旧回答必须清空。 */
+  const newInput = fakeSession([
+    { seq: 1, type: 'assistant/message', time: 100, data: { message: { content: [{ type: 'text', text: '上一轮的旧回答' }] } } },
+    { seq: 2, type: 'user/message', time: 200, data: { content: [{ type: 'text', text: '新问题' }], source: { kind: 'user' } } },
+  ]);
+  const fresh = readSessionContent(fakeCtx({ s4: { id: 's4', status: 'running', session: newInput } }), { sessionId: 's4' }).content;
+  check('新输入之后旧回答会被清空', fresh.input.text === '新问题' && fresh.answer === null,
+    JSON.stringify(fresh.answer));
+
+  /* 这一轮已经答了：回答晚于输入，正常显示。 */
+  const answered = fakeSession([
+    { seq: 1, type: 'user/message', time: 100, data: { content: [{ type: 'text', text: '新问题' }], source: { kind: 'user' } } },
+    { seq: 2, type: 'assistant/message', time: 200, data: { message: { content: [{ type: 'text', text: '这一轮的回答' }] } } },
+  ]);
+  const shown = readSessionContent(fakeCtx({ s5: { id: 's5', status: 'idle', session: answered } }), { sessionId: 's5' }).content;
+  check('本轮回答正常显示', shown.answer.text === '这一轮的回答');
+
   check('冷会话没有内容', readSessionContent(fakeCtx({}), { sessionId: 'nope' }).content === null);
 }
 

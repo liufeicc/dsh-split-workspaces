@@ -158,9 +158,15 @@ function readContent(session) {
     }
     if (input !== null && answer !== null && tool !== null) break;
   }
+  /*
+   * 回答必须**晚于**最近一条输入：用户刚发完新消息时，上一轮的旧回答不能继续显示，
+   * 否则看起来像"新问题已经答了"。等这一轮真正产出 assistant 消息，再把它显示出来。
+   * 例外：只有回答、没有输入（比如会话被外部注入）时照常显示。
+   */
+  const staleAnswer = input !== null && answer !== null && answer.seq < input.seq;
   return {
     input,
-    answer,
+    answer: staleAnswer ? null : answer,
     tool,
     revision: nodes.length === 0 ? 0 : nodes[nodes.length - 1],
   };

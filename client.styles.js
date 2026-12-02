@@ -286,13 +286,18 @@ window.__ModuleLoader__.load({
        *
        * 这些细节的意义不是装饰：一眼看上去像"一张纸"，而不是"一个深色面板"。
        */
-      '.dshSplitWs_live{--paper:#e8e0cc;--paper-2:#ddd2b8;--paper-tab:#e3d8bb;--paper-tab-on:#efe7d3;--ink:#3a3327;--ink-soft:#6b6151;--rule:rgba(108,94,70,.22);--warm:#96703a;--hand:"SplitWorkspaceKuaile","ZCOOL KuaiLe","Noto Sans CJK SC",sans-serif;--serif:"Noto Serif CJK SC","Songti SC",Georgia,serif;position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;padding:0;border:1px solid rgba(108,94,70,.32);border-radius:10px;color:var(--ink);background-color:var(--paper);background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22140%22 height=%22140%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.85%22 numOctaves=%222%22/%3E%3CfeColorMatrix type=%22saturate%22 values=%220%22/%3E%3CfeComponentTransfer%3E%3CfeFuncA type=%22table%22 tableValues=%220 0.05%22/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width=%22140%22 height=%22140%22 filter=%22url(%23n)%22/%3E%3C/svg%3E"),linear-gradient(180deg,rgba(255,255,255,.28),rgba(120,100,70,.06));box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 14px 26px -10px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.25);overflow:hidden}',
+      '.dshSplitWs_live{--paper:#e8e0cc;--paper-2:#ddd2b8;--paper-tab:#e3d8bb;--paper-tab-on:#efe7d3;--ink:#3a3327;--ink-soft:#6b6151;--rule:rgba(108,94,70,.22);--warm:#96703a;--hand:"SplitWorkspaceKuaile","ZCOOL KuaiLe","Noto Sans CJK SC",sans-serif;--serif:"Noto Serif CJK SC","Songti SC",Georgia,serif;position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;padding:0;border:1px solid rgba(108,94,70,.32);border-radius:10px;color:var(--ink);background-color:var(--paper);background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22140%22 height=%22140%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.85%22 numOctaves=%222%22/%3E%3CfeColorMatrix type=%22saturate%22 values=%220%22/%3E%3CfeComponentTransfer%3E%3CfeFuncA type=%22table%22 tableValues=%220 0.05%22/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width=%22140%22 height=%22140%22 filter=%22url(%23n)%22/%3E%3C/svg%3E"),linear-gradient(180deg,rgba(255,255,255,.28),rgba(120,100,70,.06));box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 14px 26px -10px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.25);overflow:hidden};-webkit-mask-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2226%22 height=%2262%22%3E%3Crect width=%2226%22 height=%2262%22 fill=%22white%22/%3E%3Ccircle cx=%2213%22 cy=%2222%22 r=%227%22 fill=%22black%22/%3E%3C/svg%3E");-webkit-mask-size:26px 62px;-webkit-mask-repeat:repeat-y;-webkit-mask-position:6px 49px;mask-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2226%22 height=%2262%22%3E%3Crect width=%2226%22 height=%2262%22 fill=%22white%22/%3E%3Ccircle cx=%2213%22 cy=%2222%22 r=%227%22 fill=%22black%22/%3E%3C/svg%3E");mask-size:26px 62px;mask-repeat:repeat-y;mask-position:6px 49px}',
       /* 纸边：顶部一道内侧阴影，像纸被压在桌面上 */
       '.dshSplitWs_live::before{content:"";position:absolute;left:0;right:0;top:0;height:14px;background:linear-gradient(180deg,rgba(90,76,52,.14),transparent);pointer-events:none;z-index:2}',
       /* 左侧两个装订孔 */
-      /* 左侧装订区：纸张打孔 + 金属铁环，每 62px 一组，像线圈本的侧面 */
-      '.dshSplitWs_live::after{content:"";position:absolute;left:8px;top:56px;bottom:34px;width:22px;pointer-events:none;background-repeat:repeat-y;background-size:22px 62px;background-image:radial-gradient(circle at 11px 18px,transparent 0 3.4px,rgba(255,255,255,.95) 3.8px,rgba(206,198,182,.95) 4.6px,rgba(138,128,110,.95) 5.6px,rgba(70,60,44,.55) 6.3px,transparent 6.9px)}',
+      /* 外层容器：纸卡 + 铁环层（铁环在遮罩之外，才能压在孔上） */
+      '.dshSplitWs_liveWrap{position:relative;display:flex;flex:1 1 auto;min-height:0}',
       '.dshSplitWs_liveIdle{flex:1 1 auto;min-height:0}',
+      /*
+       * 金属铁环：每 62px 一个，亮边 + 暗边形成金属高光，中心留空。
+       * 单独一层是因为纸卡本身被遮罩挖了孔，伪元素会被一起挖掉。
+       */
+      '.dshSplitWs_liveRings{position:absolute;left:6px;top:49px;width:26px;bottom:40px;pointer-events:none;background-image:radial-gradient(circle at 13px 22px,transparent 0 4.4px,#8b8272 4.7px,#cfc7b6 5.4px,#f7f3e9 6.2px,#b0a692 7.1px,#6f6758 7.9px,transparent 8.6px);background-size:26px 62px;background-repeat:repeat-y}',
       '.dshSplitWs_liveStrip{position:relative;z-index:1;flex:none;display:flex;align-items:flex-end;gap:5px;overflow-x:auto;overflow-y:hidden;padding:9px 12px 0 12px;background:transparent;scrollbar-width:none;-ms-overflow-style:none}',
       '.dshSplitWs_liveStrip::-webkit-scrollbar{display:none;width:0;height:0}',
       /* 索引标签：贴在纸沿上，轻微倾斜，手写体 */
@@ -309,7 +314,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveChip[data-phase=idle] .dshSplitWs_liveDot,.dshSplitWs_liveChip[data-phase=cold] .dshSplitWs_liveDot{background:#b3a894}',
       '.dshSplitWs_liveName{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       /* 纸面：横格线 + 左侧留出装订孔的位置 */
-      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.26)),repeating-linear-gradient(180deg,rgba(108,94,70,.07) 0 1px,transparent 1px 30px);overflow:hidden}',
+      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px 18px 16px 40px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));overflow:hidden}',
       '.dshSplitWs_liveHead{flex:none;display:flex;align-items:center;gap:8px}',
       '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-family:var(--hand);font-size:16px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshSplitWs_livePhase{flex:none;font-family:var(--hand);font-size:12px;color:#2f8f5b}',

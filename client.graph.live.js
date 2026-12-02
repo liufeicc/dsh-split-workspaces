@@ -444,7 +444,8 @@ window.__ModuleLoader__.load({
             h('div', { key: 'text', className: 'dshSplitWs_liveText' },
               answerText === ''
                 ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noAnswer'))
-                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(answerText))))));
+                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(answerText))))),
+        h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }
 
     return { GraphLive, stripCards, latestChange, phaseText, agoText, renderMarkdown, POLL_MS };

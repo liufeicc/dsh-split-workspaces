@@ -31,6 +31,10 @@ check('远端方法清单包含工作说明的读/写/删',
   ['readWorkNotes', 'setWorkNote', 'removeWorkNote']
     .every((method) => REMOTE_MARKERS.methods.some((item) => item.method === method)),
   JSON.stringify(REMOTE_MARKERS.methods.map((item) => item.method)));
+check('远端方法清单包含便签与活动流',
+  ['listNotes', 'addNote', 'updateNote', 'removeNote', 'readActivity']
+    .every((method) => REMOTE_MARKERS.methods.some((item) => item.method === method)),
+  JSON.stringify(REMOTE_MARKERS.methods.map((item) => item.method)));
 
 service.noteDispatch('session-a', ['session-b', 'session-c']);
 const first = service.pullVisual({ since: 0 });

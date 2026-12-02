@@ -34,6 +34,12 @@ export const REMOTE_MARKERS = Object.freeze({
     Object.freeze({ method: 'readWorkNotes', invocation: Object.freeze({ kind: 'direct' }) }),
     Object.freeze({ method: 'setWorkNote', invocation: Object.freeze({ kind: 'direct' }) }),
     Object.freeze({ method: 'removeWorkNote', invocation: Object.freeze({ kind: 'direct' }) }),
+    // 便签墙与活动流：画布右侧两栏的数据来源。
+    Object.freeze({ method: 'listNotes', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'addNote', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'updateNote', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'removeNote', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'readActivity', invocation: Object.freeze({ kind: 'direct' }) }),
     // 布局持久化：桌面版重启后端口会变，localStorage 的 origin 读不到旧数据，
     // 所以布局必须跟着 profile 落到 Host 的 storages 下。
     Object.freeze({ method: 'readLayout', invocation: Object.freeze({ kind: 'direct' }) }),

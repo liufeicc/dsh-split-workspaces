@@ -1,0 +1,418 @@
+/**
+ * 任务分派画布右侧的两栏：便签墙（上）+ 活动流（下）。
+ *
+ * ## 为什么单独一个代码块
+ *
+ * 画布本身（`client.graph.view.js`）已经很大了；右侧栏是**独立的一块信息**，
+ * 与画布的拖拽/连线/布局没有耦合，拆出来既方便单独读，也避免那个文件继续膨胀。
+ *
+ * ## 便签
+ *
+ * 所有工作区共享一面墙。每条便签做成「真的纸条」：纸色、胶带、折角、轻微旋转，
+ * 悬停时扶正并抬起。正文直接写在纸上（textarea），失焦保存、Esc 取消。
+ *
+ * ## 活动流
+ *
+ * 只看不改：谁派给谁、谁完成/受阻/被停止、谁产生了待审核、谁被纠正。点一条就打开
+ * 相关会话的浮窗（用户明确不要「定位卡片」）。数据由 Host 记录并保留最近 50 条，
+ * 这里按 `since` 增量轮询。
+ *
+ * @module @local/dsh-split-workspaces/client.graph.rail
+ */
+
+window.__ModuleLoader__.load({
+  id: '@local/dsh-split-workspaces/client.graph.rail.js',
+  factory(require) {
+    const React = require('react');
+    const { useCallback, useEffect, useRef, useState } = React;
+    const h = React.createElement;
+
+    /** 便签可选颜色；与 Host 的 `NOTE_COLORS` 保持一致。 */
+    const NOTE_COLORS = ['yellow', 'pink', 'blue', 'green'];
+
+    /** 便签正文上限；与 Host 一致。 */
+    const NOTE_MAX_CHARS = 500;
+
+    /** 活动流轮询间隔（毫秒）。活动不频繁，1.5 秒足够。 */
+    const ACTIVITY_POLL_MS = 1500;
+
+    /**
+     * 把时间戳格式化成 `HH:MM`。
+     *
+     * @param at - 毫秒时间戳。
+     * @returns 两位小时:两位分钟；无效时间返回 `--:--`。
+     */
+    function clockOf(at) {
+      if (!Number.isFinite(at)) return '--:--';
+      const date = new Date(at);
+      const hours = String(date.getHours()).padStart(2, '0');
+      const minutes = String(date.getMinutes()).padStart(2, '0');
+      return hours + ':' + minutes;
+    }
+
+    /**
+     * 一条活动翻成人话。
+     *
+     * @param event - `{ kind, source, target, detail }`。
+     * @param titleOf - 会话 id → 显示名。
+     * @param t - 词典函数。
+     * @returns `{ text, tone }`；tone 决定左侧节点的颜色。
+     */
+    function describeActivity(event, titleOf, t) {
+      const target = titleOf(event.target);
+      const source = event.source === '' ? '' : titleOf(event.source);
+      const arrow = source === '' ? '' : source + ' → ' + target;
+      switch (event.kind) {
+        case 'dispatch':
+          return { text: t('graph.rail.kindDispatch', { from: source, to: target }), tone: 'dispatch' };
+        case 'complete':
+          return { text: t('graph.rail.kindComplete', { target }), tone: 'complete' };
+        case 'blocked':
+          return {
+            text: t('graph.rail.kindBlocked', { target, reason: event.detail === undefined ? '' : event.detail }),
+            tone: 'blocked',
+          };
+        case 'paused':
+          return { text: t('graph.rail.kindPaused', { target }), tone: 'paused' };
+        case 'interrupted':
+          return { text: t('graph.rail.kindInterrupted', { target }), tone: 'interrupted' };
+        case 'review':
+          return { text: t('graph.rail.kindReview', { from: source, to: target }), tone: 'review' };
+        case 'corrected':
+          return { text: t('graph.rail.kindCorrected', { from: source, to: target }), tone: 'corrected' };
+        case 'stopped':
+          return { text: t('graph.rail.kindStopped', { from: source, to: target }), tone: 'stopped' };
+        default:
+          return { text: t('graph.rail.kindUnknown', { target }), tone: 'unknown', fallback: arrow };
+      }
+    }
+
+    /**
+     * 一张便签。编辑态用 textarea 直接写在纸上。
+     *
+     * @param props - `{ note, index, actions, t }`。
+     * @returns 元素。
+     */
+    function StickyNote(props) {
+      const { note, index, actions, t } = props;
+      const [editing, setEditing] = useState(false);
+      const [draft, setDraft] = useState(note.text);
+      const [busy, setBusy] = useState(false);
+      const areaRef = useRef(null);
+
+      useEffect(() => {
+        setDraft(note.text);
+      }, [note.text]);
+
+      useEffect(() => {
+        if (!editing) return;
+        const node = areaRef.current;
+        if (node === null || node === undefined) return;
+        node.focus();
+        node.setSelectionRange(node.value.length, node.value.length);
+      }, [editing]);
+
+      const save = async () => {
+        if (busy) return;
+        const text = draft.trim();
+        if (text === '' || text === note.text) {
+          setEditing(false);
+          setDraft(note.text);
+          return;
+        }
+        setBusy(true);
+        try {
+          await actions.updateNote(note.id, { text });
+          setEditing(false);
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const remove = async () => {
+        if (busy) return;
+        setBusy(true);
+        try {
+          await actions.removeNote(note.id);
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      /*
+       * 旋转角由索引决定而不是随机：同一条便签每次渲染都保持同一个角度，
+       * 刷新后位置不会「跳一下」。
+       */
+      const tilt = (index % 5) - 2;
+
+      return h('div', {
+        className: 'dshSplitWs_railSticky',
+        'data-color': note.color,
+        'data-editing': editing ? 'true' : undefined,
+        style: editing ? undefined : { '--tilt': String(tilt) + 'deg' },
+      },
+        h('span', { key: 'tape', className: 'dshSplitWs_railTape', 'aria-hidden': 'true' }),
+        h('span', { key: 'fold', className: 'dshSplitWs_railFold', 'aria-hidden': 'true' }),
+        editing
+          ? h('textarea', {
+              key: 'edit',
+              ref: areaRef,
+              className: 'dshSplitWs_railStickyInput',
+              value: draft,
+              maxLength: NOTE_MAX_CHARS,
+              onChange: (event) => setDraft(event.target.value),
+              onBlur: () => { void save(); },
+              onKeyDown: (event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setDraft(note.text);
+                  setEditing(false);
+                  return;
+                }
+                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                  event.preventDefault();
+                  void save();
+                }
+              },
+            })
+          : h('div', {
+              key: 'text',
+              className: 'dshSplitWs_railStickyText',
+              role: 'button',
+              tabIndex: 0,
+              title: t('graph.rail.noteEditHint'),
+              onClick: () => setEditing(true),
+              onKeyDown: (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setEditing(true);
+                }
+              },
+            }, note.text),
+        h('div', { key: 'tools', className: 'dshSplitWs_railStickyTools' },
+          NOTE_COLORS.map((color) => h('button', {
+            key: color,
+            type: 'button',
+            className: 'dshSplitWs_railDot',
+            'data-color': color,
+            'data-active': note.color === color ? 'true' : undefined,
+            title: t('graph.rail.noteColor'),
+            'aria-label': t('graph.rail.noteColor'),
+            onClick: (event) => {
+              event.stopPropagation();
+              void actions.updateNote(note.id, { color });
+            },
+          })),
+          h('button', {
+            key: 'del',
+            type: 'button',
+            className: 'dshSplitWs_railStickyDel',
+            title: t('graph.rail.noteDelete'),
+            'aria-label': t('graph.rail.noteDelete'),
+            onClick: (event) => {
+              event.stopPropagation();
+              void remove();
+            },
+          }, '×')));
+    }
+
+    /**
+     * 右侧栏：便签墙 + 活动流。
+     *
+     * @param props - `{ actions, t, collapsed, onToggle }`。
+     * @returns 元素。
+     */
+    function GraphRail(props) {
+      const { actions, t, collapsed, onToggle } = props;
+      const [notes, setNotes] = useState(null);
+      const [failure, setFailure] = useState('');
+      const [feed, setFeed] = useState([]);
+      const [drafting, setDrafting] = useState(false);
+      const [draft, setDraft] = useState('');
+      const [busy, setBusy] = useState(false);
+      const sinceRef = useRef(0);
+      const draftRef = useRef(null);
+
+      /* 便签：挂载时读一次。 */
+      useEffect(() => {
+        let alive = true;
+        void Promise.resolve(actions.loadNotes())
+          .then((result) => {
+            if (!alive) return;
+            if (result !== undefined && result !== null && result.ok === true) {
+              setNotes(result.notes);
+              setFailure('');
+            } else {
+              setFailure(result !== undefined && result !== null && typeof result.reason === 'string'
+                ? result.reason
+                : t('graph.rail.notesFailed'));
+            }
+          })
+          .catch((reason) => {
+            if (alive) setFailure(reason instanceof Error ? reason.message : t('graph.rail.notesFailed'));
+          });
+        return () => { alive = false; };
+      }, [actions, t]);
+
+      /* 活动流：按 since 轮询，增量追加。 */
+      useEffect(() => {
+        let alive = true;
+        let timer = null;
+        const pull = () => {
+          void Promise.resolve(actions.readActivity(sinceRef.current))
+            .then((result) => {
+              if (!alive) return;
+              if (result === undefined || result === null || result.ok !== true) return;
+              if (result.events.length > 0) {
+                sinceRef.current = result.latest;
+                setFeed((current) => [...current, ...result.events].slice(-80));
+              } else if (result.latest > sinceRef.current) {
+                sinceRef.current = result.latest;
+              }
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (alive) timer = setTimeout(pull, ACTIVITY_POLL_MS);
+            });
+        };
+        pull();
+        return () => {
+          alive = false;
+          if (timer !== null) clearTimeout(timer);
+        };
+      }, [actions]);
+
+      useEffect(() => {
+        if (!drafting) return;
+        const node = draftRef.current;
+        if (node !== null && node !== undefined) node.focus();
+      }, [drafting]);
+
+      const create = async () => {
+        const text = draft.trim();
+        if (busy || text === '') return;
+        setBusy(true);
+        try {
+          const result = await actions.addNote(text, 'yellow');
+          if (result !== undefined && result !== null && result.ok === true) {
+            setNotes((current) => [...(current ?? []), result.note]);
+            setDraft('');
+            setDrafting(false);
+            setFailure('');
+          } else {
+            setFailure(result !== undefined && result !== null && typeof result.reason === 'string'
+              ? result.reason
+              : t('graph.rail.notesFailed'));
+          }
+        } finally {
+          setBusy(false);
+        }
+      };
+
+      const titleOf = useCallback((sessionId) => (typeof actions.titleOf === 'function'
+        ? actions.titleOf(sessionId)
+        : sessionId), [actions]);
+
+      if (collapsed === true) {
+        return h('div', { key: 'rail', className: 'dshSplitWs_railCollapsed' },
+          h('button', {
+            type: 'button',
+            className: 'dshSplitWs_railExpand',
+            title: t('graph.rail.expand'),
+            'aria-label': t('graph.rail.expand'),
+            onClick: onToggle,
+          }, '‹'));
+      }
+
+      const rows = feed.slice().reverse();
+
+      return h('aside', { key: 'rail', className: 'dshSplitWs_rail' },
+        h('div', { key: 'notes', className: 'dshSplitWs_railSection dshSplitWs_railNotes' },
+          h('div', { key: 'head', className: 'dshSplitWs_railHead' },
+            h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.notesTitle')),
+            h('span', { key: 'count', className: 'dshSplitWs_railCount' }, String((notes ?? []).length)),
+            h('button', {
+              key: 'add',
+              type: 'button',
+              className: 'dshSplitWs_railAdd',
+              disabled: busy,
+              onClick: () => setDrafting(true),
+            }, t('graph.rail.noteAdd')),
+            h('button', {
+              key: 'fold',
+              type: 'button',
+              className: 'dshSplitWs_railFoldBtn',
+              title: t('graph.rail.collapse'),
+              'aria-label': t('graph.rail.collapse'),
+              onClick: onToggle,
+            }, '›')),
+          failure === '' ? null : h('div', { key: 'fail', className: 'dshSplitWs_railError' }, failure),
+          drafting
+            ? h('div', { key: 'draft', className: 'dshSplitWs_railSticky', 'data-color': 'yellow', 'data-editing': 'true' },
+                h('span', { key: 'tape', className: 'dshSplitWs_railTape', 'aria-hidden': 'true' }),
+                h('textarea', {
+                  key: 'input',
+                  ref: draftRef,
+                  className: 'dshSplitWs_railStickyInput',
+                  value: draft,
+                  maxLength: NOTE_MAX_CHARS,
+                  placeholder: t('graph.rail.notePlaceholder'),
+                  onChange: (event) => setDraft(event.target.value),
+                  onKeyDown: (event) => {
+                    if (event.key === 'Escape') {
+                      setDraft('');
+                      setDrafting(false);
+                    }
+                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                      event.preventDefault();
+                      void create();
+                    }
+                  },
+                }),
+                h('div', { key: 'actions', className: 'dshSplitWs_railDraftActions' },
+                  h('button', { key: 'save', type: 'button', className: 'dshSplitWs_railMini', disabled: busy, onClick: () => { void create(); } }, t('graph.rail.noteSave')),
+                  h('button', {
+                    key: 'cancel',
+                    type: 'button',
+                    className: 'dshSplitWs_railMini',
+                    onClick: () => { setDraft(''); setDrafting(false); },
+                  }, t('graph.rail.noteCancel'))))
+            : null,
+          notes === null
+            ? null
+            : notes.length === 0 && !drafting
+              ? h('div', { key: 'empty', className: 'dshSplitWs_railEmpty' }, t('graph.rail.notesEmpty'))
+              : h('div', { key: 'list', className: 'dshSplitWs_railList' },
+                  notes.map((note, index) => h(StickyNote, {
+                    key: note.id,
+                    note,
+                    index,
+                    actions,
+                    t,
+                  })))),
+        h('div', { key: 'feed', className: 'dshSplitWs_railSection dshSplitWs_railFeed' },
+          h('div', { key: 'head', className: 'dshSplitWs_railHead' },
+            h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.feedTitle')),
+            h('span', { key: 'count', className: 'dshSplitWs_railCount' }, String(rows.length))),
+          rows.length === 0
+            ? h('div', { key: 'empty', className: 'dshSplitWs_railEmpty' }, t('graph.rail.feedEmpty'))
+            : h('div', { key: 'list', className: 'dshSplitWs_railFeedList' },
+                rows.map((event) => {
+                  const described = describeActivity(event, titleOf, t);
+                  return h('button', {
+                    key: String(event.seq),
+                    type: 'button',
+                    className: 'dshSplitWs_railFeedRow',
+                    'data-tone': described.tone,
+                    title: t('graph.rail.feedOpen'),
+                    onClick: () => actions.openFloating(event.target),
+                  },
+                    h('span', { key: 'dot', className: 'dshSplitWs_railFeedDot', 'aria-hidden': 'true' }),
+                    h('span', { key: 'time', className: 'dshSplitWs_railFeedTime' }, clockOf(event.at)),
+                    h('span', { key: 'text', className: 'dshSplitWs_railFeedText' }, described.text));
+                }))));
+    }
+
+    return { GraphRail, describeActivity, clockOf, NOTE_COLORS, NOTE_MAX_CHARS };
+  },
+});

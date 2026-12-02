@@ -23,6 +23,8 @@ import {
 import { loadReviews, loadStore, makeTarget, saveReviews, saveStore } from './host.store.js';
 import { loadLayoutFile, saveLayoutFile } from './host.layout.js';
 import { loadTargets, saveTargets } from './host.targets.js';
+import { appendActivity, loadActivity, saveActivity } from './host.activity.js';
+import { addNote, loadNotes, removeNote, saveNotes, updateNote } from './host.notes.js';
 import { WORK_NOTE_MAX_CHARS, loadWorkNotes, saveWorkNotes } from './host.worknotes.js';
 import { classifyGoal } from './host.goal-state.js';
 
@@ -124,6 +126,10 @@ export class PaneDispatchService {
      * 工作方式，所有 A 共享。落盘在 `storages/pane_work_notes.json`。
      */
     this.workNotes = loadWorkNotes();
+    /** 便签墙（所有工作区共享）：`[{ id, text, color, createdAt, updatedAt }]`。 */
+    this.notes = loadNotes();
+    /** 活动流：内存 seq/事件，落盘只留最近 50 条。 */
+    this.activity = loadActivity();
     /**
      * 已经结清过的派单（`ownerId\u0000targetId`）。
      *
@@ -354,6 +360,82 @@ export class PaneDispatchService {
       at: Date.now(),
     });
     if (this.visualEvents.length > 64) this.visualEvents.splice(0, this.visualEvents.length - 64);
+    for (const target of targets) this.recordActivity('dispatch', sourceSessionId, target);
+  }
+
+  /**
+   * 记一条活动流事件。
+   *
+   * @param kind - `dispatch` / `complete` / `blocked` / `paused` / `interrupted` /
+   *   `review` / `corrected` / `stopped` / `unknown`。
+   * @param source - 发起方会话 id；没有时传空串。
+   * @param target - 目标会话 id。
+   * @param detail - 可选的一句补充。
+   */
+  recordActivity(kind, source, target, detail) {
+    if (typeof target !== 'string' || target === '') return;
+    appendActivity(this.activity, kind, source, target, detail);
+    saveActivity(this.activity.events);
+  }
+
+  /**
+   * 取 `since` 之后的活动流事件。
+   *
+   * @param request - `{ since?: number }`。
+   * @returns `{ events, latest }`。
+   */
+  readActivity(request) {
+    const raw = Number(request?.since);
+    const since = Number.isFinite(raw) ? raw : 0;
+    return {
+      events: this.activity.events.filter((event) => event.seq > since),
+      latest: this.activity.seq,
+    };
+  }
+
+  /**
+   * 读便签墙。
+   *
+   * @returns `{ ok: true, notes }`。
+   */
+  listNotes() {
+    return { ok: true, notes: this.notes.map((note) => ({ ...note })) };
+  }
+
+  /**
+   * 新建便签。
+   *
+   * @param request - `{ text, color? }`。
+   * @returns `{ ok: true, note }`。
+   */
+  addNote(request) {
+    const note = addNote(this.notes, request);
+    saveNotes(this.notes);
+    return { ok: true, note: { ...note } };
+  }
+
+  /**
+   * 修改便签。
+   *
+   * @param request - `{ id, text?, color? }`。
+   * @returns `{ ok: true, note }`。
+   */
+  updateNote(request) {
+    const note = updateNote(this.notes, request);
+    saveNotes(this.notes);
+    return { ok: true, note: { ...note } };
+  }
+
+  /**
+   * 删除便签。
+   *
+   * @param request - `{ id }`。
+   * @returns `{ ok: true }`。
+   */
+  removeNote(request) {
+    removeNote(this.notes, request);
+    saveNotes(this.notes);
+    return { ok: true };
   }
 
   /**
@@ -671,6 +753,7 @@ export class PaneDispatchService {
       at: Date.now(),
     });
     this.persistReviews();
+    this.recordActivity('review', ownerId, binding.id);
   }
 
   /**
@@ -823,5 +906,7 @@ export class PaneDispatchService {
     this.humanStopped.clear();
     this.reviews.clear();
     this.workNotes.clear();
+    this.notes = [];
+    this.activity = { seq: this.activity.seq, events: [] };
   }
 }

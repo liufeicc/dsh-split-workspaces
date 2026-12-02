@@ -924,6 +924,7 @@ window.__ModuleLoader__.load({
      * @param props.degraded - 绑定服务没就绪时为真，画布顶部给一行说明。
      */
     function GraphBoard(props) {
+      const rail = props.rail;
       const { cards: cardList, states, edges, layout, graph, actions, pickerGroups, t, css, cx, degraded, diagnostic, videoViewerAvailable, onOpenVideoViewer, imageEditorAvailable, onOpenImageEditor } = props;
       const canvasRef = useRef(null);
       /**
@@ -958,6 +959,10 @@ window.__ModuleLoader__.load({
        * 卡片与左侧选择器共用这一份状态：两处点铅笔打开的是同一个弹层，
        * 输入、校验与错误提示只有一套。
        */
+      /**
+       * 右侧栏是否折叠。只活在客户端：它和浮窗一样是临时视图偏好，不写进布局文件。
+       */
+      const [railCollapsed, setRailCollapsed] = useState(false);
       const [renameTarget, setRenameTarget] = useState(null);
       /**
        * 工作说明弹层的目标：`{ sessionId, title }`。
@@ -1639,6 +1644,19 @@ window.__ModuleLoader__.load({
                 ? h('div', { key: 'empty', className: css.graphEmpty }, t('graph.emptyCanvas'))
                 : null),
             diagnostic === undefined ? null : h('div', { key: 'diag', className: css.graphDiagnostic }, diagnostic)),
+          /*
+           * 右侧栏：便签墙（上）+ 活动流（下）。作为画布的兄弟节点固定宽度，
+           * 画布自己 `flex:1` 收窄，不需要重算布局。
+           */
+          typeof rail === 'function'
+            ? h(rail, {
+                key: 'rail',
+                actions,
+                t,
+                collapsed: railCollapsed,
+                onToggle: () => setRailCollapsed((value) => !value),
+              })
+            : null,
           /*
            * 改名弹层挂在 `graphBody` 之内、画布之外：它能盖住左侧选择器与画布，
            * 又不会跑到面板外面去（`graphWrap` 就是这块面板的边界）。

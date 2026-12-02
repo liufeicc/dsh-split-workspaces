@@ -134,6 +134,20 @@ export function watchDetached(ctx, service, key, agent) {
      * 只在领取时 markReviewNeeded，审核账从未落盘；重启后 pending 和 reviews 一起
      * 消失，而 goal 仍是 complete，界面显示「待审核」，派单闸却放行。
      */
+    /*
+     * 活动流：结算不是交付也要记 —— 受阻、暂停、被用户停止同样值得让用户看见，
+     * 这正是「谁卡住了」最直接的来源。
+     */
+    {
+      const [ownerId, targetId] = key.split('\u0000');
+      const kind = current.status === 'complete' ? 'complete'
+        : current.status === 'blocked' ? 'blocked'
+          : current.status === 'paused' ? 'paused'
+            : current.status === 'interrupted' ? 'interrupted'
+              : 'unknown';
+      service.recordActivity(kind, ownerId, targetId,
+        kind === 'blocked' ? (typeof current.reason === 'string' ? current.reason : '') : '');
+    }
     if (delivered) {
       const [ownerId, targetId] = key.split('\u0000');
       /*

@@ -183,6 +183,17 @@
 - **删一条**：点箭头中点那个小叉。
 - **看内容**：点卡片打开这个会话的浮动窗口，可拖动、可输入，不会离开任务分派画布。
 
+### 画布右侧：便签墙 + 活动流
+
+画布右边固定一栏（窄屏自动隐藏，标题栏可收起）：
+
+- **上半是便签墙**：所有工作区共享一面墙。便签做成真实纸条的样子（纸色、胶带、
+  折角、轻微倾斜），点一下就在纸上改，Esc 取消、Ctrl+Enter 保存；可换四种纸色、可撕掉。
+  正文上限 500 字，存 `storages/pane_notes.json`。
+- **下半是活动流**：最近 50 条派单/完成/受阻/暂停/被停止/待审核/纠正，左侧圆点按类型
+  着色；点一条直接打开对应会话的浮窗。数据由 Host 记录并落盘
+  `storages/pane_activity.json`，重启后仍有历史。
+
 ### 工作说明（每张卡片）
 
 - 卡片右上角的文档图标打开「工作说明」，最多 2000 字；
@@ -865,6 +876,9 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
     整批状态聚合（不建 goal、不写 pending/reviews）；
   - `host.review-notify.js` —— 待审核提醒：交付结果返回后 / agent 重建后，
     用 `agent.inject` 把待审核清单注入 A 的会话（不主动唤醒空闲会话）；
+  - `client.graph.rail.js` —— 画布右侧栏：便签墙与活动流；
+  - `host.notes.js` —— 便签墙的落盘与增删改查；
+  - `host.activity.js` —— 活动流：内存环 + 最近 50 条落盘；
   - `host.worknotes.repair.js` —— 启动时修复被旧版写坏的会话日志（旧写法把
     `developer/message` 落在 step 之外，会让整个会话打不开）；
   - `host.worknotes.js` —— 每张卡片的工作说明：落盘、按会话注入一条
@@ -982,8 +996,12 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
 - `test/review-notify-contract.mjs` —— 待审核提醒的离线契约测试
   （`node test/review-notify-contract.mjs`）：提醒文案带目标/时间/摘要/`reviews` 用法；
   有 agent 时注入、5 秒内不重复；`dispatch_task` 交付后注入；agent 重建后恢复注入。
+- `test/rail-contract.mjs` —— 右侧栏的离线契约测试（`node test/rail-contract.mjs`）：
+  便签增删改查与落盘、空正文拒绝、500 字截断；活动流的记录/增量/落盘只留 50 条；
+  客户端时间格式化与各类活动文案。
 - `test/worknote-repair-contract.mjs` —— 旧日志修复的离线契约测试
-  （`node test/worknote-repair-contract.mjs`）：旧 `developer/message` 改写成
+  （`node test/worknote-repair-contract.mjs
+node test/rail-contract.mjs`）：旧 `developer/message` 改写成
   `user/message`、seq/time/surfaceOp 原样保留、修过写标记、失败不写标记。
 - `test/worknotes-contract.mjs` —— 卡片工作说明的离线契约测试
   （`node test/worknotes-contract.mjs`）：保存/读回、2000 字截断、首次注入

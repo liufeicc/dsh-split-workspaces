@@ -260,6 +260,7 @@ export async function redirectBatch(options) {
          */
         const restarted = restartGoal(support, agent);
         redirected += 1;
+        service.recordActivity('corrected', ownerId, binding.id);
         results.push({
           target: binding.label,
           status: STATUS_REDIRECTED,

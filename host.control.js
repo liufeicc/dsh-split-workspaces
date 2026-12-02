@@ -543,6 +543,7 @@ export async function stopBatch(options) {
        * 之后可以 resume 唤醒；这里删的是「派单票」，不是目标本身。
        */
       service.forget(key);
+      service.recordActivity('stopped', ownerId, binding.id);
       results.push(resultOf(binding, STATUS_PAUSED,
         '已停止并暂停：目标不会自动继续，当前这单未交付。'
         + '之后可以 control_task resume 唤醒原目标，或用 dispatch_task 派新任务。'));

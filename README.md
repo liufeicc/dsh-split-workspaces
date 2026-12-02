@@ -235,6 +235,14 @@ permission.
   long-distance connection does not require scrolling first.
 - **See the content**: click a card to open that session in a floating window — draggable,
   accepting input, and leaving the design canvas in place.
+- **Right rail: notes + activity**: the canvas has a fixed right column (hidden on narrow
+  screens, collapsible from the header). The top half is a shared sticky-note wall — notes look
+  like real paper (colour, tape, folded corner, slight tilt), edited in place (Esc cancels,
+  Ctrl+Enter saves), four paper colours, up to 500 characters, stored in
+  `storages/pane_notes.json`. The bottom half is an activity feed of the latest 50
+  dispatch / complete / blocked / paused / interrupted / review / corrected events, colour-coded
+  by kind; clicking one opens that session's floating pane. Host persists it in
+  `storages/pane_activity.json`.
 - **Work note (per card)**: the document icon on a card opens a 2000-character note. It is stored
   on the Host (`storages/pane_work_notes.json`), belongs to the session itself, and is sent with
   every model request — no arrow is required, and it applies whether the session runs on its own
@@ -966,6 +974,9 @@ the whole implementation.
     result, aggregate the batch status (no goal, no `pending` / `reviews`);
   - `host.review-notify.js` — review reminders: after a delivery returns / after an agent is
     rebuilt, inject the pending-review list into A's session via `agent.inject` (no wake-up);
+  - `client.graph.rail.js` — the canvas right rail: sticky notes and the activity feed;
+  - `host.notes.js` — sticky-note persistence and CRUD;
+  - `host.activity.js` — activity feed: memory ring plus the latest 50 persisted;
   - `host.worknotes.repair.js` — repairs session logs corrupted by the earlier
     `developer/message` writer at startup (that event landed outside a step, so the whole
     session refused to load);
@@ -1014,6 +1025,9 @@ the whole implementation.
   target / delivery time / excerpt / `reviews` usage; a live agent receives it and a duplicate
   within 5 seconds is suppressed; it is injected after a `dispatch_task` delivery and after an
   agent rebuild (restart recovery).
+- `test/rail-contract.mjs` — the right-rail contract: note CRUD and persistence, empty-text
+  rejection, the 500-character bound; activity recording, incremental reads and the 50-entry
+  persisted window; and the client's clock formatting plus every activity wording.
 - `test/worknote-repair-contract.mjs` — the legacy-log repair contract: the old
   `developer/message` becomes `user/message`, seq/time/surfaceOp are preserved, a successful
   repair writes the marker, and a failed one does not.

@@ -83,6 +83,11 @@ window.__ModuleLoader__.load({
       descriptorFor('readWorkNotes', 'PaneWorkNotesReadRequest'),
       descriptorFor('setWorkNote', 'PaneWorkNoteSetRequest'),
       descriptorFor('removeWorkNote', 'PaneWorkNoteRemoveRequest'),
+      descriptorFor('listNotes', 'PaneNotesListRequest'),
+      descriptorFor('addNote', 'PaneNoteAddRequest'),
+      descriptorFor('updateNote', 'PaneNoteUpdateRequest'),
+      descriptorFor('removeNote', 'PaneNoteRemoveRequest'),
+      descriptorFor('readActivity', 'PaneActivityReadRequest'),
       descriptorFor('readLayout', 'PaneLayoutReadRequest'),
       descriptorFor('writeLayout', 'PaneLayoutWriteRequest'),
     ];
@@ -267,6 +272,34 @@ window.__ModuleLoader__.load({
      * @returns `{ getSnapshot, subscribe, load, sync }`。
      */
     function createDispatchSync(getService) {
+      /**
+       * 便签三个写操作共用一段「等挂载 → 调用 → 拆结果」的流程。
+       *
+       * @param method - `addNote` / `updateNote` / `removeNote`。
+       * @param request - 发给 Host 的参数。
+       * @returns `{ ok: true, note? }` 或 `{ ok: false, reason }`。
+       */
+      async function callNote(method, request) {
+        let service;
+        try {
+          service = await waitForService(getService);
+        } catch (reason) {
+          return { ok: false, reason: errorText(reason) };
+        }
+        if (service === undefined || service === null) return { ok: false, reason: 'notMounted' };
+        try {
+          const result = await service[method](request);
+          if (result === undefined || result === null) return { ok: false, reason: 'notMounted' };
+          if (!result.ok) {
+            return { ok: false, reason: result.error === undefined || result.error === null ? method + ' failed' : result.error.message };
+          }
+          const value = result.value === undefined || result.value === null ? {} : result.value;
+          return { ok: true, note: value.note };
+        } catch (reason) {
+          return { ok: false, reason: errorText(reason) };
+        }
+      }
+
       /** 状态只用于界面提示：`idle` / `loading` / `ready` / `unavailable` / `error`。 */
       let snapshot = { status: 'idle', error: null };
       const listeners = new Set();
@@ -506,6 +539,95 @@ window.__ModuleLoader__.load({
               return { ok: false, reason: message };
             }
             return { ok: true };
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+        },
+
+        /**
+         * 读便签墙。
+         *
+         * @returns `{ ok: true, notes }` 或 `{ ok: false, reason }`。
+         */
+        async loadNotes() {
+          let service;
+          try {
+            service = await waitForService(getService);
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+          if (service === undefined || service === null) return { ok: false, reason: 'notMounted' };
+          try {
+            const result = await service.listNotes({});
+            if (result === undefined || result === null) return { ok: false, reason: 'notMounted' };
+            if (!result.ok) {
+              return { ok: false, reason: result.error === undefined || result.error === null ? 'listNotes failed' : result.error.message };
+            }
+            const value = result.value === undefined || result.value === null ? {} : result.value;
+            return { ok: true, notes: Array.isArray(value.notes) ? value.notes : [] };
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+        },
+
+        /**
+         * 新建便签。
+         *
+         * @param text - 正文。
+         * @param color - 颜色键。
+         * @returns `{ ok, note?, reason? }`。
+         */
+        async addNote(text, color) {
+          return callNote('addNote', { text, color });
+        },
+
+        /**
+         * 修改便签。
+         *
+         * @param id - 便签 id。
+         * @param patch - `{ text?, color? }`。
+         * @returns `{ ok, note?, reason? }`。
+         */
+        async updateNote(id, patch) {
+          return callNote('updateNote', { id, ...patch });
+        },
+
+        /**
+         * 删除便签。
+         *
+         * @param id - 便签 id。
+         * @returns `{ ok, reason? }`。
+         */
+        async removeNote(id) {
+          return callNote('removeNote', { id });
+        },
+
+        /**
+         * 取活动流增量。
+         *
+         * @param since - 已取到的最大 seq。
+         * @returns `{ ok: true, events, latest }` 或 `{ ok: false, reason }`。
+         */
+        async readActivity(since) {
+          let service;
+          try {
+            service = await waitForService(getService);
+          } catch (reason) {
+            return { ok: false, reason: errorText(reason) };
+          }
+          if (service === undefined || service === null) return { ok: false, reason: 'notMounted' };
+          try {
+            const result = await service.readActivity({ since });
+            if (result === undefined || result === null) return { ok: false, reason: 'notMounted' };
+            if (!result.ok) {
+              return { ok: false, reason: result.error === undefined || result.error === null ? 'readActivity failed' : result.error.message };
+            }
+            const value = result.value === undefined || result.value === null ? {} : result.value;
+            return {
+              ok: true,
+              events: Array.isArray(value.events) ? value.events : [],
+              latest: Number.isFinite(value.latest) ? value.latest : 0,
+            };
           } catch (reason) {
             return { ok: false, reason: errorText(reason) };
           }

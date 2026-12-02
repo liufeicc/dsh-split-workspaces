@@ -6,8 +6,8 @@
  * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
  * 重新拉取带 `immutable` 缓存的旧 chunk。
  *
- * 2026-12-01：构建标记推到 2026-12-01d（layout.restore 不再按会话表裁剪边与待连线；
- * 空绑定表只有在用户本次真的删掉最后一条边时才推给 Host）。
+ * 2026-12-02：构建标记推到 2026-12-02a（画布右侧新增便签墙与活动流；
+ * 便签做成真实纸条样式，活动流点一条直接打开对应会话浮窗）。
  *
  * 上一版（2026-12-01c）只改了调用点，真正的裁剪发生在 `client.layout.js` 的
  * `restore()` 里，所以画布仍然变空；这一版把两处都改掉。
@@ -155,6 +155,7 @@ window.__ModuleLoader__.load({
       './client.targets.js',
       './client.graph.model.js',
       './client.graph.view.js',
+      './client.graph.rail.js',
       './client.menu.js',
       './client.pane.js',
       './client.views.js',
@@ -174,8 +175,8 @@ window.__ModuleLoader__.load({
         return Promise.reject(new Error('client module loader 不支持包内代码块（require.async 缺失）'));
       }
       return Promise.all(CHUNK_FILES.map((file) => require.async(file)))
-        .then(([styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, menu, pane, views, fx, view]) => ({
-          styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, menu, pane, views, fx, view,
+        .then(([styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, graphRail, menu, pane, views, fx, view]) => ({
+          styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, graphRail, menu, pane, views, fx, view,
         }));
     }
 
@@ -220,6 +221,7 @@ window.__ModuleLoader__.load({
         menu,
         pane,
         graph: mods.graphView,
+        graphRail: mods.graphRail,
         views: mods.views,
         fx: mods.fx,
         viewTabs,
@@ -735,6 +737,12 @@ window.__ModuleLoader__.load({
          * @returns `{ ok: true }` 或 `{ ok: false, reason }`。
          */
         clearWorkNote: (sessionId) => dispatchSync.clearWorkNote(sessionId),
+        /* 画布右侧两栏：便签墙与活动流。 */
+        loadNotes: () => dispatchSync.loadNotes(),
+        addNote: (text, color) => dispatchSync.addNote(text, color),
+        updateNote: (id, patch) => dispatchSync.updateNote(id, patch),
+        removeNote: (id) => dispatchSync.removeNote(id),
+        readActivity: (since) => dispatchSync.readActivity(since),
       };
 
       // 连接重建后 Host 的模式清单可能变了，重新读一次（技能库同理：目录可能刚被改过）。

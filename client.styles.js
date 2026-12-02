@@ -290,6 +290,8 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveChip[data-phase=paused]{border-color:rgba(167,139,250,.6)}',
       '.dshSplitWs_liveDot{flex:none;width:6px;height:6px;border-radius:50%;background:#4fd8a8;box-shadow:0 0 6px rgba(79,216,168,.8)}',
       '.dshSplitWs_liveChip[data-phase=blocked] .dshSplitWs_liveDot{background:#ff7ad9;box-shadow:0 0 6px rgba(255,122,217,.8)}',
+      '.dshSplitWs_liveChip[data-phase=idle] .dshSplitWs_liveDot{background:#5b7288;box-shadow:none}',
+      '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=idle]{color:#7c98b3}',
       '.dshSplitWs_liveChip[data-phase=paused] .dshSplitWs_liveDot{background:#a78bfa;box-shadow:0 0 6px rgba(167,139,250,.8)}',
       '.dshSplitWs_liveName{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:.5px solid rgba(94,231,255,.16);border-radius:10px;background:rgba(8,14,24,.55);overflow:hidden}',

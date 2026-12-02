@@ -178,12 +178,35 @@ function fakeCtx(registry, goals) {
   ];
   const states = {
     a: { phase: 'running', revision: 5, updatedAt: 1000 },
-    b: { phase: 'idle', revision: 2, updatedAt: 900 },
+    b: { phase: 'idle', revision: 2, updatedAt: 900 - 3600_000 },
     c: { phase: 'blocked', revision: 7, updatedAt: 1100 },
   };
-  check('只保留活跃会话', live.activeCards(cards, states).map((card) => card.id).join(',') === 'a,c');
-  check('全空闲时返回空数组',
-    live.activeCards(cards, { a: { phase: 'idle' }, b: { phase: 'idle' }, c: { phase: 'cold' } }).length === 0);
+  const now = 2000;
+  check('只保留活跃会话', live.activeCards(cards, states, now).map((card) => card.id).join(',') === 'a,c');
+  check('全空闲且很久没活动时返回空数组',
+    live.activeCards(cards, {
+      a: { phase: 'idle', updatedAt: now - 3 * 3600_000 },
+      b: { phase: 'idle', updatedAt: now - 3 * 3600_000 },
+      c: { phase: 'cold' },
+    }, now).length === 0);
+
+  /*
+   * 刚跑完的会话要留在卡片条上：只显示「正在跑」的话，用户刚问完一句、它三秒答完，
+   * 面板立刻变空。
+   */
+  const recent = live.activeCards(cards, {
+    a: { phase: 'idle', updatedAt: now - 60_000 },
+    b: { phase: 'running', updatedAt: now - 1000 },
+    c: { phase: 'idle', updatedAt: now - 3 * 3600_000 },
+  }, now);
+  check('最近 30 分钟内活动过的空闲会话也保留',
+    recent.map((card) => card.id).join(',') === 'b,a',
+    recent.map((card) => card.id).join(','));
+  check('超过窗口的空闲会话被隐藏', !recent.some((card) => card.id === 'c'));
+
+  check('相对时间文案', live.agoText(now - 30_000, now) === '刚刚'
+    && live.agoText(now - 5 * 60_000, now) === '5 分钟前'
+    && live.agoText(now - 2 * 3600_000, now) === '2 小时前');
 
   const previous = { a: { revision: 5, updatedAt: 1000 }, c: { revision: 6, updatedAt: 1100 } };
   check('跟随最后变化的会话（按 updatedAt 选更晚的）',

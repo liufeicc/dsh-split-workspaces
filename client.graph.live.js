@@ -31,17 +31,40 @@ window.__ModuleLoader__.load({
     const ACTIVE_PHASES = new Set(['running', 'blocked', 'paused']);
 
     /**
+     * 空闲会话的保留窗口（毫秒）。
+     *
+     * 只显示「正在跑」会把刚跑完的会话立刻从条上抹掉 —— 用户刚发完一句话、它三秒
+     * 就答完了，面板反而空了。所以最近 30 分钟有过活动的会话也留在条上，
+     * 只是显示成灰色的「空闲 · X 前」。
+     */
+    const RECENT_MS = 30 * 60 * 1000;
+
+    /** 阶段排序：正在跑的排最前，空闲的排最后。 */
+    const PHASE_ORDER = { running: 0, blocked: 1, paused: 2, idle: 3, cold: 4 };
+
+    /**
      * 从状态表里挑出要显示的会话。
      *
      * @param cards - 画布卡片 `[{ id, label }]`。
      * @param states - `{ [id]: { phase } }`。
      * @returns 活跃会话数组，保持画布顺序。
      */
-    function activeCards(cards, states) {
+    function activeCards(cards, states, now) {
       if (!Array.isArray(cards)) return [];
-      return cards.filter((card) => {
+      const at = Number.isFinite(now) ? now : Date.now();
+      const kept = cards.filter((card) => {
         const state = states === null || states === undefined ? undefined : states[card.id];
-        return state !== undefined && ACTIVE_PHASES.has(state.phase);
+        if (state === undefined) return false;
+        if (ACTIVE_PHASES.has(state.phase)) return true;
+        /* 刚跑完的会话再留一会儿，见 RECENT_MS 的说明。 */
+        return Number.isFinite(state.updatedAt) && at - state.updatedAt <= RECENT_MS;
+      });
+      return kept.sort((left, right) => {
+        const a = states[left.id] ?? {};
+        const b = states[right.id] ?? {};
+        const order = (PHASE_ORDER[a.phase] ?? 9) - (PHASE_ORDER[b.phase] ?? 9);
+        if (order !== 0) return order;
+        return (Number.isFinite(b.updatedAt) ? b.updatedAt : 0) - (Number.isFinite(a.updatedAt) ? a.updatedAt : 0);
       });
     }
 
@@ -86,6 +109,24 @@ window.__ModuleLoader__.load({
       if (phase === 'blocked') return t('graph.live.blocked');
       if (phase === 'paused') return t('graph.live.paused');
       return t('graph.live.idle');
+    }
+
+    /**
+     * 「多久之前」的简短说法。
+     *
+     * @param at - 毫秒时间戳。
+     * @param now - 当前时间。
+     * @returns `刚刚` / `3 分钟前` / `2 小时前`；无效时间返回空串。
+     */
+    function agoText(at, now) {
+      if (!Number.isFinite(at)) return '';
+      const diff = Math.max(0, (Number.isFinite(now) ? now : Date.now()) - at);
+      const minutes = Math.floor(diff / 60000);
+      if (minutes < 1) return '刚刚';
+      if (minutes < 60) return String(minutes) + ' 分钟前';
+      const hours = Math.floor(minutes / 60);
+      if (hours < 24) return String(hours) + ' 小时前';
+      return String(Math.floor(hours / 24)) + ' 天前';
     }
 
     /**
@@ -153,7 +194,7 @@ window.__ModuleLoader__.load({
       }, [actions, ids, cards, supported]);
 
       /* 选中的会话如果掉出活跃列表，退回第一个活跃会话。 */
-      const live = activeCards(cards, states);
+      const live = activeCards(cards, states, Date.now());
       useEffect(() => {
         if (live.length === 0) {
           setSelected('');
@@ -256,7 +297,9 @@ window.__ModuleLoader__.load({
               key: 'phase',
               className: 'dshSplitWs_livePhase',
               'data-phase': states?.[selected]?.phase ?? 'idle',
-            }, phaseText(states?.[selected]?.phase, t))),
+            }, states?.[selected]?.phase === 'idle' && agoText(states?.[selected]?.updatedAt, Date.now()) !== ''
+              ? phaseText('idle', t) + ' · ' + agoText(states[selected].updatedAt, Date.now())
+              : phaseText(states?.[selected]?.phase, t))),
           h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
             h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
             h('div', { key: 'text', className: 'dshSplitWs_liveText' },
@@ -271,6 +314,6 @@ window.__ModuleLoader__.load({
                 : answerText))));
     }
 
-    return { GraphLive, activeCards, latestChange, phaseText, POLL_MS };
+    return { GraphLive, activeCards, latestChange, phaseText, agoText, POLL_MS, RECENT_MS };
   },
 });

@@ -146,6 +146,27 @@ function fakeCtx(registry, goals) {
   check('冷会话没有内容', readSessionContent(fakeCtx({}), { sessionId: 'nope' }).content === null);
 }
 
+// ── 2.5 画布 actions 必须带实时面板的两个方法 ───────────────────────────────
+
+{
+  /*
+   * 踩过一次：方法只加进了客户端的 graphActions，而画布用的 `actions` 是 view 里
+   * 另外建的那份对象，于是运行时报 "actions.readCardStates is not a function"，
+   * 面板一直显示「需要重启」。
+   */
+  const { readFileSync } = await import('node:fs');
+  const viewSource = readFileSync(join(here, '..', 'client.view.js'), 'utf8');
+  check('画布 actions 里有 readCardStates',
+    /readCardStates:\s*graphActions\.readCardStates/.test(viewSource));
+  check('画布 actions 里有 readSessionContent',
+    /readSessionContent:\s*graphActions\.readSessionContent/.test(viewSource));
+
+  const entrySource = readFileSync(join(here, '..', 'client.js'), 'utf8');
+  check('graphActions 里确实定义了这两个方法',
+    /readCardStates:\s*\(sessionIds\)\s*=>/.test(entrySource)
+    && /readSessionContent:\s*\(sessionId\)\s*=>/.test(entrySource));
+}
+
 // ── 3. 客户端纯函数 ─────────────────────────────────────────────────────────
 
 {

@@ -6,8 +6,8 @@
  * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
  * 重新拉取带 `immutable` 缓存的旧 chunk。
  *
- * 2026-12-02：构建标记推到 2026-12-02l（实时面板加能力探测：入口与代码块版本不一致、
- * Host 没加载新接口时只显示一句提示，不再抛出异常把整个棋盘打空）。
+ * 2026-12-02：构建标记推到 2026-12-02m（把 readCardStates / readSessionContent 补进
+ * 画布 actions —— 之前只加进了客户端 graphActions，画布用的是 view 里另建的一份对象）。
  *
  * 上一版（2026-12-01c）只改了调用点，真正的裁剪发生在 `client.layout.js` 的
  * `restore()` 里，所以画布仍然变空；这一版把两处都改掉。

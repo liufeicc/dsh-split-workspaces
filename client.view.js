@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道 —— 之前「刷新后箭头没了」查了两轮，卡住的
      * 正是「无法确认浏览器到底加载了哪一版」。
      */
-    const CLIENT_BUILD = '2026-12-02l';
+    const CLIENT_BUILD = '2026-12-02m';
 
     /** 把一个裸可观察源的 subscribe 包成 uSES 需要的稳定函数。 */
     function subscribeTo(source) {
@@ -1693,6 +1693,9 @@ window.__ModuleLoader__.load({
             updateNote: graphActions.updateNote,
             removeNote: graphActions.removeNote,
             readActivity: graphActions.readActivity,
+            /* 实时面板：卡片条状态与选中会话的正文。 */
+            readCardStates: graphActions.readCardStates,
+            readSessionContent: graphActions.readSessionContent,
             /*
              * 活动流里只有会话 id，显示成人话需要标题。优先用画布卡片上已经解析好的
              * 名字；查不到时退回 id 前 12 位，别让一行里出现完整 uuid。

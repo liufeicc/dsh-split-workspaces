@@ -361,6 +361,20 @@ window.__ModuleLoader__.load({
           /* 隐私模式禁用存储时忽略：功能照用，只是不记忆。 */
         }
       }, [closed]);
+
+      /*
+       * 合上/打开时播放一次翻纸动画：合上 = 封面从左侧翻过来盖住，
+       * 打开 = 反向翻开。动画只由点击触发，页面加载时不重放。
+       */
+      const [coverAnim, setCoverAnim] = useState('');
+      const coverTimer = useRef(null);
+      const toggleCover = () => {
+        const next = !closed;
+        setClosed(next);
+        setCoverAnim(next ? 'shut' : 'open');
+        if (coverTimer.current !== null) clearTimeout(coverTimer.current);
+        coverTimer.current = setTimeout(() => setCoverAnim(''), 1000);
+      };
       /*
        * 能力探测：入口代码块与这个代码块**可能不是同一版本**（浏览器缓存、热更新、
        * Host 没重启）。缺方法时只让这一块显示提示，不能让它抛出异常把整个棋盘打空。
@@ -521,7 +535,7 @@ window.__ModuleLoader__.load({
               'data-closed': closed ? 'true' : 'false',
               title: closed ? t('graph.live.open') : t('graph.live.close'),
               'aria-label': closed ? t('graph.live.open') : t('graph.live.close'),
-              onClick: () => setClosed((value) => !value),
+              onClick: toggleCover,
             })),
           h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
             h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
@@ -563,7 +577,12 @@ window.__ModuleLoader__.load({
         /*
          * 封面：合上时从左向右铺开盖住整块；点它就能重新打开。
          */
-        h('div', { key: 'cover', className: 'dshSplitWs_liveCover', 'data-closed': closed ? 'true' : 'false' },
+        h('div', {
+          key: 'cover',
+          className: 'dshSplitWs_liveCover',
+          'data-closed': closed ? 'true' : 'false',
+          'data-anim': coverAnim === '' ? undefined : coverAnim,
+        },
           h('button', {
             key: 'open',
             type: 'button',

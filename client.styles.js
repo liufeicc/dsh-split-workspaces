@@ -164,7 +164,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_saveLayout[data-state=saved]{color:var(--dsw-alias-state-success-primary)}',
       '.dshSplitWs_saveSpinner{animation:dshSplitWsSpin .9s linear infinite}',
       '@keyframes dshSplitWsSpin{to{transform:rotate(360deg)}}',
-      '@media (prefers-reduced-motion: reduce){.dshSplitWs_turnLayer{display:none}.dshSplitWs_liveBody{animation:none}}',
+      '@media (prefers-reduced-motion: reduce){.dshSplitWs_turnLayer{display:none}.dshSplitWs_liveBody{animation:none}.dshSplitWs_liveCover[data-anim]{animation:none}}',
       '.dshSplitWs_primary{background:var(--dsw-alias-brand-primary);border-color:transparent;color:var(--dsw-alias-bg-base)}',
       '.dshSplitWs_primary:hover:not(:disabled){background:var(--dsw-alias-brand-primary)}',
       '.dshSplitWs_iconButton{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}',
@@ -319,9 +319,18 @@ window.__ModuleLoader__.load({
        * 封面：深色布面精装 + 一圈金线，合上时用 clip-path 从左向右铺开（1s），
        * 打开时反向收起。合上后整块只显示它自己。
        */
-      '.dshSplitWs_liveCover{position:absolute;inset:0;z-index:5;clip-path:inset(0 100% 0 0);transition:clip-path 1s cubic-bezier(.45,.05,.35,1);pointer-events:none}',
+      /*
+       * 合上/打开也是"翻纸"：封面的前缘是一条弧边（不是直边），上沿落后于下沿，
+       * 1 秒推进；打开时反向。动画只由点击触发（data-anim），加载时不重放。
+       */
+      '@keyframes dshSplitWsCoverShut{0%{clip-path:polygon(0 0,0 0,0 25%,0 50%,0 75%,0 100%,0 100%)}14%{clip-path:polygon(0 0,24% 0,20% 25%,26% 50%,32% 75%,38% 100%,0 100%)}34%{clip-path:polygon(0 0,52% 0,47% 25%,54% 50%,62% 75%,70% 100%,0 100%)}56%{clip-path:polygon(0 0,76% 0,71% 25%,78% 50%,86% 75%,93% 100%,0 100%)}78%{clip-path:polygon(0 0,94% 0,90% 25%,96% 50%,100% 75%,100% 100%,0 100%)}100%{clip-path:polygon(0 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,0 100%)}}',
+      '@keyframes dshSplitWsCoverOpen{0%{clip-path:polygon(0 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,0 100%)}22%{clip-path:polygon(0 0,94% 0,90% 25%,96% 50%,100% 75%,100% 100%,0 100%)}44%{clip-path:polygon(0 0,76% 0,71% 25%,78% 50%,86% 75%,93% 100%,0 100%)}66%{clip-path:polygon(0 0,52% 0,47% 25%,54% 50%,62% 75%,70% 100%,0 100%)}86%{clip-path:polygon(0 0,24% 0,20% 25%,26% 50%,32% 75%,38% 100%,0 100%)}100%{clip-path:polygon(0 0,0 0,0 25%,0 50%,0 75%,0 100%,0 100%)}}',
+      '.dshSplitWs_liveCover{position:absolute;inset:0;z-index:5;clip-path:polygon(0 0,0 0,0 25%,0 50%,0 75%,0 100%,0 100%);pointer-events:none}',
+      '.dshSplitWs_liveCover[data-closed=true]{clip-path:polygon(0 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,0 100%);pointer-events:auto}',
+      '.dshSplitWs_liveCover[data-anim=shut]{animation:dshSplitWsCoverShut 1s cubic-bezier(.33,.55,.32,1) both}',
+      '.dshSplitWs_liveCover[data-anim=open]{animation:dshSplitWsCoverOpen 1s cubic-bezier(.33,.55,.32,1) both}',
       '.dshSplitWs_liveCover[data-closed=true]{clip-path:inset(0 0 0 0);pointer-events:auto}',
-      '.dshSplitWs_liveCoverOpen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0;border:0;cursor:pointer;color:#d9c9a3;background:linear-gradient(155deg,#2f3a44 0%,#222c35 55%,#1a222a 100%)}',
+      '.dshSplitWs_liveCoverOpen{box-shadow:inset -1px 0 0 rgba(255,255,255,.28),inset -10px 0 18px -12px rgba(0,0,0,.7);position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0;border:0;cursor:pointer;color:#d9c9a3;background:linear-gradient(155deg,#2f3a44 0%,#222c35 55%,#1a222a 100%)}',
       /* 布面纹理 + 书脊阴影 + 金线边框 */
       '.dshSplitWs_liveCoverOpen::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),linear-gradient(90deg,rgba(0,0,0,.35),transparent 22%)}',
       '.dshSplitWs_liveCoverOpen::after{content:"";position:absolute;inset:12px;border:1px solid rgba(217,201,163,.35);border-radius:3px;pointer-events:none}',

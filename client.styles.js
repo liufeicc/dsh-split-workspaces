@@ -306,12 +306,12 @@ window.__ModuleLoader__.load({
        * 书签：从纸张上沿垂下来的一条纸带，底端剪出倒三角缺口（书签的经典形状）；
        * 选中的那条更长更亮，像被抽出来一截。
        */
-      '.dshSplitWs_liveChip{position:relative;flex:none;width:112px;height:34px;display:flex;align-items:flex-start;gap:6px;padding:7px 12px 0;box-sizing:border-box;border:0;border-radius:0;background:linear-gradient(180deg,#efe6d1 0%,#e3d8bb 70%,#d9cdad 100%);color:var(--ink-soft);font-family:var(--hand);font-size:13px;line-height:1.2;cursor:pointer;white-space:nowrap;overflow:hidden;clip-path:polygon(0 0,100% 0,100% 84%,50% 100%,0 84%);transform:rotate(-.5deg);transform-origin:top center;filter:drop-shadow(0 2px 2px rgba(80,66,45,.22));transition:color .12s ease,transform .12s ease,height .12s ease,background .12s ease}',
+      '.dshSplitWs_liveChip{position:relative;flex:none;width:112px;height:34px;display:flex;align-items:flex-start;gap:6px;padding:7px 12px 0;box-sizing:border-box;border:0;border-radius:0;background:linear-gradient(180deg,#efe6d1 0%,#e3d8bb 70%,#d9cdad 100%);color:var(--ink-soft);font-family:var(--hand);font-size:13px;line-height:1.2;cursor:pointer;white-space:nowrap;overflow:hidden;clip-path:polygon(0 0,100% 0,100% 100%,50% 84%,0 100%);transform:rotate(-.5deg);transform-origin:top center;filter:drop-shadow(0 2px 2px rgba(80,66,45,.22));transition:color .12s ease,transform .12s ease,height .12s ease,background .12s ease}',
       '.dshSplitWs_liveChip:nth-child(even){transform:rotate(.6deg)}',
       '.dshSplitWs_liveChip:nth-child(3n){width:98px}',
       '.dshSplitWs_liveChip:nth-child(3n+2){width:112px;height:29px}',
       '.dshSplitWs_liveChip:hover{color:var(--ink);transform:rotate(0deg)}',
-      '.dshSplitWs_liveChip[data-active=true]{height:42px;color:var(--ink);background:linear-gradient(180deg,#fdf9ee 0%,#f8f2e4 70%,#f3ecdb 100%);transform:rotate(0deg);clip-path:polygon(0 0,100% 0,100% 86%,50% 100%,0 86%);filter:drop-shadow(0 3px 3px rgba(80,66,45,.25))}',
+      '.dshSplitWs_liveChip[data-active=true]{height:42px;color:var(--ink);background:linear-gradient(180deg,#fdf9ee 0%,#f8f2e4 70%,#f3ecdb 100%);transform:rotate(0deg);clip-path:polygon(0 0,100% 0,100% 100%,50% 86%,0 100%);filter:drop-shadow(0 3px 3px rgba(80,66,45,.25))}',
       '.dshSplitWs_liveDot{flex:none;width:7px;height:7px;border-radius:50%;background:#2f8f5b}',
       '.dshSplitWs_liveChip[data-phase=blocked] .dshSplitWs_liveDot{background:#b03a6b}',
       '.dshSplitWs_liveChip[data-phase=paused] .dshSplitWs_liveDot{background:#7a5bb5}',

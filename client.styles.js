@@ -304,6 +304,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveLabel{flex:none;font-size:10px;letter-spacing:.1em;color:#7c98b3}',
       '.dshSplitWs_liveText{flex:1 1 auto;min-height:0;overflow:auto;font-size:12.5px;line-height:1.6;color:#dff4ff;white-space:pre-wrap;word-break:break-word}',
       '.dshSplitWs_liveMuted{color:#6b8299}',
+      '.dshSplitWs_liveNotice{flex:none;font-size:10.5px;color:#7c98b3;padding:0 2px 4px}',
       '.dshSplitWs_liveEmpty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;font-size:11.5px;color:#7c98b3}',
       '.dshSplitWs_liveError{font-size:10.5px;color:var(--dsw-alias-state-error-primary);padding:0 2px}',
       '.dshSplitWs_railSplit{flex:none;height:7px;margin:-2px 0;position:relative;cursor:row-resize}',

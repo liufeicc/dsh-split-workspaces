@@ -124,7 +124,13 @@ window.__ModuleLoader__.load({
             .then((result) => {
               if (!alive) return;
               if (result === undefined || result === null || result.ok !== true) {
-                setFailure(result !== undefined && result !== null && typeof result.reason === 'string' ? result.reason : '');
+                const reason = result !== undefined && result !== null && typeof result.reason === 'string' ? result.reason : '';
+                setFailure(reason);
+                /*
+                 * 打到控制台：渲染器日志会落进 `~/.dsh-desktop/app.log`，
+                 * 排查「面板没反应」时能直接看到网关返回了什么。
+                 */
+                console.warn('[split-workspaces] readCardStates 失败：', reason);
                 return;
               }
               const next = result.value?.cards ?? {};
@@ -201,7 +207,18 @@ window.__ModuleLoader__.load({
        * 而不是留一块空白。
        */
       if (live.length === 0) {
+        /*
+         * 兜底时也要说明「为什么没有卡片」：
+         *   - 接口失败 → 显示失败原因（否则用户以为面板坏了）；
+         *   - 接口正常 → 说明检查了多少个会话、当前没有正在跑的。
+         */
+        const notice = failure !== ''
+          ? failure
+          : states === null
+            ? t('graph.live.loading')
+            : t('graph.live.idleNotice', { count: String(Array.isArray(cards) ? cards.length : 0) });
         return h('div', { key: 'live-idle', className: 'dshSplitWs_live dshSplitWs_liveIdle' },
+          h('div', { key: 'notice', className: 'dshSplitWs_liveNotice' }, notice),
           fallback === undefined || fallback === null
             ? h('div', { key: 'empty', className: 'dshSplitWs_liveEmpty' }, t('graph.live.empty'))
             : fallback);

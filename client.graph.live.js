@@ -107,11 +107,18 @@ window.__ModuleLoader__.load({
       const chipRefs = useRef(new Map());
 
       const ids = useMemo(() => (Array.isArray(cards) ? cards.map((card) => card.id) : []), [cards]);
+      /*
+       * 能力探测：入口代码块与这个代码块**可能不是同一版本**（浏览器缓存、热更新、
+       * Host 没重启）。缺方法时只让这一块显示提示，不能让它抛出异常把整个棋盘打空。
+       */
+      const supported = typeof actions?.readCardStates === 'function'
+        && typeof actions?.readSessionContent === 'function';
 
       /* 状态轮询：拿到后选出「最后变化」的会话并跟随。 */
       useEffect(() => {
         let alive = true;
         let timer = null;
+        if (!supported) return undefined;
         const pull = () => {
           void Promise.resolve(actions.readCardStates(ids))
             .then((result) => {
@@ -137,7 +144,7 @@ window.__ModuleLoader__.load({
           alive = false;
           if (timer !== null) clearTimeout(timer);
         };
-      }, [actions, ids, cards]);
+      }, [actions, ids, cards, supported]);
 
       /* 选中的会话如果掉出活跃列表，退回第一个活跃会话。 */
       const live = activeCards(cards, states);
@@ -152,9 +159,9 @@ window.__ModuleLoader__.load({
       /* 选中会话的内容：跟着 revision 变才重新拉。 */
       const revision = selected === '' || states === null ? 0 : (states[selected]?.revision ?? 0);
       useEffect(() => {
-        if (selected === '') {
+        if (!supported || selected === '') {
           setContent(null);
-          return;
+          return undefined;
         }
         let alive = true;
         void Promise.resolve(actions.readSessionContent(selected))
@@ -166,7 +173,7 @@ window.__ModuleLoader__.load({
           })
           .catch(() => undefined);
         return () => { alive = false; };
-      }, [actions, selected, revision]);
+      }, [actions, selected, revision, supported]);
 
       /* 选中卡片的横向滚动：只滚卡片条，不滚页面。 */
       useEffect(() => {
@@ -183,6 +190,11 @@ window.__ModuleLoader__.load({
       const current = live.find((card) => card.id === selected);
       const inputText = content?.input?.text ?? '';
       const answerText = content?.answer?.text ?? '';
+
+      if (!supported) {
+        return h('div', { key: 'live-unsupported', className: 'dshSplitWs_live dshSplitWs_liveIdle' },
+          h('div', { key: 'notice', className: 'dshSplitWs_liveEmpty' }, t('graph.live.unavailable')));
+      }
 
       /*
        * 没有活跃会话时，把调用方给的「最近事件」当作兜底内容显示，

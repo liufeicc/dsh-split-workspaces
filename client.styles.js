@@ -268,7 +268,12 @@ window.__ModuleLoader__.load({
        * 固定宽度、独立滚动，画布自己 flex:1 收窄；不需要重算图布局。
        * 窄屏（<1100px）直接隐藏：这块是「顺手看」的信息，不该挤压画布。
        */
-      '.dshSplitWs_rail{flex:none;width:318px;min-height:0;display:flex;flex-direction:column;gap:8px;padding:8px;box-sizing:border-box;border-left:.5px solid var(--sw-line,var(--dsw-alias-border-l1));background:linear-gradient(180deg,rgba(10,18,32,.72),rgba(6,10,18,.6));overflow:hidden}',
+      '.dshSplitWs_railWrap{flex:none;display:flex;min-height:0;position:relative;box-sizing:border-box}',
+      '.dshSplitWs_railResize{flex:none;width:7px;cursor:col-resize;position:relative;background:transparent}',
+      '.dshSplitWs_railResize::after{content:"";position:absolute;left:3px;top:0;bottom:0;width:1px;background:var(--sw-line,rgba(94,231,255,.18));transition:background .12s ease,box-shadow .12s ease}',
+      '.dshSplitWs_railResize:hover::after,.dshSplitWs_railResizing .dshSplitWs_railResize::after{background:var(--sw-neon,#5ee7ff);box-shadow:0 0 6px rgba(94,231,255,.7)}',
+      '.dshSplitWs_railResizing{cursor:col-resize}',
+      '.dshSplitWs_rail{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px;padding:8px;box-sizing:border-box;border-left:.5px solid var(--sw-line,var(--dsw-alias-border-l1));background:linear-gradient(180deg,rgba(10,18,32,.72),rgba(6,10,18,.6));overflow:hidden}',
       '.dshSplitWs_railSection{display:flex;flex-direction:column;min-height:0;gap:4px}',
       '.dshSplitWs_railNotes{flex:0 1 auto;max-height:52%}',
       '.dshSplitWs_railFeed{flex:1 1 auto;min-height:0}',
@@ -328,7 +333,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_railFeedRow[data-tone=interrupted] .dshSplitWs_railFeedDot,.dshSplitWs_railFeedRow[data-tone=stopped] .dshSplitWs_railFeedDot{background:#ff6b8a}',
       '.dshSplitWs_railFeedTime{flex:none;color:var(--sw-muted,#7c98b3);font-variant-numeric:tabular-nums;font-size:10.5px}',
       '.dshSplitWs_railFeedText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '@media (max-width:1100px){.dshSplitWs_rail{display:none}}',
+      '@media (max-width:1100px){.dshSplitWs_railWrap{display:none}}',
 
       '.dshSplitWs_graphPicker{flex:none;width:224px;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;border-right:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}',
       '.dshSplitWs_graphPickerHead{flex:none;display:flex;flex-direction:column;gap:2px;padding:10px 12px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1)}',
@@ -1162,6 +1167,9 @@ window.__ModuleLoader__.load({
       graphEdgeEditorActions: 'dshSplitWs_graphEdgeEditorActions',
       graphEdgeDelete: 'dshSplitWs_graphEdgeDelete',
       graphBody: 'dshSplitWs_graphBody',
+      railWrap: 'dshSplitWs_railWrap',
+      railResize: 'dshSplitWs_railResize',
+      railResizing: 'dshSplitWs_railResizing',
       graphPicker: 'dshSplitWs_graphPicker',
       graphPickerHead: 'dshSplitWs_graphPickerHead',
       graphPickerTitle: 'dshSplitWs_graphPickerTitle',

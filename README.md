@@ -235,10 +235,11 @@ permission.
   long-distance connection does not require scrolling first.
 - **See the content**: click a card to open that session in a floating window — draggable,
   accepting input, and leaving the design canvas in place.
-- **Right rail: notes + activity**: the canvas has a fixed right column (hidden on narrow
-  screens, collapsible from the header). The top half is a shared sticky-note wall — notes look
+- **Right rail: notes + activity**: the canvas has a right column (hidden on narrow screens,
+  collapsible from the header, width adjustable by dragging its left edge and remembered in the
+  browser). The top half is a shared sticky-note wall — notes look
   like real paper (colour, tape, folded corner, slight tilt), edited in place (Esc cancels,
-  Ctrl+Enter saves), four paper colours, up to 500 characters, stored in
+  Ctrl+Enter saves), four paper colours, copy-to-clipboard, up to 500 characters, stored in
   `storages/pane_notes.json`. The bottom half is an activity feed of the latest 50
   dispatch / complete / blocked / paused / interrupted / review / corrected events, colour-coded
   by kind; clicking one opens that session's floating pane. Host persists it in

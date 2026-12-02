@@ -94,10 +94,11 @@ window.__ModuleLoader__.load({
      * @returns 元素。
      */
     function StickyNote(props) {
-      const { note, index, actions, t } = props;
+      const { note, index, actions, t, onUpdated, onDeleted } = props;
       const [editing, setEditing] = useState(false);
       const [draft, setDraft] = useState(note.text);
       const [busy, setBusy] = useState(false);
+      const [copied, setCopied] = useState(false);
       const areaRef = useRef(null);
 
       useEffect(() => {
@@ -122,10 +123,30 @@ window.__ModuleLoader__.load({
         }
         setBusy(true);
         try {
-          await actions.updateNote(note.id, { text });
+          const result = await actions.updateNote(note.id, { text });
+          /*
+           * 用 Host 返回的那条做状态更新：它是唯一的真相（含 updatedAt）。
+           * 之前这里只关编辑态、不通知父组件，所以纸条上的字要等整页刷新才变。
+           */
+          if (result !== undefined && result !== null && result.ok === true && result.note !== undefined) {
+            onUpdated(result.note);
+          } else {
+            onUpdated({ ...note, text });
+          }
           setEditing(false);
         } finally {
           setBusy(false);
+        }
+      };
+
+      /** 复制正文到剪贴板，按钮上短暂显示 ✓。 */
+      const copy = async () => {
+        try {
+          await navigator.clipboard.writeText(note.text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1200);
+        } catch {
+          /* 没有剪贴板权限时静默失败，不要打断写便签 */
         }
       };
 
@@ -133,7 +154,8 @@ window.__ModuleLoader__.load({
         if (busy) return;
         setBusy(true);
         try {
-          await actions.removeNote(note.id);
+          const result = await actions.removeNote(note.id);
+          if (result === undefined || result === null || result.ok !== false) onDeleted(note.id);
         } finally {
           setBusy(false);
         }
@@ -198,11 +220,27 @@ window.__ModuleLoader__.load({
             'data-active': note.color === color ? 'true' : undefined,
             title: t('graph.rail.noteColor'),
             'aria-label': t('graph.rail.noteColor'),
-            onClick: (event) => {
+            onClick: async (event) => {
               event.stopPropagation();
-              void actions.updateNote(note.id, { color });
+              const result = await actions.updateNote(note.id, { color });
+              if (result !== undefined && result !== null && result.ok === true && result.note !== undefined) {
+                onUpdated(result.note);
+              } else {
+                onUpdated({ ...note, color });
+              }
             },
           })),
+          h('button', {
+            key: 'copy',
+            type: 'button',
+            className: 'dshSplitWs_railStickyDel',
+            title: t('graph.rail.noteCopy'),
+            'aria-label': t('graph.rail.noteCopy'),
+            onClick: (event) => {
+              event.stopPropagation();
+              void copy();
+            },
+          }, copied ? '✓' : '⧉'),
           h('button', {
             key: 'del',
             type: 'button',
@@ -389,6 +427,8 @@ window.__ModuleLoader__.load({
                     index,
                     actions,
                     t,
+                    onUpdated: (next) => setNotes((current) => (current ?? []).map((item) => (item.id === next.id ? next : item))),
+                    onDeleted: (id) => setNotes((current) => (current ?? []).filter((item) => item.id !== id)),
                   })))),
         h('div', { key: 'feed', className: 'dshSplitWs_railSection dshSplitWs_railFeed' },
           h('div', { key: 'head', className: 'dshSplitWs_railHead' },

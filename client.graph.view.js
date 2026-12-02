@@ -963,6 +963,54 @@ window.__ModuleLoader__.load({
        * 右侧栏是否折叠。只活在客户端：它和浮窗一样是临时视图偏好，不写进布局文件。
        */
       const [railCollapsed, setRailCollapsed] = useState(false);
+      /**
+       * 右侧栏宽度（像素）。用户可以拖动左边缘调整；范围夹在 240~620 之间，
+       * 记在 localStorage 里，刷新后保持。
+       */
+      const [railWidth, setRailWidth] = useState(() => {
+        try {
+          const raw = Number(window.localStorage?.getItem('dsh.splitWorkspaces.railWidth'));
+          return Number.isFinite(raw) && raw >= 240 && raw <= 620 ? raw : 318;
+        } catch {
+          return 318;
+        }
+      });
+      /** 拖动中的最新宽度：`pointerup` 闭包里读 state 会拿到旧值，所以另存一份。 */
+      const railWidthRef = useRef(railWidth);
+      railWidthRef.current = railWidth;
+      const [railResizing, setRailResizing] = useState(false);
+
+      /** 拖动右侧栏左边缘改宽度；松手时落 localStorage。 */
+      const beginRailResize = useCallback((event) => {
+        if (event.button !== undefined && event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startWidth = railWidthRef.current;
+        setRailResizing(true);
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+        const move = (moveEvent) => {
+          const next = Math.min(620, Math.max(240, startWidth - (moveEvent.clientX - startX)));
+          setRailWidth(next);
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          window.removeEventListener('pointercancel', up);
+          setRailResizing(false);
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+          try {
+            window.localStorage?.setItem('dsh.splitWorkspaces.railWidth', String(railWidthRef.current));
+          } catch {
+            /* 隐私模式下 localStorage 会抛，忽略即可 */
+          }
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+      }, []);
       const [renameTarget, setRenameTarget] = useState(null);
       /**
        * 工作说明弹层的目标：`{ sessionId, title }`。
@@ -1649,13 +1697,29 @@ window.__ModuleLoader__.load({
            * 画布自己 `flex:1` 收窄，不需要重算布局。
            */
           typeof rail === 'function'
-            ? h(rail, {
-                key: 'rail',
-                actions,
-                t,
-                collapsed: railCollapsed,
-                onToggle: () => setRailCollapsed((value) => !value),
-              })
+            ? h('div', {
+                key: 'rail-wrap',
+                className: cx(css.railWrap, railResizing ? css.railResizing : null),
+                style: railCollapsed ? { width: '24px' } : { width: railWidth + 'px' },
+              },
+                /*
+                 * 拖动条只有展开时才有意义：折叠后整栏只有一个「›」按钮。
+                 */
+                railCollapsed ? null : h('div', {
+                  key: 'rail-resize',
+                  className: css.railResize,
+                  role: 'separator',
+                  'aria-orientation': 'vertical',
+                  title: t('graph.rail.dragWidth'),
+                  onPointerDown: beginRailResize,
+                }),
+                h(rail, {
+                  key: 'rail',
+                  actions,
+                  t,
+                  collapsed: railCollapsed,
+                  onToggle: () => setRailCollapsed((value) => !value),
+                }))
             : null,
           /*
            * 改名弹层挂在 `graphBody` 之内、画布之外：它能盖住左侧选择器与画布，

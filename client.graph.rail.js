@@ -240,7 +240,7 @@ window.__ModuleLoader__.load({
               event.stopPropagation();
               void copy();
             },
-          }, copied ? '✓' : '⧉'),
+          }, h('span', { key: 'glyph', className: 'dshSplitWs_railX' }, copied ? '✓' : '⧉')),
           h('button', {
             key: 'del',
             type: 'button',
@@ -251,7 +251,7 @@ window.__ModuleLoader__.load({
               event.stopPropagation();
               void remove();
             },
-          }, '×')));
+          }, h('span', { key: 'glyph', className: 'dshSplitWs_railX' }, '×'))));
     }
 
     /**

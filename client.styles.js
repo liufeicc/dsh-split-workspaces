@@ -312,7 +312,12 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_railDot[data-color=blue]{background:#7cc4ff}',
       '.dshSplitWs_railDot[data-color=green]{background:#8fe07a}',
       '.dshSplitWs_railDot[data-active=true]{box-shadow:0 0 0 2px rgba(0,0,0,.45)}',
-      '.dshSplitWs_railStickyDel{width:16px;height:16px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.12);color:inherit;font:inherit;font-size:12px;line-height:1;cursor:pointer}',
+      '.dshSplitWs_railStickyDel{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.12);color:inherit;font:inherit;font-size:12px;line-height:1;cursor:pointer}',
+      /*
+       * 字形单独一层：flex 能把盒子居中，但 `×` 的字形在字面框里偏上，
+       * 再用 0.5px 微调，圆点里的叉看起来才是正的。
+       */
+      '.dshSplitWs_railX{display:block;font-size:12px;line-height:1;transform:translateY(.5px)}',
       '.dshSplitWs_railStickyDel:hover{background:rgba(0,0,0,.28)}',
       '.dshSplitWs_railDraftActions{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}',
       '.dshSplitWs_railMini{height:20px;padding:0 8px;border:1px solid rgba(0,0,0,.2);border-radius:5px;background:rgba(255,255,255,.35);color:inherit;font:inherit;font-size:10.5px;cursor:pointer}',

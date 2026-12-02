@@ -363,7 +363,7 @@ window.__ModuleLoader__.load({
         /* 反翻时由新页自己从折起状态展开，不需要旧页盖在上面。 */
         if (flipDir === 'reverse') return undefined;
         setTurn(pageRef.current);
-        const timer = setTimeout(() => setTurn(null), 880);
+        const timer = setTimeout(() => setTurn(null), 3000);
         return () => clearTimeout(timer);
       }, [selected]);
 

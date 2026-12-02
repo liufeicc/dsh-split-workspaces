@@ -286,7 +286,7 @@ window.__ModuleLoader__.load({
        * 方向必须在切换的同一批更新里定下来，body 挂载时才能带上正确的动画类。
        */
       const [flipDir, setFlipDir] = useState('forward');
-      const prevKeyRef = useRef('');
+      const turnTimer = useRef(null);
       /* 上一页的内容：掀起来的那张纸上要印着它，不能是一片空白。 */
       const pageRef = useRef({ label: '', phase: 'idle', ago: '', input: '', answer: '' });
       const followingRef = useRef(true);
@@ -326,9 +326,18 @@ window.__ModuleLoader__.load({
               setStates(next);
               setFailure('');
               if (changed !== '' && followingRef.current) {
-                /* 先定方向再切换：两个 setState 会合并到同一次渲染，body 挂载即可用上。 */
-                setFlipDir(Math.random() < 0.5 ? 'reverse' : 'forward');
+                /*
+                 * 三件事必须在**同一批更新**里完成：
+                 *   1. 定方向；2. 把上一页盖上去；3. 切会话。
+                 * 如果等 useEffect 再盖，React 会先把新页渲染出来，于是"新页先出现、
+                 * 动画后开始" —— 就是这个 bug。
+                 */
+                const dir = Math.random() < 0.5 ? 'reverse' : 'forward';
+                setFlipDir(dir);
+                setTurn({ dir, ...pageRef.current });
                 setSelected(changed);
+                if (turnTimer.current !== null) clearTimeout(turnTimer.current);
+                turnTimer.current = setTimeout(() => setTurn(null), 2000);
               }
             })
             .catch(() => undefined)
@@ -353,22 +362,10 @@ window.__ModuleLoader__.load({
         if (selected === '' || !live.some((card) => card.key === selected)) setSelected(live[0].key);
       }, [live, selected]);
 
-      /*
-       * 会话切换：把「上一页」的快照交给翻页动画，460ms 后丢弃。
-       * 只有真正的会话切换才触发，内容刷新不触发。
-       */
-      useEffect(() => {
-        const previous = prevKeyRef.current;
-        prevKeyRef.current = selected;
-        if (previous === '' || previous === selected) return undefined;
-        /*
-         * 两个方向都盖一层"纸"：正向从右往左掀开，反向镜像（从左往右）。
-         * 这一层是空白的纸，不需要复制旧页内容 —— 掀动过程里旧页本来就看不清。
-         */
-        setTurn({ dir: flipDir, ...pageRef.current });
-        const timer = setTimeout(() => setTurn(null), 2000);
-        return () => clearTimeout(timer);
-      }, [selected]);
+      /* 卸载时清掉翻页计时器。 */
+      useEffect(() => () => {
+        if (turnTimer.current !== null) clearTimeout(turnTimer.current);
+      }, []);
 
       /* 选中会话的内容：跟着 revision 变才重新拉。 */
       const revision = selected === '' || states === null ? 0 : (states[selected]?.revision ?? 0);

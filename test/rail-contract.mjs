@@ -169,6 +169,16 @@ freshHome();
 
 {
   const rail = await loadBundle(join(here, '..', 'client.graph.rail.js'), { react: ReactStub });
+  const sample = [
+    { id: 'n1', color: 'yellow' },
+    { id: 'n2', color: 'pink' },
+    { id: 'n3', color: 'yellow' },
+  ];
+  check('不传颜色时返回全部', rail.filterNotes(sample, '').length === 3);
+  check('按颜色筛选只留同色', rail.filterNotes(sample, 'yellow').map((note) => note.id).join(',') === 'n1,n3');
+  check('没有匹配时返回空数组', rail.filterNotes(sample, 'green').length === 0);
+  check('异常输入返回空数组', rail.filterNotes(undefined, 'yellow').length === 0);
+
   check('时间格式化成 HH:MM', rail.clockOf(new Date(2026, 11, 2, 9, 5, 0).getTime()) === '09:05');
   check('无效时间显示占位', rail.clockOf(undefined) === '--:--');
 

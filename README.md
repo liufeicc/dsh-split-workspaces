@@ -239,7 +239,8 @@ permission.
   collapsible from the header; drag its left edge to resize the width and the divider between the two
   panes to resize their heights, both remembered in the browser). The top half is a shared sticky-note wall — notes look
   like real paper (colour, tape, folded corner, slight tilt), edited in place (Esc cancels,
-  Ctrl+Enter saves), four paper colours, copy-to-clipboard, up to 500 characters, stored in
+  Ctrl+Enter saves), four paper colours, colour filtering from the section header (default all;
+  a new note inherits the active filter), copy-to-clipboard, up to 500 characters, stored in
   `storages/pane_notes.json`. The bottom half is an activity feed of the latest 50
   dispatch / running / complete / blocked / paused / interrupted / review / corrected events,
   colour-coded by kind (a 4-second poll also watches the goal state of bound targets, so agents

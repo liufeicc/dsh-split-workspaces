@@ -51,6 +51,19 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 按颜色筛选便签。
+     *
+     * @param notes - 全部便签。
+     * @param color - 颜色键；空串表示「全部」。
+     * @returns 过滤后的数组；`color` 为空时原样返回。
+     */
+    function filterNotes(notes, color) {
+      if (!Array.isArray(notes)) return [];
+      if (typeof color !== 'string' || color === '') return notes;
+      return notes.filter((note) => note !== null && note !== undefined && note.color === color);
+    }
+
+    /**
      * 一条活动翻成人话。
      *
      * @param event - `{ kind, source, target, detail }`。
@@ -278,6 +291,8 @@ window.__ModuleLoader__.load({
        * 存比例而不是像素：用户拖动右栏宽度、或者窗口高度变化时，两栏的分配不会
        * 突然变成「便签只剩一条缝」。记在 localStorage，刷新保持。
        */
+      /** 便签筛选：空串表示全部。 */
+      const [noteFilter, setNoteFilter] = useState('');
       const [notesRatio, setNotesRatio] = useState(() => {
         try {
           const raw = Number(window.localStorage?.getItem('dsh.splitWorkspaces.railNotesRatio'));
@@ -386,7 +401,8 @@ window.__ModuleLoader__.load({
         if (busy || text === '') return;
         setBusy(true);
         try {
-          const result = await actions.addNote(text, 'yellow');
+          /* 正在按颜色筛选时，新便签直接落在那个颜色下，不然贴上去会立刻「消失」。 */
+          const result = await actions.addNote(text, noteFilter === '' ? 'yellow' : noteFilter);
           if (result !== undefined && result !== null && result.ok === true) {
             setNotes((current) => [...(current ?? []), result.note]);
             setDraft('');
@@ -427,7 +443,36 @@ window.__ModuleLoader__.load({
         },
           h('div', { key: 'head', className: 'dshSplitWs_railHead' },
             h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.notesTitle')),
-            h('span', { key: 'count', className: 'dshSplitWs_railCount' }, String((notes ?? []).length)),
+            /*
+             * 颜色筛选：默认「全部」，点某个圆点只看这个颜色，再点一次回到全部。
+             * 只在有便签时才显示，空墙不必占一行位置。
+             */
+            (notes ?? []).length === 0
+              ? null
+              : h('span', { key: 'filters', className: 'dshSplitWs_railFilters' },
+                  noteFilter === ''
+                    ? null
+                    : h('button', {
+                        key: 'all',
+                        type: 'button',
+                        className: 'dshSplitWs_railFilterAll',
+                        title: t('graph.rail.filterAll'),
+                        onClick: () => setNoteFilter(''),
+                      }, t('graph.rail.filterAll')),
+                  NOTE_COLORS.map((color) => h('button', {
+                    key: color,
+                    type: 'button',
+                    className: 'dshSplitWs_railFilterDot',
+                    'data-color': color,
+                    'data-active': noteFilter === color ? 'true' : undefined,
+                    title: t('graph.rail.filterByColor'),
+                    'aria-label': t('graph.rail.filterByColor'),
+                    onClick: () => setNoteFilter((current) => (current === color ? '' : color)),
+                  }))),
+            h('span', { key: 'count', className: 'dshSplitWs_railCount' },
+              noteFilter === ''
+                ? String((notes ?? []).length)
+                : String(filterNotes(notes, noteFilter).length) + '/' + String((notes ?? []).length)),
             h('button', {
               key: 'add',
               type: 'button',
@@ -479,8 +524,10 @@ window.__ModuleLoader__.load({
             ? null
             : notes.length === 0 && !drafting
               ? h('div', { key: 'empty', className: 'dshSplitWs_railEmpty' }, t('graph.rail.notesEmpty'))
-              : h('div', { key: 'list', className: 'dshSplitWs_railList' },
-                  notes.map((note, index) => h(StickyNote, {
+              : filterNotes(notes, noteFilter).length === 0
+                ? h('div', { key: 'empty', className: 'dshSplitWs_railEmpty' }, t('graph.rail.notesEmptyFiltered'))
+                : h('div', { key: 'list', className: 'dshSplitWs_railList' },
+                  filterNotes(notes, noteFilter).map((note, index) => h(StickyNote, {
                     key: note.id,
                     note,
                     index,
@@ -521,6 +568,6 @@ window.__ModuleLoader__.load({
                 }))));
     }
 
-    return { GraphRail, describeActivity, clockOf, NOTE_COLORS, NOTE_MAX_CHARS };
+    return { GraphRail, describeActivity, clockOf, filterNotes, NOTE_COLORS, NOTE_MAX_CHARS };
   },
 });

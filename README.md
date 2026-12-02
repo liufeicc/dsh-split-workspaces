@@ -235,8 +235,8 @@ permission.
   long-distance connection does not require scrolling first.
 - **See the content**: click a card to open that session in a floating window — draggable,
   accepting input, and leaving the design canvas in place.
-- **Right rail: notes + live panel**: the lower half shows a chip strip of sessions that are running or were
-  active in the last 30 minutes (idle ones are grey and say "idle · 5 min ago"); selecting a chip shows its latest input and its latest complete assistant answer
+- **Right rail: notes + live panel**: the lower half shows a chip strip of every session on the canvas (running first,
+  then idle ones in grey with "idle · 5 min ago", and never-loaded ones as "not loaded"); selecting a chip shows its latest input and its latest complete assistant answer
   (never half-streamed text). New content auto-follows; moving the pointer into the content area
   stops following. With no active session it shows a one-line "checked N sessions, none running"
   notice; the activity feed is still recorded on the Host but no longer rendered.

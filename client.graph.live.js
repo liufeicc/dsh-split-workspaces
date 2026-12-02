@@ -27,18 +27,6 @@ window.__ModuleLoader__.load({
     /** 状态轮询间隔（毫秒）。 */
     const POLL_MS = 1500;
 
-    /** 卡片条上认为「活跃」的阶段。 */
-    const ACTIVE_PHASES = new Set(['running', 'blocked', 'paused']);
-
-    /**
-     * 空闲会话的保留窗口（毫秒）。
-     *
-     * 只显示「正在跑」会把刚跑完的会话立刻从条上抹掉 —— 用户刚发完一句话、它三秒
-     * 就答完了，面板反而空了。所以最近 30 分钟有过活动的会话也留在条上，
-     * 只是显示成灰色的「空闲 · X 前」。
-     */
-    const RECENT_MS = 30 * 60 * 1000;
-
     /** 阶段排序：正在跑的排最前，空闲的排最后。 */
     const PHASE_ORDER = { running: 0, blocked: 1, paused: 2, idle: 3, cold: 4 };
 
@@ -49,20 +37,16 @@ window.__ModuleLoader__.load({
      * @param states - `{ [id]: { phase } }`。
      * @returns 活跃会话数组，保持画布顺序。
      */
-    function activeCards(cards, states, now) {
+    function stripCards(cards, states) {
       if (!Array.isArray(cards)) return [];
-      const at = Number.isFinite(now) ? now : Date.now();
-      const kept = cards.filter((card) => {
-        const state = states === null || states === undefined ? undefined : states[card.id];
-        if (state === undefined) return false;
-        if (ACTIVE_PHASES.has(state.phase)) return true;
-        /* 刚跑完的会话再留一会儿，见 RECENT_MS 的说明。 */
-        return Number.isFinite(state.updatedAt) && at - state.updatedAt <= RECENT_MS;
-      });
-      return kept.sort((left, right) => {
-        const a = states[left.id] ?? {};
-        const b = states[right.id] ?? {};
-        const order = (PHASE_ORDER[a.phase] ?? 9) - (PHASE_ORDER[b.phase] ?? 9);
+      /*
+       * 用户要求：**画布上的会话全部显示**。这里只负责排序 ——
+       * 正在跑的在前、受阻/暂停次之、空闲与未加载的在后，同档按最后活动时间倒序。
+       */
+      return cards.slice().sort((left, right) => {
+        const a = states === null || states === undefined ? {} : (states[left.id] ?? {});
+        const b = states === null || states === undefined ? {} : (states[right.id] ?? {});
+        const order = (PHASE_ORDER[a.phase] ?? PHASE_ORDER.cold) - (PHASE_ORDER[b.phase] ?? PHASE_ORDER.cold);
         if (order !== 0) return order;
         return (Number.isFinite(b.updatedAt) ? b.updatedAt : 0) - (Number.isFinite(a.updatedAt) ? a.updatedAt : 0);
       });
@@ -108,6 +92,7 @@ window.__ModuleLoader__.load({
       if (phase === 'running') return t('graph.live.running');
       if (phase === 'blocked') return t('graph.live.blocked');
       if (phase === 'paused') return t('graph.live.paused');
+      if (phase === 'cold') return t('graph.live.cold');
       return t('graph.live.idle');
     }
 
@@ -194,7 +179,7 @@ window.__ModuleLoader__.load({
       }, [actions, ids, cards, supported]);
 
       /* 选中的会话如果掉出活跃列表，退回第一个活跃会话。 */
-      const live = activeCards(cards, states, Date.now());
+      const live = stripCards(cards, states);
       useEffect(() => {
         if (live.length === 0) {
           setSelected('');
@@ -314,6 +299,6 @@ window.__ModuleLoader__.load({
                 : answerText))));
     }
 
-    return { GraphLive, activeCards, latestChange, phaseText, agoText, POLL_MS, RECENT_MS };
+    return { GraphLive, stripCards, latestChange, phaseText, agoText, POLL_MS };
   },
 });

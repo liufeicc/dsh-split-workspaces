@@ -6,8 +6,8 @@
  * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
  * 重新拉取带 `immutable` 缓存的旧 chunk。
  *
- * 2026-12-02：构建标记推到 2026-12-02bc（启动/刷新后默认进入任务分派：
- * 面板注册完主动 selectPanel；插件没启用时这段不执行，界面保持原样）。
+ * 2026-12-02：构建标记推到 2026-12-02bd（默认视图选择改为 1 秒内重试 4 次，
+ * 避免首屏注册顺序导致选中失败或被会话导航重置）。
  *
  * 上一版（2026-12-01c）只改了调用点，真正的裁剪发生在 `client.layout.js` 的
  * `restore()` 里，所以画布仍然变空；这一版把两处都改掉。
@@ -910,17 +910,37 @@ window.__ModuleLoader__.load({
        * `selectPanel` 会校验面板是否存在，抢跑会抛异常。插件没启用时这段代码
        * 根本不会执行，所以"没开插件就保持原来的界面"是自然成立的，不需要额外判断。
        */
+      /*
+       * 默认进入「任务分派」：面板注册完之后主动选中一次，刷新/启动后直接落在这里。
+       *
+       * 为什么要试多次：首屏的加载顺序不保证 —— main 插槽可能还没注册完
+       * （`selectPanel` 会校验并抛错），也可能稍后有一次会话导航把它重置回对话。
+       * 这里在一秒内重试几次，一旦发现当前已经是本面板就停下。
+       *
+       * 插件没启用时这段代码不会执行，所以"没开插件保持原界面"是自然成立的。
+       */
       ctx.effect(() => {
-        const timer = setTimeout(() => {
+        const attempts = [60, 200, 500, 1000];
+        const timers = attempts.map((delay) => setTimeout(() => {
           const layout = ctx.layout;
           if (layout === undefined || layout === null || typeof layout.selectPanel !== 'function') return;
+          let active;
+          try {
+            active = layout.panelInfo === undefined ? undefined : layout.panelInfo.activePanelId;
+          } catch {
+            active = undefined;
+          }
+          if (active === PANEL_ID) return;
           try {
             layout.selectPanel(PANEL_ID);
-          } catch {
-            /* 面板还没注册好（首屏竞争）：保持原界面即可，用户点侧边栏照样能进。 */
+          } catch (reason) {
+            console.warn('[split-workspaces] 默认视图切换失败：',
+              reason instanceof Error ? reason.message : String(reason));
           }
-        }, 60);
-        return () => clearTimeout(timer);
+        }, delay));
+        return () => {
+          for (const timer of timers) clearTimeout(timer);
+        };
       }, 'split-workspaces: default view');
 
       ctx.effect(() => ctx.slots.inject(PANE_SLOT, () => ctx.slots.register({

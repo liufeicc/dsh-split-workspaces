@@ -301,7 +301,15 @@ window.__ModuleLoader__.load({
        * 线圈：SVG 画的连续螺旋（每 16px 一个 C 形回环），深色主笔 + 高光副笔，
        * 比一圈圈同心圆更像真实的线圈本。
        */
-      '.dshSplitWs_liveRings{position:absolute;left:-3px;top:26px;bottom:18px;width:40px;pointer-events:none;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2226%22 height=%2216%22%3E%3Cg fill=%22none%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M15 .6C24 4.6 24 11.4 15 15.4%22 stroke=%22%234b463d%22 stroke-width=%222.6%22/%3E%3Cpath d=%22M15 .6C24 4.6 24 11.4 15 15.4%22 stroke=%22%23d7d0c2%22 stroke-width=%221.1%22 transform=%22translate(-.8 -.8)%22/%3E%3Cpath d=%22M15 3C21.4 6 21.4 10 15 13%22 stroke=%22%238f8879%22 stroke-width=%22.6%22 opacity=%22.85%22/%3E%3C/g%3E%3C/svg%3E");background-size:26px 16px;background-repeat:repeat-y;background-position:0 0}',
+      /*
+       * 线圈：沿纸张**上沿**横向排布的螺旋（每个 16px 一道拱形回环），
+       * 深色主笔 + 浅色高光，像顶装式线圈本。
+       */
+      /*
+       * 线圈：左侧竖向排列，每个环是横向的"e"形（开口朝右、带一段引线），
+       * 节距 14px，深色主笔 + 浅色高光，接近真实线圈本的侧面。
+       */
+      '.dshSplitWs_liveRings{position:absolute;left:-5px;top:24px;bottom:12px;width:30px;pointer-events:none;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2222%22 height=%2214%22%3E%3Cg fill=%22none%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M14 7C10 2.2 2 3 2 7C2 11 10 11.8 14 7L21 7%22 stroke=%22%234b463d%22 stroke-width=%222.4%22/%3E%3Cpath d=%22M14 7C10 2.2 2 3 2 7C2 11 10 11.8 14 7L21 7%22 stroke=%22%23d7d0c2%22 stroke-width=%22.9%22 transform=%22translate(-.7 -.7)%22/%3E%3C/g%3E%3C/svg%3E");background-size:22px 14px;background-repeat:repeat-y;background-position:0 0}',
       '.dshSplitWs_liveStrip{position:relative;z-index:1;flex:none;display:flex;align-items:flex-end;gap:5px;overflow-x:auto;overflow-y:hidden;padding:9px 12px 0 12px;background:transparent;scrollbar-width:none;-ms-overflow-style:none}',
       '.dshSplitWs_liveStrip::-webkit-scrollbar{display:none;width:0;height:0}',
       /* 索引标签：贴在纸沿上，轻微倾斜，手写体 */
@@ -322,7 +330,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveChip[data-phase=idle] .dshSplitWs_liveDot,.dshSplitWs_liveChip[data-phase=cold] .dshSplitWs_liveDot{background:#b3a894}',
       '.dshSplitWs_liveName{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       /* 纸面：横格线 + 左侧留出装订孔的位置 */
-      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:12px 18px 16px 40px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));overflow:hidden}',
+      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));overflow:hidden}',
       '.dshSplitWs_liveHead{flex:none;display:flex;align-items:center;gap:8px}',
       '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-family:var(--hand);font-size:16px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshSplitWs_livePhase{flex:none;font-family:var(--hand);font-size:12px;color:#2f8f5b}',

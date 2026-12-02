@@ -238,7 +238,8 @@ permission.
 - **Right rail: notes + live panel**: the lower half shows a chip strip of currently active
   sessions; selecting a chip shows its latest input and its latest complete assistant answer
   (never half-streamed text). New content auto-follows; moving the pointer into the content area
-  stops following. With no active session it falls back to the recent-activity feed.
+  stops following. With no active session it shows a one-line "checked N sessions, none running"
+  notice; the activity feed is still recorded on the Host but no longer rendered.
 - **Notes + activity**: the canvas has a right column (hidden on narrow screens,
   collapsible from the header; drag its left edge to resize the width and the divider between the two
   panes to resize their heights, both remembered in the browser). The top half is a shared sticky-note wall — notes look

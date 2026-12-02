@@ -37,20 +37,6 @@ window.__ModuleLoader__.load({
     const ACTIVITY_POLL_MS = 1500;
 
     /**
-     * 把时间戳格式化成 `HH:MM`。
-     *
-     * @param at - 毫秒时间戳。
-     * @returns 两位小时:两位分钟；无效时间返回 `--:--`。
-     */
-    function clockOf(at) {
-      if (!Number.isFinite(at)) return '--:--';
-      const date = new Date(at);
-      const hours = String(date.getHours()).padStart(2, '0');
-      const minutes = String(date.getMinutes()).padStart(2, '0');
-      return hours + ':' + minutes;
-    }
-
-    /**
      * 按颜色筛选便签。
      *
      * @param notes - 全部便签。
@@ -61,47 +47,6 @@ window.__ModuleLoader__.load({
       if (!Array.isArray(notes)) return [];
       if (typeof color !== 'string' || color === '') return notes;
       return notes.filter((note) => note !== null && note !== undefined && note.color === color);
-    }
-
-    /**
-     * 一条活动翻成人话。
-     *
-     * @param event - `{ kind, source, target, detail }`。
-     * @param titleOf - 会话 id → 显示名。
-     * @param t - 词典函数。
-     * @returns `{ text, tone }`；tone 决定左侧节点的颜色。
-     */
-    function describeActivity(event, titleOf, t) {
-      const target = titleOf(event.target);
-      const source = event.source === '' ? '' : titleOf(event.source);
-      const arrow = source === '' ? '' : source + ' → ' + target;
-      switch (event.kind) {
-        case 'dispatch':
-          return { text: t('graph.rail.kindDispatch', { from: source, to: target }), tone: 'dispatch' };
-        case 'consult':
-          return { text: t('graph.rail.kindConsult', { from: source, to: target }), tone: 'consult' };
-        case 'active':
-          return { text: t('graph.rail.kindActive', { target }), tone: 'active' };
-        case 'complete':
-          return { text: t('graph.rail.kindComplete', { target }), tone: 'complete' };
-        case 'blocked':
-          return {
-            text: t('graph.rail.kindBlocked', { target, reason: event.detail === undefined ? '' : event.detail }),
-            tone: 'blocked',
-          };
-        case 'paused':
-          return { text: t('graph.rail.kindPaused', { target }), tone: 'paused' };
-        case 'interrupted':
-          return { text: t('graph.rail.kindInterrupted', { target }), tone: 'interrupted' };
-        case 'review':
-          return { text: t('graph.rail.kindReview', { from: source, to: target }), tone: 'review' };
-        case 'corrected':
-          return { text: t('graph.rail.kindCorrected', { from: source, to: target }), tone: 'corrected' };
-        case 'stopped':
-          return { text: t('graph.rail.kindStopped', { from: source, to: target }), tone: 'stopped' };
-        default:
-          return { text: t('graph.rail.kindUnknown', { target }), tone: 'unknown', fallback: arrow };
-      }
     }
 
     /**
@@ -281,11 +226,9 @@ window.__ModuleLoader__.load({
       const { actions, t, collapsed, onToggle, cards, live } = props;
       const [notes, setNotes] = useState(null);
       const [failure, setFailure] = useState('');
-      const [feed, setFeed] = useState([]);
       const [drafting, setDrafting] = useState(false);
       const [draft, setDraft] = useState('');
       const [busy, setBusy] = useState(false);
-      const sinceRef = useRef(0);
       const draftRef = useRef(null);
       /**
        * 便签区占整栏高度的比例（0.15 ~ 0.85）。
@@ -329,33 +272,6 @@ window.__ModuleLoader__.load({
         return () => { alive = false; };
       }, [actions, t]);
 
-      /* 活动流：按 since 轮询，增量追加。 */
-      useEffect(() => {
-        let alive = true;
-        let timer = null;
-        const pull = () => {
-          void Promise.resolve(actions.readActivity(sinceRef.current))
-            .then((result) => {
-              if (!alive) return;
-              if (result === undefined || result === null || result.ok !== true) return;
-              if (result.events.length > 0) {
-                sinceRef.current = result.latest;
-                setFeed((current) => [...current, ...result.events].slice(-80));
-              } else if (result.latest > sinceRef.current) {
-                sinceRef.current = result.latest;
-              }
-            })
-            .catch(() => undefined)
-            .finally(() => {
-              if (alive) timer = setTimeout(pull, ACTIVITY_POLL_MS);
-            });
-        };
-        pull();
-        return () => {
-          alive = false;
-          if (timer !== null) clearTimeout(timer);
-        };
-      }, [actions]);
 
       useEffect(() => {
         if (!drafting) return;
@@ -434,8 +350,6 @@ window.__ModuleLoader__.load({
             onClick: onToggle,
           }, '‹'));
       }
-
-      const rows = feed.slice().reverse();
 
       return h('aside', { key: 'rail', ref: railRef, className: 'dshSplitWs_rail' },
         h('div', {
@@ -553,60 +467,14 @@ window.__ModuleLoader__.load({
           onPointerDown: beginSplit,
         }),
         /*
-         * 下栏优先渲染实时面板（卡片条 + 输入/回答）；没有活跃会话时，
-         * 实时面板会把 `fallback`（就是下面这块活动流）显示出来，避免空着。
+         * 下栏只渲染实时面板：卡片条 + 输入/回答。
+         * 用户明确不要活动流列表，没有活跃会话时由实时面板自己给一行说明。
          */
         typeof live === 'function'
-          ? h(live, {
-              key: 'live',
-              actions,
-              cards: cards ?? [],
-              t,
-              fallback: h('div', { key: 'feed-fallback', className: 'dshSplitWs_railSection dshSplitWs_railFeed' },
-                h('div', { key: 'head', className: 'dshSplitWs_railHead' },
-                  h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.feedTitle')),
-                  h('span', { key: 'count', className: 'dshSplitWs_railCount' }, String(rows.length))),
-                rows.length === 0
-                  ? h('div', { key: 'empty', className: 'dshSplitWs_railEmpty' }, t('graph.rail.feedEmpty'))
-                  : h('div', { key: 'list', className: 'dshSplitWs_railFeedList' },
-                      rows.map((event) => {
-                        const described = describeActivity(event, titleOf, t);
-                        return h('button', {
-                          key: String(event.seq),
-                          type: 'button',
-                          className: 'dshSplitWs_railFeedRow',
-                          'data-tone': described.tone,
-                          title: t('graph.rail.feedOpen'),
-                          onClick: () => actions.openFloating(event.target),
-                        },
-                          h('span', { key: 'dot', className: 'dshSplitWs_railFeedDot', 'aria-hidden': 'true' }),
-                          h('span', { key: 'time', className: 'dshSplitWs_railFeedTime' }, clockOf(event.at)),
-                          h('span', { key: 'text', className: 'dshSplitWs_railFeedText' }, described.text));
-                      }))),
-            })
-          : h('div', { key: 'feed', className: 'dshSplitWs_railSection dshSplitWs_railFeed' },
-          h('div', { key: 'head', className: 'dshSplitWs_railHead' },
-            h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.feedTitle')),
-            h('span', { key: 'count', className: 'dshSplitWs_railCount' }, String(rows.length))),
-          rows.length === 0
-            ? h('div', { key: 'empty', className: 'dshSplitWs_railEmpty' }, t('graph.rail.feedEmpty'))
-            : h('div', { key: 'list', className: 'dshSplitWs_railFeedList' },
-                rows.map((event) => {
-                  const described = describeActivity(event, titleOf, t);
-                  return h('button', {
-                    key: String(event.seq),
-                    type: 'button',
-                    className: 'dshSplitWs_railFeedRow',
-                    'data-tone': described.tone,
-                    title: t('graph.rail.feedOpen'),
-                    onClick: () => actions.openFloating(event.target),
-                  },
-                    h('span', { key: 'dot', className: 'dshSplitWs_railFeedDot', 'aria-hidden': 'true' }),
-                    h('span', { key: 'time', className: 'dshSplitWs_railFeedTime' }, clockOf(event.at)),
-                    h('span', { key: 'text', className: 'dshSplitWs_railFeedText' }, described.text));
-                }))));
+          ? h(live, { key: 'live', actions, cards: cards ?? [], t })
+          : h('div', { key: 'live-missing', className: 'dshSplitWs_railEmpty' }, t('graph.live.empty')));
     }
 
-    return { GraphRail, describeActivity, clockOf, filterNotes, NOTE_COLORS, NOTE_MAX_CHARS };
+    return { GraphRail, filterNotes, NOTE_COLORS, NOTE_MAX_CHARS };
   },
 });

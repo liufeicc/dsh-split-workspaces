@@ -195,40 +195,6 @@ freshHome();
   check('按颜色筛选只留同色', rail.filterNotes(sample, 'yellow').map((note) => note.id).join(',') === 'n1,n3');
   check('没有匹配时返回空数组', rail.filterNotes(sample, 'green').length === 0);
   check('异常输入返回空数组', rail.filterNotes(undefined, 'yellow').length === 0);
-
-  check('时间格式化成 HH:MM', rail.clockOf(new Date(2026, 11, 2, 9, 5, 0).getTime()) === '09:05');
-  check('无效时间显示占位', rail.clockOf(undefined) === '--:--');
-
-  const t = (key, values) => {
-    const map = {
-      'graph.rail.kindDispatch': '{from} → {to} 派单',
-      'graph.rail.kindActive': '{target} 正在运行',
-      'graph.rail.kindConsult': '{from} → {to} 咨询',
-      'graph.rail.kindComplete': '{target} 完成',
-      'graph.rail.kindBlocked': '{target} 受阻：{reason}',
-      'graph.rail.kindReview': '{from} → {to} 待审核',
-      'graph.rail.kindCorrected': '{from} → {to} 纠正',
-      'graph.rail.kindStopped': '{from} → {to} 停止',
-      'graph.rail.kindUnknown': '{target} 状态变化',
-    };
-    const template = map[key] ?? key;
-    return template.replace(/\{(\w+)\}/g, (_, name) => String(values?.[name] ?? ''));
-  };
-  const titleOf = (id) => (id === 'a' ? 'LEADER' : id === 'b' ? 'WORKER' : id);
-
-  check('派单文案带两端标题',
-    rail.describeActivity({ kind: 'dispatch', source: 'a', target: 'b' }, titleOf, t).text === 'LEADER → WORKER 派单');
-  check('完成文案只有目标',
-    rail.describeActivity({ kind: 'complete', source: 'a', target: 'b' }, titleOf, t).text === 'WORKER 完成');
-  check('受阻文案带原因',
-    rail.describeActivity({ kind: 'blocked', source: 'a', target: 'b', detail: '轮数用完了' }, titleOf, t).text === 'WORKER 受阻：轮数用完了');
-  check('运行中只有目标、不带箭头',
-    rail.describeActivity({ kind: 'active', source: 'a', target: 'b' }, titleOf, t).text === 'WORKER 正在运行');
-  check('咨询带两端标题',
-    rail.describeActivity({ kind: 'consult', source: 'a', target: 'b' }, titleOf, t).text === 'LEADER → WORKER 咨询');
-  check('每种类型的着色键都不同',
-    new Set(['dispatch', 'complete', 'review', 'corrected', 'blocked', 'paused', 'interrupted', 'stopped']
-      .map((kind) => rail.describeActivity({ kind, source: 'a', target: 'b' }, titleOf, t).tone)).size === 8);
 }
 
 report();

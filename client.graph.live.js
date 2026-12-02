@@ -95,7 +95,7 @@ window.__ModuleLoader__.load({
      * @returns 元素。
      */
     function GraphLive(props) {
-      const { actions, cards, t, fallback } = props;
+      const { actions, cards, t } = props;
       const [states, setStates] = useState(null);
       const [selected, setSelected] = useState('');
       const [content, setContent] = useState(null);
@@ -219,9 +219,7 @@ window.__ModuleLoader__.load({
             : t('graph.live.idleNotice', { count: String(Array.isArray(cards) ? cards.length : 0) });
         return h('div', { key: 'live-idle', className: 'dshSplitWs_live dshSplitWs_liveIdle' },
           h('div', { key: 'notice', className: 'dshSplitWs_liveNotice' }, notice),
-          fallback === undefined || fallback === null
-            ? h('div', { key: 'empty', className: 'dshSplitWs_liveEmpty' }, t('graph.live.empty'))
-            : fallback);
+          h('div', { key: 'empty', className: 'dshSplitWs_liveEmpty' }, t('graph.live.empty')));
       }
 
       return h('div', { className: 'dshSplitWs_live' },

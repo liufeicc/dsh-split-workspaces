@@ -969,10 +969,14 @@ window.__ModuleLoader__.load({
        */
       const [railWidth, setRailWidth] = useState(() => {
         try {
-          const raw = Number(window.localStorage?.getItem('dsh.splitWorkspaces.railWidth'));
-          return Number.isFinite(raw) && raw >= 240 && raw <= 620 ? raw : 318;
+          /*
+           * 默认给到最大宽度：便签是两列排布，窄栏会把每张纸压成一条。
+           * 键名带 v2：旧版本存过 318，换键之后老值不再生效，用户第一次看到的就是新默认。
+           */
+          const raw = Number(window.localStorage?.getItem('dsh.splitWorkspaces.railWidth.v2'));
+          return Number.isFinite(raw) && raw >= 240 && raw <= 620 ? raw : 620;
         } catch {
-          return 318;
+          return 620;
         }
       });
       /** 拖动中的最新宽度：`pointerup` 闭包里读 state 会拿到旧值，所以另存一份。 */
@@ -1002,7 +1006,7 @@ window.__ModuleLoader__.load({
           document.body.style.cursor = '';
           document.body.style.userSelect = '';
           try {
-            window.localStorage?.setItem('dsh.splitWorkspaces.railWidth', String(railWidthRef.current));
+            window.localStorage?.setItem('dsh.splitWorkspaces.railWidth.v2', String(railWidthRef.current));
           } catch {
             /* 隐私模式下 localStorage 会抛，忽略即可 */
           }

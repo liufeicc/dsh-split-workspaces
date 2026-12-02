@@ -288,12 +288,12 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_railExpand{width:18px;height:34px;border-radius:6px}',
       '.dshSplitWs_railError{font-size:10.5px;line-height:1.5;color:var(--dsw-alias-state-error-primary);padding:0 2px 4px}',
       '.dshSplitWs_railEmpty{font-size:11px;line-height:1.6;color:var(--sw-muted,#7c98b3);padding:6px 4px}',
-      '.dshSplitWs_railList{display:flex;flex-direction:column;overflow-y:auto;padding:2px 2px 6px}',
+      '.dshSplitWs_railList{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));align-content:start;gap:12px 8px;overflow-y:auto;padding:4px 4px 8px}',
       /*
        * 便签本体：纸色渐变 + 胶带 + 折角 + 轻微旋转。
        * 旋转角由 --tilt 提供（每个索引一个固定角度），悬停时扶正并抬起。
        */
-      '.dshSplitWs_railSticky{position:relative;transform:rotate(var(--tilt,0deg));margin:8px 4px 12px;padding:16px 10px 8px;border-radius:3px;background:linear-gradient(158deg,#fff8b8,#ffe873);color:#3f3208;box-shadow:0 6px 14px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.55);transition:transform .16s ease,box-shadow .16s ease}',
+      '.dshSplitWs_railSticky{position:relative;transform:rotate(var(--tilt,0deg));margin:0;padding:16px 10px 8px;border-radius:3px;background:linear-gradient(158deg,#fff8b8,#ffe873);color:#3f3208;box-shadow:0 6px 14px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.55);transition:transform .16s ease,box-shadow .16s ease}',
       '.dshSplitWs_railSticky:hover{transform:rotate(0deg) translateY(-2px);box-shadow:0 12px 22px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.55)}',
       '.dshSplitWs_railSticky[data-editing=true]{transform:none;box-shadow:0 12px 24px rgba(0,0,0,.5)}',
       '.dshSplitWs_railSticky[data-color=pink]{background:linear-gradient(158deg,#ffe1ec,#ffb9d6);color:#4c1330}',

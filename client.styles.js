@@ -312,8 +312,6 @@ window.__ModuleLoader__.load({
        * cubic-bezier，浏览器会在**每一段**都重新做一次缓入缓出，看起来就是
        * 中途顿一下。密关键帧 + linear 才是一条连续的减速曲线。
        */
-      '@keyframes dshSplitWsPeel{0%{clip-path:polygon(0 0,100% 0,98% 30%,103% 50%,100% 70%,100% 100%,0 100%)}10%{clip-path:polygon(0 0,97% 0,95% 30%,100% 50%,99% 70%,97% 100%,0 100%)}20%{clip-path:polygon(0 0,88% 0,86% 30%,92% 50%,92% 70%,90% 100%,0 100%)}30%{clip-path:polygon(0 0,75% 0,73% 30%,79% 50%,80% 70%,78% 100%,0 100%)}40%{clip-path:polygon(0 0,58% 0,56% 30%,65% 50%,67% 70%,65% 100%,0 100%)}50%{clip-path:polygon(0 0,41% 0,39% 30%,48% 50%,52% 70%,50% 100%,0 100%)}60%{clip-path:polygon(0 0,24% 0,22% 30%,32% 50%,37% 70%,35% 100%,0 100%)}70%{clip-path:polygon(0 0,7% 0,5% 30%,18% 50%,24% 70%,22% 100%,0 100%)}80%{clip-path:polygon(0 0,0% 0,0% 30%,8% 50%,12% 70%,10% 100%,0 100%)}90%{clip-path:polygon(0 0,0% 0,0% 30%,4% 50%,5% 70%,3% 100%,0 100%)}100%{clip-path:polygon(0 0,0% 0,0% 30%,3% 50%,2% 70%,0% 100%,0 100%)}}',
-      '@keyframes dshSplitWsPeelFold{0%{left:100%;opacity:0}8%{opacity:.9}44%{left:58%}64%{left:36%}82%{left:13%}100%{left:0;opacity:.35}}',
       '@keyframes dshSplitWsPageIn{0%{opacity:.45;transform:translateY(3px);filter:brightness(.94)}100%{opacity:1;transform:translateY(0);filter:brightness(1)}}',
       /*
        * 封面：深色布面精装 + 一圈金线，合上时用 clip-path 从左向右铺开（1s），
@@ -327,6 +325,17 @@ window.__ModuleLoader__.load({
       /* 布面纹理 + 书脊阴影 + 金线边框 */
       '.dshSplitWs_liveCoverOpen::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),linear-gradient(90deg,rgba(0,0,0,.35),transparent 22%)}',
       '.dshSplitWs_liveCoverOpen::after{content:"";position:absolute;inset:12px;border:1px solid rgba(217,201,163,.35);border-radius:3px;pointer-events:none}',
+      /*
+       * 旧页飞走：像把这一页撕下来扔掉。
+       *   0%   盖在原处；
+       *   9%   轻轻抬起：离面一点、边缘投影变深（撕起的瞬间）；
+       *   100% 加速甩出画面并旋转、缩小、淡出，下面就是新页。
+       * 方向由 data-dir 决定（左/右随机）。
+       */
+      '@keyframes dshSplitWsFly{0%{transform:translate3d(0,0,0) rotate(0deg) scale(1);opacity:1}9%{transform:translate3d(0,-10px,0) rotate(-1.2deg) scale(1.004);opacity:1}100%{transform:translate3d(var(--fly-x,42%),78%,0) rotate(var(--fly-rot,16deg)) scale(.9);opacity:0}}',
+      '.dshSplitWs_fly{position:absolute;inset:0;z-index:4;pointer-events:none;transform-origin:50% 40%;animation:dshSplitWsFly 1.05s cubic-bezier(.32,.06,.35,1) forwards;will-change:transform,opacity}',
+      '.dshSplitWs_fly[data-dir=left]{--fly-x:-42%;--fly-rot:-16deg}',
+      '.dshSplitWs_flyInner{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;overflow:hidden;border-radius:10px;background-color:var(--paper);background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22140%22 height=%22140%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.85%22 numOctaves=%222%22/%3E%3CfeColorMatrix type=%22saturate%22 values=%220%22/%3E%3CfeComponentTransfer%3E%3CfeFuncA type=%22table%22 tableValues=%220 0.05%22/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width=%22140%22 height=%22140%22 filter=%22url(%23n)%22/%3E%3C/svg%3E"),linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,.25));box-shadow:0 14px 26px -10px rgba(40,32,20,.45),inset -10px 0 18px -14px rgba(60,48,30,.4)}',
       /*
        * 合上/打开：封面页绕**左侧书脊**做 3D 旋转（不是擦除）。
        *
@@ -343,20 +352,13 @@ window.__ModuleLoader__.load({
       '@keyframes dshSplitWsCoverFaceIn{0%{opacity:0}100%{opacity:1}}',
       '.dshSplitWs_liveCoverTitle{position:relative;font-family:var(--serif);font-size:15px;letter-spacing:.32em;text-indent:.32em;text-shadow:0 1px 0 rgba(0,0,0,.5)}',
       '.dshSplitWs_liveCoverHint{position:relative;font-family:var(--serif);font-size:11px;letter-spacing:.18em;color:rgba(217,201,163,.62)}',
-      '.dshSplitWs_turnLayer{position:absolute;inset:0;z-index:3;pointer-events:none}',
       /* 反向：整层镜像，就是从左往右掀 */
-      '.dshSplitWs_turnLayer[data-dir=reverse]{transform:scaleX(-1)}',
-      '.dshSplitWs_turnSheet{position:absolute;inset:0;background-color:var(--paper);background-image:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.3));animation:dshSplitWsPeel 2s linear forwards;box-shadow:inset -14px 0 22px -16px rgba(70,58,38,.65)}',
       /* 纸上的内容：反向翻页时整层被镜像，这里再镜像回来，文字才可读 */
-      '.dshSplitWs_turnInner{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;overflow:hidden}',
-      '.dshSplitWs_turnLayer[data-dir=reverse] .dshSplitWs_turnInner{transform:scaleX(-1)}',
       /* 折痕阴影：跟着弧边移动的软阴影，纸卷起来时投下的那一道 */
       /*
        * 纸的厚度：折痕处压一条 10px 的窄带 —— 先一道亮边（纸的裁切面受光），
        * 再过渡到暗部（纸叠起来的阴影侧）。跟折痕同步移动、同步倾斜。
        */
-      '.dshSplitWs_turnEdge{position:absolute;top:-6%;bottom:-6%;width:10px;margin-left:-4px;background:linear-gradient(270deg,rgba(255,255,255,.95) 0%,rgba(247,241,229,.95) 18%,rgba(206,196,175,.95) 42%,rgba(148,136,114,.9) 72%,rgba(96,84,64,.55) 100%);transform:rotate(-14deg);transform-origin:center;animation:dshSplitWsPeelFold 2s linear forwards;filter:blur(.4px)}',
-      '.dshSplitWs_turnFold{position:absolute;top:-6%;bottom:-6%;width:96px;margin-left:-96px;background:linear-gradient(270deg,rgba(70,58,38,.30),rgba(70,58,38,.12) 42%,transparent);filter:blur(6px);transform:rotate(-14deg);transform-origin:center;animation:dshSplitWsPeelFold 2s linear forwards}',
       '@media (prefers-reduced-motion: reduce){.dshSplitWs_turnLayer{display:none}.dshSplitWs_liveBody{animation:none}}',
       /* 反翻：新页自己从折起状态展开（正翻的倒放） */
       /*
@@ -396,7 +398,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_liveChip[data-phase=idle] .dshSplitWs_liveDot,.dshSplitWs_liveChip[data-phase=cold] .dshSplitWs_liveDot{background:#b3a894}',
       '.dshSplitWs_liveName{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       /* 纸面：横格线 + 左侧留出装订孔的位置 */
-      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));animation:dshSplitWsPageIn 1.4s cubic-bezier(.25,.5,.3,1);transform-origin:left center;overflow:hidden}',
+      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));animation:dshSplitWsPageIn .5s cubic-bezier(.25,.5,.3,1);transform-origin:left center;overflow:hidden}',
       '.dshSplitWs_liveHead{flex:none;display:flex;align-items:center;gap:8px}',
       '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-family:var(--serif);font-weight:600;font-size:15px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshSplitWs_livePhase{flex:none;font-family:var(--serif);font-size:11.5px;color:#2f8f5b}',

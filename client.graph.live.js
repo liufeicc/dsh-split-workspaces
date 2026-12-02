@@ -322,6 +322,7 @@ window.__ModuleLoader__.load({
       const runningRef = useRef(false);
       const selectedRef = useRef('');
       const startTurnRef = useRef(null);
+      const finishTurnRef = useRef(null);
       /* 上一页的内容：掀起来的那张纸上要印着它，不能是一片空白。 */
       const pageRef = useRef({ label: '', phase: 'idle', ago: '', input: '', answer: '' });
       const followingRef = useRef(true);
@@ -342,13 +343,23 @@ window.__ModuleLoader__.load({
         setSelected(target);
         selectedRef.current = target;
         if (turnTimer.current !== null) clearTimeout(turnTimer.current);
-        turnTimer.current = setTimeout(() => {
-          setTurn(null);
-          runningRef.current = false;
-          const next = queueRef.current.shift();
-          if (next !== undefined) startTurnRef.current(next);
-        }, 2000);
+        /* 兜底：动画事件没触发（窗口被隐藏等）时也要收尾。 */
+        turnTimer.current = setTimeout(() => finishTurnRef.current(), 1600);
       };
+      /*
+       * 一次飞页结束：清掉覆盖层，接着处理队列（同一套逻辑）。
+       */
+      const finishTurn = () => {
+        if (turnTimer.current !== null) {
+          clearTimeout(turnTimer.current);
+          turnTimer.current = null;
+        }
+        setTurn(null);
+        runningRef.current = false;
+        const next = queueRef.current.shift();
+        if (next !== undefined) startTurnRef.current(next);
+      };
+      finishTurnRef.current = finishTurn;
       startTurnRef.current = startTurn;
       selectedRef.current = selected;
 
@@ -540,28 +551,34 @@ window.__ModuleLoader__.load({
         /*
          * 翻走的「上一页」：盖在纸面上、绕左侧书脊向右翻起。
          */
+        /*
+         * 旧的一页飞走：整张纸带着上面的内容被"撕下来扔掉"——
+         * 先轻轻抬起、再加速甩出画面，下面直接是切好的新页。
+         * 用 onAnimationEnd 收尾，不依赖定时器。
+         */
         turn === null ? null : h('div', {
-          key: 'turn',
-          className: 'dshSplitWs_turnLayer',
-          'data-dir': turn.dir === 'reverse' ? 'reverse' : 'forward',
+          key: 'fly',
+          className: 'dshSplitWs_fly',
+          'data-dir': turn.dir === 'reverse' ? 'left' : 'right',
           'aria-hidden': 'true',
+          onAnimationEnd: (event) => {
+            /* 只认覆盖层自身的动画结束，忽略子元素冒泡上来的。 */
+            if (event.target === event.currentTarget) finishTurn();
+          },
         },
-          h('div', { key: 'sheet', className: 'dshSplitWs_turnSheet' },
-            h('div', { key: 'inner', className: 'dshSplitWs_turnInner' },
-              h('div', { key: 'head', className: 'dshSplitWs_liveHead' },
-                h('span', { key: 'name', className: 'dshSplitWs_liveTitle' }, turn.label),
-                h('span', { key: 'phase', className: 'dshSplitWs_livePhase', 'data-phase': turn.phase },
-                  phaseText(turn.phase, t) + (turn.ago === '' ? '' : ' · ' + turn.ago))),
-              h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
-                h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
-                h('div', { key: 'text', className: 'dshSplitWs_liveText' },
-                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(turn.input))))),
-              h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
-                h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
-                h('div', { key: 'text', className: 'dshSplitWs_liveText' },
-                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(turn.answer))))))),
-          h('div', { key: 'edge', className: 'dshSplitWs_turnEdge' }),
-          h('div', { key: 'fold', className: 'dshSplitWs_turnFold' })),
+          h('div', { key: 'inner', className: 'dshSplitWs_flyInner' },
+            h('div', { key: 'head', className: 'dshSplitWs_liveHead' },
+              h('span', { key: 'name', className: 'dshSplitWs_liveTitle' }, turn.label),
+              h('span', { key: 'phase', className: 'dshSplitWs_livePhase', 'data-phase': turn.phase },
+                phaseText(turn.phase, t) + (turn.ago === '' ? '' : ' · ' + turn.ago))),
+            h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
+              h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
+              h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+                h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(turn.input))))),
+            h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
+              h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
+              h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+                h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(turn.answer))))))),
         /*
          * 封面：合上时从左向右铺开盖住整块；点它就能重新打开。
          */

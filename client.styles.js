@@ -300,15 +300,22 @@ window.__ModuleLoader__.load({
        * 被卷起来的过程 —— 右边缘先离面、折痕向前推进、纸面只剩一条越来越窄的弧边。
        * 这里用 clip-path 画这条弧边（不是直线剪裁），配合一道跟着折痕走的软阴影。
        */
-      '@keyframes dshSplitWsPeel{0%{clip-path:polygon(0 0,100% 0,100% 25%,100% 50%,100% 75%,100% 100%,0 100%)}24%{clip-path:polygon(0 0,86% 0,80% 25%,82% 50%,80% 75%,86% 100%,0 100%)}44%{clip-path:polygon(0 0,62% 0,55% 25%,58% 50%,55% 75%,62% 100%,0 100%)}64%{clip-path:polygon(0 0,40% 0,33% 25%,36% 50%,33% 75%,40% 100%,0 100%)}82%{clip-path:polygon(0 0,16% 0,10% 25%,13% 50%,10% 75%,16% 100%,0 100%)}100%{clip-path:polygon(0 0,0 0,0 25%,0 50%,0 75%,0 100%,0 100%)}}',
+      /*
+       * 斜向掀纸：折痕不是一条竖线，而是从右下角斜着往上推进 ——
+       * 上沿比下沿慢，所以边缘天然是斜的；每条边还带一点外凸，避免变成直角切。
+       */
+      '@keyframes dshSplitWsPeel{0%{clip-path:polygon(0 0,100% 0,100% 30%,100% 50%,100% 70%,100% 100%,0 100%)}18%{clip-path:polygon(0 0,94% 0,90% 30%,96% 50%,100% 70%,100% 100%,0 100%)}40%{clip-path:polygon(0 0,74% 0,70% 30%,76% 50%,84% 70%,90% 100%,0 100%)}62%{clip-path:polygon(0 0,48% 0,43% 30%,50% 50%,60% 70%,68% 100%,0 100%)}82%{clip-path:polygon(0 0,20% 0,15% 30%,22% 50%,32% 70%,40% 100%,0 100%)}100%{clip-path:polygon(0 0,0 0,0 30%,0 50%,0 70%,0 100%,0 100%)}}',
       '@keyframes dshSplitWsPeelFold{0%{left:100%;opacity:0}8%{opacity:.9}44%{left:58%}64%{left:36%}82%{left:13%}100%{left:0;opacity:.35}}',
       '@keyframes dshSplitWsPageIn{0%{opacity:.45;transform:translateY(3px);filter:brightness(.94)}100%{opacity:1;transform:translateY(0);filter:brightness(1)}}',
       '.dshSplitWs_turnLayer{position:absolute;inset:0;z-index:3;pointer-events:none}',
       /* 反向：整层镜像，就是从左往右掀 */
       '.dshSplitWs_turnLayer[data-dir=reverse]{transform:scaleX(-1)}',
       '.dshSplitWs_turnSheet{position:absolute;inset:0;background-color:var(--paper);background-image:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.3));animation:dshSplitWsPeel 3s cubic-bezier(.33,.55,.32,1) forwards;box-shadow:inset -14px 0 22px -16px rgba(70,58,38,.65)}',
+      /* 纸上的内容：反向翻页时整层被镜像，这里再镜像回来，文字才可读 */
+      '.dshSplitWs_turnInner{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;overflow:hidden}',
+      '.dshSplitWs_turnLayer[data-dir=reverse] .dshSplitWs_turnInner{transform:scaleX(-1)}',
       /* 折痕阴影：跟着弧边移动的软阴影，纸卷起来时投下的那一道 */
-      '.dshSplitWs_turnFold{position:absolute;top:0;bottom:0;width:84px;margin-left:-84px;background:linear-gradient(270deg,rgba(70,58,38,.28),rgba(70,58,38,.10) 40%,transparent);filter:blur(5px);animation:dshSplitWsPeelFold 3s cubic-bezier(.33,.55,.32,1) forwards}',
+      '.dshSplitWs_turnFold{position:absolute;top:-6%;bottom:-6%;width:96px;margin-left:-96px;background:linear-gradient(270deg,rgba(70,58,38,.30),rgba(70,58,38,.12) 42%,transparent);filter:blur(6px);transform:rotate(-14deg);transform-origin:center;animation:dshSplitWsPeelFold 3s cubic-bezier(.33,.55,.32,1) forwards}',
       '@media (prefers-reduced-motion: reduce){.dshSplitWs_turnLayer{display:none}.dshSplitWs_liveBody{animation:none}}',
       /* 反翻：新页自己从折起状态展开（正翻的倒放） */
       /*

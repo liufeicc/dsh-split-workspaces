@@ -287,6 +287,8 @@ window.__ModuleLoader__.load({
        */
       const [flipDir, setFlipDir] = useState('forward');
       const prevKeyRef = useRef('');
+      /* 上一页的内容：掀起来的那张纸上要印着它，不能是一片空白。 */
+      const pageRef = useRef({ label: '', phase: 'idle', ago: '', input: '', answer: '' });
       const followingRef = useRef(true);
       const statesRef = useRef(null);
       const contentRef = useRef(null);
@@ -363,7 +365,7 @@ window.__ModuleLoader__.load({
          * 两个方向都盖一层"纸"：正向从右往左掀开，反向镜像（从左往右）。
          * 这一层是空白的纸，不需要复制旧页内容 —— 掀动过程里旧页本来就看不清。
          */
-        setTurn({ dir: flipDir });
+        setTurn({ dir: flipDir, ...pageRef.current });
         const timer = setTimeout(() => setTurn(null), 3000);
         return () => clearTimeout(timer);
       }, [selected]);
@@ -395,6 +397,15 @@ window.__ModuleLoader__.load({
       const current = live.find((card) => card.key === selected);
       const inputText = content?.input?.text ?? '';
       const answerText = content?.answer?.text ?? '';
+      pageRef.current = {
+        label: current === undefined ? '' : current.label,
+        phase: states?.[selected]?.phase ?? 'idle',
+        ago: states?.[selected]?.phase === 'idle' && agoText(states?.[selected]?.updatedAt, Date.now()) !== ''
+          ? agoText(states[selected].updatedAt, Date.now())
+          : '',
+        input: inputText,
+        answer: answerText,
+      };
 
       if (!supported) {
         return h('div', { key: 'live-unsupported', className: 'dshSplitWs_live dshSplitWs_liveIdle' },
@@ -464,7 +475,20 @@ window.__ModuleLoader__.load({
           'data-dir': turn.dir === 'reverse' ? 'reverse' : 'forward',
           'aria-hidden': 'true',
         },
-          h('div', { key: 'sheet', className: 'dshSplitWs_turnSheet' }),
+          h('div', { key: 'sheet', className: 'dshSplitWs_turnSheet' },
+            h('div', { key: 'inner', className: 'dshSplitWs_turnInner' },
+              h('div', { key: 'head', className: 'dshSplitWs_liveHead' },
+                h('span', { key: 'name', className: 'dshSplitWs_liveTitle' }, turn.label),
+                h('span', { key: 'phase', className: 'dshSplitWs_livePhase', 'data-phase': turn.phase },
+                  phaseText(turn.phase, t) + (turn.ago === '' ? '' : ' · ' + turn.ago))),
+              h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
+                h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
+                h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(turn.input)))),
+              h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
+                h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
+                h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+                  h('div', { className: 'dshSplitWs_md' }, renderMarkdown(turn.answer)))))),
           h('div', { key: 'fold', className: 'dshSplitWs_turnFold' })),
         h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
     }

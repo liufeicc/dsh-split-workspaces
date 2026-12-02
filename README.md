@@ -236,8 +236,8 @@ permission.
 - **See the content**: click a card to open that session in a floating window — draggable,
   accepting input, and leaving the design canvas in place.
 - **Right rail: notes + activity**: the canvas has a right column (hidden on narrow screens,
-  collapsible from the header, width adjustable by dragging its left edge and remembered in the
-  browser). The top half is a shared sticky-note wall — notes look
+  collapsible from the header; drag its left edge to resize the width and the divider between the two
+  panes to resize their heights, both remembered in the browser). The top half is a shared sticky-note wall — notes look
   like real paper (colour, tape, folded corner, slight tilt), edited in place (Esc cancels,
   Ctrl+Enter saves), four paper colours, copy-to-clipboard, up to 500 characters, stored in
   `storages/pane_notes.json`. The bottom half is an activity feed of the latest 50

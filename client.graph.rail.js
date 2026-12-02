@@ -270,6 +270,24 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false);
       const sinceRef = useRef(0);
       const draftRef = useRef(null);
+      /**
+       * 便签区占整栏高度的比例（0.15 ~ 0.85）。
+       *
+       * 存比例而不是像素：用户拖动右栏宽度、或者窗口高度变化时，两栏的分配不会
+       * 突然变成「便签只剩一条缝」。记在 localStorage，刷新保持。
+       */
+      const [notesRatio, setNotesRatio] = useState(() => {
+        try {
+          const raw = Number(window.localStorage?.getItem('dsh.splitWorkspaces.railNotesRatio'));
+          return Number.isFinite(raw) && raw >= 0.15 && raw <= 0.85 ? raw : 0.5;
+        } catch {
+          return 0.5;
+        }
+      });
+      const notesRatioRef = useRef(notesRatio);
+      notesRatioRef.current = notesRatio;
+      const [splitting, setSplitting] = useState(false);
+      const railRef = useRef(null);
 
       /* 便签：挂载时读一次。 */
       useEffect(() => {
@@ -326,6 +344,41 @@ window.__ModuleLoader__.load({
         if (node !== null && node !== undefined) node.focus();
       }, [drafting]);
 
+      /** 上下拖动两栏之间的分隔条，改便签区高度（存比例）。 */
+      const beginSplit = useCallback((event) => {
+        if (event.button !== undefined && event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const box = railRef.current;
+        const total = box === null || box === undefined ? 0 : box.getBoundingClientRect().height;
+        if (!(total > 0)) return;
+        const startY = event.clientY;
+        const startRatio = notesRatioRef.current;
+        setSplitting(true);
+        document.body.style.cursor = 'row-resize';
+        document.body.style.userSelect = 'none';
+        const move = (moveEvent) => {
+          const next = Math.min(0.85, Math.max(0.15, startRatio + (moveEvent.clientY - startY) / total));
+          setNotesRatio(next);
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          window.removeEventListener('pointercancel', up);
+          setSplitting(false);
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+          try {
+            window.localStorage?.setItem('dsh.splitWorkspaces.railNotesRatio', String(notesRatioRef.current));
+          } catch {
+            /* 隐私模式下写不进去，忽略 */
+          }
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+      }, []);
+
       const create = async () => {
         const text = draft.trim();
         if (busy || text === '') return;
@@ -364,8 +417,12 @@ window.__ModuleLoader__.load({
 
       const rows = feed.slice().reverse();
 
-      return h('aside', { key: 'rail', className: 'dshSplitWs_rail' },
-        h('div', { key: 'notes', className: 'dshSplitWs_railSection dshSplitWs_railNotes' },
+      return h('aside', { key: 'rail', ref: railRef, className: 'dshSplitWs_rail' },
+        h('div', {
+          key: 'notes',
+          className: 'dshSplitWs_railSection dshSplitWs_railNotes',
+          style: { flex: '0 0 ' + String(Math.round(notesRatio * 100)) + '%' },
+        },
           h('div', { key: 'head', className: 'dshSplitWs_railHead' },
             h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.notesTitle')),
             h('span', { key: 'count', className: 'dshSplitWs_railCount' }, String((notes ?? []).length)),
@@ -430,6 +487,15 @@ window.__ModuleLoader__.load({
                     onUpdated: (next) => setNotes((current) => (current ?? []).map((item) => (item.id === next.id ? next : item))),
                     onDeleted: (id) => setNotes((current) => (current ?? []).filter((item) => item.id !== id)),
                   })))),
+        /* 上下分栏的分隔条：拖动改高度；拖到 15%/85% 就停住。 */
+        h('div', {
+          key: 'split',
+          className: splitting ? 'dshSplitWs_railSplit dshSplitWs_railSplitActive' : 'dshSplitWs_railSplit',
+          role: 'separator',
+          'aria-orientation': 'horizontal',
+          title: t('graph.rail.dragHeight'),
+          onPointerDown: beginSplit,
+        }),
         h('div', { key: 'feed', className: 'dshSplitWs_railSection dshSplitWs_railFeed' },
           h('div', { key: 'head', className: 'dshSplitWs_railHead' },
             h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.feedTitle')),

@@ -6,8 +6,8 @@
  * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
  * 重新拉取带 `immutable` 缓存的旧 chunk。
  *
- * 2026-12-02：构建标记推到 2026-12-02be（默认视图：layout 服务取值加 ctx.get 兜底，
- * 每次尝试写一条 console.info/warn，便于从桌面版日志定位）。
+ * 2026-12-02：构建标记推到 2026-12-02bf（默认视图：把 layout 加进 inject 声明，
+ * 不再直接读 ctx.layout —— Cordis 里读未声明服务会抛 without inject）。
  *
  * 上一版（2026-12-01c）只改了调用点，真正的裁剪发生在 `client.layout.js` 的
  * `restore()` 里，所以画布仍然变空；这一版把两处都改掉。
@@ -906,47 +906,35 @@ window.__ModuleLoader__.load({
       /*
        * 默认进入「任务分派」：面板注册完之后主动选中一次，刷新/启动后直接落在这里。
        *
-       * 为什么放一个 60ms 的延时：main 插槽的注册在下一个 effect 里完成，
-       * `selectPanel` 会校验面板是否存在，抢跑会抛异常。插件没启用时这段代码
-       * 根本不会执行，所以"没开插件就保持原来的界面"是自然成立的，不需要额外判断。
-       */
-      /*
-       * 默认进入「任务分派」：面板注册完之后主动选中一次，刷新/启动后直接落在这里。
+       * 三个关键点：
+       *   1. 服务必须声明在 inject 里 —— Cordis 里读未声明的服务属性会直接抛
+       *      "cannot get property ... without inject"（踩过）；
+       *   2. 取值只走 ctx.get('layout')，并整段包 try/catch，异常不冒成 uncaught；
+       *   3. 首屏顺序不保证，所以一秒内重试 4 次；已经在本面板就停。
        *
-       * 为什么要试多次：首屏的加载顺序不保证 —— main 插槽可能还没注册完
-       * （`selectPanel` 会校验并抛错），也可能稍后有一次会话导航把它重置回对话。
-       * 这里在一秒内重试几次，一旦发现当前已经是本面板就停下。
-       *
-       * 插件没启用时这段代码不会执行，所以"没开插件保持原界面"是自然成立的。
+       * 插件没启用时这段代码不会执行，界面保持原样。
        */
       ctx.effect(() => {
         const attempts = [60, 200, 500, 1000];
         const timers = attempts.map((delay) => setTimeout(() => {
-          /* 服务可能还没 provide：先试 ctx.layout，再退回 ctx.get('layout')。 */
-          const layout = ctx.layout !== undefined && ctx.layout !== null
-            ? ctx.layout
-            : (typeof ctx.get === 'function' ? ctx.get('layout') : undefined);
-          if (layout === undefined || layout === null || typeof layout.selectPanel !== 'function') {
-            console.info('[split-workspaces] 默认视图：layout 服务不可用', String(delay));
-            return;
-          }
-          let active;
           try {
-            active = layout.panelInfo === undefined || layout.panelInfo === null
-              ? undefined
-              : (typeof layout.panelInfo.getSnapshot === 'function'
-                ? layout.panelInfo.getSnapshot().activePanelId
-                : layout.panelInfo.activePanelId);
-          } catch {
-            active = undefined;
-          }
-          if (active === PANEL_ID) {
-            console.info('[split-workspaces] 默认视图：已在任务分派', String(delay));
-            return;
-          }
-          try {
+            const layout = typeof ctx.get === 'function' ? ctx.get('layout') : undefined;
+            if (layout === undefined || layout === null || typeof layout.selectPanel !== 'function') {
+              console.warn('[split-workspaces] 默认视图：layout 服务不可用', String(delay));
+              return;
+            }
+            let active;
+            try {
+              active = layout.panelInfo === undefined || layout.panelInfo === null
+                ? undefined
+                : (typeof layout.panelInfo.getSnapshot === 'function'
+                  ? layout.panelInfo.getSnapshot().activePanelId
+                  : layout.panelInfo.activePanelId);
+            } catch {
+              active = undefined;
+            }
+            if (active === PANEL_ID) return;
             layout.selectPanel(PANEL_ID);
-            console.info('[split-workspaces] 默认视图：已切换', String(delay), '原值=', String(active));
           } catch (reason) {
             console.warn('[split-workspaces] 默认视图切换失败：',
               reason instanceof Error ? reason.message : String(reason));
@@ -995,7 +983,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'remote', 'remote.agentPresets'],
+      inject: ['slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'remote', 'remote.agentPresets', 'layout'],
       apply,
       /** 离线契约测试用的入口：`chunks` 解析出各代码块，其余是可直接断言的对象。 */
       test: {

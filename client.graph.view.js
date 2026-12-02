@@ -1721,6 +1721,8 @@ window.__ModuleLoader__.load({
                   key: 'rail',
                   actions,
                   t,
+                  cards: cardList,
+                  live: props.live,
                   collapsed: railCollapsed,
                   onToggle: () => setRailCollapsed((value) => !value),
                 }))

@@ -29,7 +29,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道 —— 之前「刷新后箭头没了」查了两轮，卡住的
      * 正是「无法确认浏览器到底加载了哪一版」。
      */
-    const CLIENT_BUILD = '2026-12-02j';
+    const CLIENT_BUILD = '2026-12-02k';
 
     /** 把一个裸可观察源的 subscribe 包成 uSES 需要的稳定函数。 */
     function subscribeTo(source) {
@@ -62,11 +62,12 @@ window.__ModuleLoader__.load({
      * @param deps.views - 会话视图块（`createPaneBody`：带视图标签栏的窗格主体）。
      * @param deps.viewTabs - 会话视图清单源（入口块用 `createViewTabs` 建好）。
      */
-    function createView({ css, cx, errorText, model, menu, pane, graph, graphRail, views, fx, viewTabs }) {
+    function createView({ css, cx, errorText, model, menu, pane, graph, graphRail, graphLive, views, fx, viewTabs }) {
       const { Popover, MenuItem } = menu;
       // 设计模式画布：只画卡片和箭头，校验与布局都在 `client.graph.model.js` 里算好。
       const { GraphBoard } = graph;
       const { GraphRail } = graphRail;
+      const { GraphLive } = graphLive;
       // 窗格块同时给出「把光标送进某个窗格的输入框」这件事：键盘切窗格与窗格被点亮
       // 两条路用的是同一份实现，只有一份「找不到输入框 / 宿主不可编辑就放手」的守卫。
       const { PaneFrame, focusPaneInput } = pane;
@@ -1641,6 +1642,7 @@ window.__ModuleLoader__.load({
 
         const graphBoard = h(GraphBoard, {
           rail: GraphRail,
+          live: GraphLive,
           key: 'graph',
           cards: graphCards,
           states: cardStates,

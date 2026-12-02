@@ -278,7 +278,7 @@ window.__ModuleLoader__.load({
      * @returns 元素。
      */
     function GraphRail(props) {
-      const { actions, t, collapsed, onToggle } = props;
+      const { actions, t, collapsed, onToggle, cards, live } = props;
       const [notes, setNotes] = useState(null);
       const [failure, setFailure] = useState('');
       const [feed, setFeed] = useState([]);
@@ -552,7 +552,39 @@ window.__ModuleLoader__.load({
           title: t('graph.rail.dragHeight'),
           onPointerDown: beginSplit,
         }),
-        h('div', { key: 'feed', className: 'dshSplitWs_railSection dshSplitWs_railFeed' },
+        /*
+         * 下栏优先渲染实时面板（卡片条 + 输入/回答）；没有活跃会话时，
+         * 实时面板会把 `fallback`（就是下面这块活动流）显示出来，避免空着。
+         */
+        typeof live === 'function'
+          ? h(live, {
+              key: 'live',
+              actions,
+              cards: cards ?? [],
+              t,
+              fallback: h('div', { key: 'feed-fallback', className: 'dshSplitWs_railSection dshSplitWs_railFeed' },
+                h('div', { key: 'head', className: 'dshSplitWs_railHead' },
+                  h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.feedTitle')),
+                  h('span', { key: 'count', className: 'dshSplitWs_railCount' }, String(rows.length))),
+                rows.length === 0
+                  ? h('div', { key: 'empty', className: 'dshSplitWs_railEmpty' }, t('graph.rail.feedEmpty'))
+                  : h('div', { key: 'list', className: 'dshSplitWs_railFeedList' },
+                      rows.map((event) => {
+                        const described = describeActivity(event, titleOf, t);
+                        return h('button', {
+                          key: String(event.seq),
+                          type: 'button',
+                          className: 'dshSplitWs_railFeedRow',
+                          'data-tone': described.tone,
+                          title: t('graph.rail.feedOpen'),
+                          onClick: () => actions.openFloating(event.target),
+                        },
+                          h('span', { key: 'dot', className: 'dshSplitWs_railFeedDot', 'aria-hidden': 'true' }),
+                          h('span', { key: 'time', className: 'dshSplitWs_railFeedTime' }, clockOf(event.at)),
+                          h('span', { key: 'text', className: 'dshSplitWs_railFeedText' }, described.text));
+                      }))),
+            })
+          : h('div', { key: 'feed', className: 'dshSplitWs_railSection dshSplitWs_railFeed' },
           h('div', { key: 'head', className: 'dshSplitWs_railHead' },
             h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.feedTitle')),
             h('span', { key: 'count', className: 'dshSplitWs_railCount' }, String(rows.length))),

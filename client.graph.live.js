@@ -1,0 +1,249 @@
+/**
+ * 画布右下「实时面板」：一排会话小卡片 + 输入区 + 回答区。
+ *
+ * ## 布局规则（用户定的）
+ *
+ *   - 顶部：**只显示活跃会话**的小卡片，固定宽度，单行横向滚动；
+ *   - 哪个会话收到或产出了新内容，就自动滚过去并选中它；
+ *   - 鼠标移到内容区时**停止自动跟随**（你正在读，不要被抢走）；
+ *   - 下面是两大块：上面是输入（它收到了什么），下面是回答（它说了什么）；
+ *   - 回答**只在完整收到后**一次性显示，不做流式半截文本。
+ *
+ * ## 为什么只显示活跃会话
+ *
+ * 空闲会话没有输入输出可看，占着位置反而让卡片条要横向滚很久。它一旦开始跑，
+ * 下一次轮询就会出现在条上。
+ *
+ * @module @local/dsh-split-workspaces/client.graph.live
+ */
+
+window.__ModuleLoader__.load({
+  id: '@local/dsh-split-workspaces/client.graph.live.js',
+  factory(require) {
+    const React = require('react');
+    const { useCallback, useEffect, useMemo, useRef, useState } = React;
+    const h = React.createElement;
+
+    /** 状态轮询间隔（毫秒）。 */
+    const POLL_MS = 1500;
+
+    /** 卡片条上认为「活跃」的阶段。 */
+    const ACTIVE_PHASES = new Set(['running', 'blocked', 'paused']);
+
+    /**
+     * 从状态表里挑出要显示的会话。
+     *
+     * @param cards - 画布卡片 `[{ id, label }]`。
+     * @param states - `{ [id]: { phase } }`。
+     * @returns 活跃会话数组，保持画布顺序。
+     */
+    function activeCards(cards, states) {
+      if (!Array.isArray(cards)) return [];
+      return cards.filter((card) => {
+        const state = states === null || states === undefined ? undefined : states[card.id];
+        return state !== undefined && ACTIVE_PHASES.has(state.phase);
+      });
+    }
+
+    /**
+     * 找出这一轮里「最后发生变化」的会话。
+     *
+     * 用 Host 给的 `updatedAt` 比较，而不是数组顺序：同一轮可能有两个会话都有更新，
+     * 应该跟随真正更晚的那个。
+     *
+     * @param previous - 上一次的状态表。
+     * @param next - 这一次的状态表。
+     * @param cards - 画布卡片。
+     * @returns 会话 id；没有变化时返回空串。
+     */
+    function latestChange(previous, next, cards) {
+      let best = '';
+      let bestAt = -Infinity;
+      for (const card of Array.isArray(cards) ? cards : []) {
+        const before = previous === null || previous === undefined ? undefined : previous[card.id];
+        const after = next === null || next === undefined ? undefined : next[card.id];
+        if (after === undefined) continue;
+        const beforeRevision = before === undefined ? -1 : before.revision;
+        if (after.revision === beforeRevision) continue;
+        const at = Number.isFinite(after.updatedAt) ? after.updatedAt : 0;
+        if (at >= bestAt) {
+          bestAt = at;
+          best = card.id;
+        }
+      }
+      return best;
+    }
+
+    /**
+     * 一行的阶段文字。
+     *
+     * @param phase - 阶段。
+     * @param t - 词典函数。
+     * @returns 文案。
+     */
+    function phaseText(phase, t) {
+      if (phase === 'running') return t('graph.live.running');
+      if (phase === 'blocked') return t('graph.live.blocked');
+      if (phase === 'paused') return t('graph.live.paused');
+      return t('graph.live.idle');
+    }
+
+    /**
+     * 实时面板。
+     *
+     * @param props - `{ actions, cards, t }`。
+     * @returns 元素。
+     */
+    function GraphLive(props) {
+      const { actions, cards, t, fallback } = props;
+      const [states, setStates] = useState(null);
+      const [selected, setSelected] = useState('');
+      const [content, setContent] = useState(null);
+      const [failure, setFailure] = useState('');
+      const followingRef = useRef(true);
+      const statesRef = useRef(null);
+      const stripRef = useRef(null);
+      const contentRef = useRef(null);
+      const chipRefs = useRef(new Map());
+
+      const ids = useMemo(() => (Array.isArray(cards) ? cards.map((card) => card.id) : []), [cards]);
+
+      /* 状态轮询：拿到后选出「最后变化」的会话并跟随。 */
+      useEffect(() => {
+        let alive = true;
+        let timer = null;
+        const pull = () => {
+          void Promise.resolve(actions.readCardStates(ids))
+            .then((result) => {
+              if (!alive) return;
+              if (result === undefined || result === null || result.ok !== true) {
+                setFailure(result !== undefined && result !== null && typeof result.reason === 'string' ? result.reason : '');
+                return;
+              }
+              const next = result.value?.cards ?? {};
+              const changed = latestChange(statesRef.current, next, cards);
+              statesRef.current = next;
+              setStates(next);
+              setFailure('');
+              if (changed !== '' && followingRef.current) setSelected(changed);
+            })
+            .catch(() => undefined)
+            .finally(() => {
+              if (alive) timer = setTimeout(pull, POLL_MS);
+            });
+        };
+        pull();
+        return () => {
+          alive = false;
+          if (timer !== null) clearTimeout(timer);
+        };
+      }, [actions, ids, cards]);
+
+      /* 选中的会话如果掉出活跃列表，退回第一个活跃会话。 */
+      const live = activeCards(cards, states);
+      useEffect(() => {
+        if (live.length === 0) {
+          setSelected('');
+          return;
+        }
+        if (selected === '' || !live.some((card) => card.id === selected)) setSelected(live[0].id);
+      }, [live, selected]);
+
+      /* 选中会话的内容：跟着 revision 变才重新拉。 */
+      const revision = selected === '' || states === null ? 0 : (states[selected]?.revision ?? 0);
+      useEffect(() => {
+        if (selected === '') {
+          setContent(null);
+          return;
+        }
+        let alive = true;
+        void Promise.resolve(actions.readSessionContent(selected))
+          .then((result) => {
+            if (!alive) return;
+            if (result !== undefined && result !== null && result.ok === true) {
+              setContent(result.value?.content ?? null);
+            }
+          })
+          .catch(() => undefined);
+        return () => { alive = false; };
+      }, [actions, selected, revision]);
+
+      /* 选中卡片的横向滚动：只滚卡片条，不滚页面。 */
+      useEffect(() => {
+        if (selected === '') return;
+        const chip = chipRefs.current.get(selected);
+        if (chip === undefined || chip === null) return;
+        chip.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+      }, [selected]);
+
+      /** 鼠标进内容区就停止跟随；离开恢复。 */
+      const onEnterContent = useCallback(() => { followingRef.current = false; }, []);
+      const onLeaveContent = useCallback(() => { followingRef.current = true; }, []);
+
+      const current = live.find((card) => card.id === selected);
+      const inputText = content?.input?.text ?? '';
+      const answerText = content?.answer?.text ?? '';
+
+      /*
+       * 没有活跃会话时，把调用方给的「最近事件」当作兜底内容显示，
+       * 而不是留一块空白。
+       */
+      if (live.length === 0) {
+        return h('div', { key: 'live-idle', className: 'dshSplitWs_live dshSplitWs_liveIdle' },
+          fallback === undefined || fallback === null
+            ? h('div', { key: 'empty', className: 'dshSplitWs_liveEmpty' }, t('graph.live.empty'))
+            : fallback);
+      }
+
+      return h('div', { className: 'dshSplitWs_live' },
+        h('div', { key: 'strip', className: 'dshSplitWs_liveStrip', ref: stripRef },
+          live.map((card) => h('button', {
+            key: card.id,
+            type: 'button',
+            ref: (node) => {
+              if (node === null || node === undefined) chipRefs.current.delete(card.id);
+              else chipRefs.current.set(card.id, node);
+            },
+            className: 'dshSplitWs_liveChip',
+            'data-phase': states?.[card.id]?.phase ?? 'idle',
+            'data-active': card.id === selected ? 'true' : undefined,
+            title: card.label,
+            onClick: () => {
+              setSelected(card.id);
+              followingRef.current = true;
+            },
+          },
+            h('span', { key: 'dot', className: 'dshSplitWs_liveDot', 'aria-hidden': 'true' }),
+            h('span', { key: 'name', className: 'dshSplitWs_liveName' }, card.label)))),
+        failure === '' ? null : h('div', { key: 'fail', className: 'dshSplitWs_liveError' }, failure),
+        h('div', {
+          key: 'body',
+          className: 'dshSplitWs_liveBody',
+          ref: contentRef,
+          onMouseEnter: onEnterContent,
+          onMouseLeave: onLeaveContent,
+        },
+          h('div', { key: 'head', className: 'dshSplitWs_liveHead' },
+            h('span', { key: 'name', className: 'dshSplitWs_liveTitle' }, current === undefined ? '' : current.label),
+            h('span', {
+              key: 'phase',
+              className: 'dshSplitWs_livePhase',
+              'data-phase': states?.[selected]?.phase ?? 'idle',
+            }, phaseText(states?.[selected]?.phase, t))),
+          h('div', { key: 'input', className: 'dshSplitWs_livePane dshSplitWs_liveInput' },
+            h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.input')),
+            h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+              inputText === ''
+                ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noInput'))
+                : inputText)),
+          h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
+            h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
+            h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+              answerText === ''
+                ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noAnswer'))
+                : answerText))));
+    }
+
+    return { GraphLive, activeCards, latestChange, phaseText, POLL_MS };
+  },
+});

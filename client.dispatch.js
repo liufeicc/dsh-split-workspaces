@@ -83,6 +83,8 @@ window.__ModuleLoader__.load({
       descriptorFor('readWorkNotes', 'PaneWorkNotesReadRequest'),
       descriptorFor('setWorkNote', 'PaneWorkNoteSetRequest'),
       descriptorFor('removeWorkNote', 'PaneWorkNoteRemoveRequest'),
+      descriptorFor('readCardStates', 'PaneCardStatesReadRequest'),
+      descriptorFor('readSessionContent', 'PaneSessionContentReadRequest'),
       descriptorNoArgs('listNotes'),
       descriptorFor('addNote', 'PaneNoteAddRequest'),
       descriptorFor('updateNote', 'PaneNoteUpdateRequest'),
@@ -301,6 +303,33 @@ window.__ModuleLoader__.load({
        * @param request - 发给 Host 的参数。
        * @returns `{ ok: true, note? }` 或 `{ ok: false, reason }`。
        */
+      /**
+       * 只读类方法的通用调用：等挂载 → 调用 → 拆 `{ ok, value }`。
+       *
+       * @param method - 宿主服务上的方法名。
+       * @param request - 参数对象。
+       * @returns `{ ok: true, value }` 或 `{ ok: false, reason }`。
+       */
+      async function callDirect(method, request) {
+        let service;
+        try {
+          service = await waitForService(getService);
+        } catch (reason) {
+          return { ok: false, reason: errorText(reason) };
+        }
+        if (service === undefined || service === null) return { ok: false, reason: 'notMounted' };
+        try {
+          const result = await service[method](request);
+          if (result === undefined || result === null) return { ok: false, reason: 'notMounted' };
+          if (!result.ok) {
+            return { ok: false, reason: result.error === undefined || result.error === null ? method + ' failed' : result.error.message };
+          }
+          return { ok: true, value: result.value };
+        } catch (reason) {
+          return { ok: false, reason: errorText(reason) };
+        }
+      }
+
       async function callNote(method, request) {
         let service;
         try {
@@ -564,6 +593,26 @@ window.__ModuleLoader__.load({
           } catch (reason) {
             return { ok: false, reason: errorText(reason) };
           }
+        },
+
+        /**
+         * 卡片条要的轻量状态。
+         *
+         * @param sessionIds - 画布上的会话 id 数组。
+         * @returns `{ ok: true, cards }` 或 `{ ok: false, reason }`。
+         */
+        async readCardStates(sessionIds) {
+          return callDirect('readCardStates', { sessionIds });
+        },
+
+        /**
+         * 某个会话最近一次的输入与回答。
+         *
+         * @param sessionId - 会话 id。
+         * @returns `{ ok: true, content }` 或 `{ ok: false, reason }`。
+         */
+        async readSessionContent(sessionId) {
+          return callDirect('readSessionContent', { sessionId });
         },
 
         /**

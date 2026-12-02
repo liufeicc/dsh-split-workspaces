@@ -25,6 +25,7 @@ import { loadLayoutFile, saveLayoutFile } from './host.layout.js';
 import { loadTargets, saveTargets } from './host.targets.js';
 import { appendActivity, loadActivity, saveActivity } from './host.activity.js';
 import { addNote, loadNotes, removeNote, saveNotes, updateNote } from './host.notes.js';
+import { readCardStates, readSessionContent } from './host.states.js';
 import { WORK_NOTE_MAX_CHARS, loadWorkNotes, saveWorkNotes } from './host.worknotes.js';
 import { classifyGoal } from './host.goal-state.js';
 
@@ -391,6 +392,26 @@ export class PaneDispatchService {
       events: this.activity.events.filter((event) => event.seq > since),
       latest: this.activity.seq,
     };
+  }
+
+  /**
+   * 卡片条要的轻量状态：谁在跑、什么阶段、surface 到哪个节点。
+   *
+   * @param request - `{ sessionIds: string[] }`。
+   * @returns `{ ok: true, cards }`。
+   */
+  readCardStates(request) {
+    return readCardStates(this.ctx, request);
+  }
+
+  /**
+   * 某个会话最近一次的输入与回答（大文本，按需取）。
+   *
+   * @param request - `{ sessionId }`。
+   * @returns `{ ok: true, content }`。
+   */
+  readSessionContent(request) {
+    return readSessionContent(this.ctx, request);
   }
 
   /**

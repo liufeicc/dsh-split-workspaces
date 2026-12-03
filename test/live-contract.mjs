@@ -193,7 +193,13 @@ function fakeCtx(registry, goals) {
   /* 合上/打开：封面层 + 记忆开关 */
   /* 回答区要自动贴底：关键结论通常在最后 */
   check('回答区自动滚到底部',
-    liveSource.includes("ref: answerRef") && liveSource.includes('element.scrollTop = element.scrollHeight'));
+    liveSource.includes('ref: answerRef') && liveSource.includes('element.scrollTop = element.scrollHeight'));
+  /*
+   * 踩过：effect 的依赖数组在渲染期求值，插在 answerText 定义之前会 TDZ
+   * （Cannot access 'answerText' before initialization），整个面板白掉。
+   */
+  check('自动滚动的 effect 在 answerText 定义之后',
+    liveSource.indexOf('const answerText') < liveSource.indexOf('element.scrollTop = element.scrollHeight'));
 
   check('有合上/打开按钮和封面层',
     liveSource.includes("className: 'dshSplitWs_liveFold'") && liveSource.includes("className: 'dshSplitWs_liveCover'"));

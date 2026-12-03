@@ -474,15 +474,6 @@ window.__ModuleLoader__.load({
       }, [actions, selected, revision, supported, closed]);
 
 
-      /*
-       * 回答区自动滚到底部：只在这段文字真的变了（或换了会话）时滚，
-       * 不在每次轮询重渲染时滚 —— 否则你往上翻看历史会被反复拽回去。
-       */
-      useEffect(() => {
-        const element = answerRef.current;
-        if (element !== null && element !== undefined) element.scrollTop = element.scrollHeight;
-      }, [answerText, selected]);
-
       /** 鼠标进内容区就停止跟随；离开恢复。 */
       const onEnterContent = useCallback(() => { followingRef.current = false; }, []);
       const onLeaveContent = useCallback(() => { followingRef.current = true; }, []);
@@ -499,6 +490,15 @@ window.__ModuleLoader__.load({
         input: inputText,
         answer: answerText,
       };
+
+      /*
+       * 回答区自动滚到底部：只在这段文字真的变了（或换了会话）时滚，
+       * 不在每次轮询重渲染时滚 —— 否则你往上翻看历史会被反复拽回去。
+       */
+      useEffect(() => {
+        const element = answerRef.current;
+        if (element !== null && element !== undefined) element.scrollTop = element.scrollHeight;
+      }, [answerText, selected]);
 
       if (!supported) {
         return h('div', { key: 'live-unsupported', className: 'dshSplitWs_live dshSplitWs_liveIdle' },

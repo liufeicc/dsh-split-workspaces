@@ -191,6 +191,10 @@ function fakeCtx(registry, goals) {
   check('body 的 key 跟着会话变', liveSource.includes("key: 'body-' + selected"));
   /* 一次翻页没结束又来新更新时要排队，不能打断当前动画 */
   /* 合上/打开：封面层 + 记忆开关 */
+  /* 回答区要自动贴底：关键结论通常在最后 */
+  check('回答区自动滚到底部',
+    liveSource.includes("ref: answerRef") && liveSource.includes('element.scrollTop = element.scrollHeight'));
+
   check('有合上/打开按钮和封面层',
     liveSource.includes("className: 'dshSplitWs_liveFold'") && liveSource.includes("className: 'dshSplitWs_liveCover'"));
   check('合上状态会被记住', liveSource.includes("'dsh.splitWorkspaces.liveClosed'"));

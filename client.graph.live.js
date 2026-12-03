@@ -330,6 +330,8 @@ window.__ModuleLoader__.load({
       const followingRef = useRef(true);
       const statesRef = useRef(null);
       const contentRef = useRef(null);
+      /* 回答区容器：内容变化后自动滚到底部（关键结论通常在最后）。 */
+      const answerRef = useRef(null);
 
       /**
        * 开始一次翻页：盖旧页 + 切会话在同一批更新里完成，动画结束后处理队列。
@@ -472,6 +474,15 @@ window.__ModuleLoader__.load({
       }, [actions, selected, revision, supported, closed]);
 
 
+      /*
+       * 回答区自动滚到底部：只在这段文字真的变了（或换了会话）时滚，
+       * 不在每次轮询重渲染时滚 —— 否则你往上翻看历史会被反复拽回去。
+       */
+      useEffect(() => {
+        const element = answerRef.current;
+        if (element !== null && element !== undefined) element.scrollTop = element.scrollHeight;
+      }, [answerText, selected]);
+
       /** 鼠标进内容区就停止跟随；离开恢复。 */
       const onEnterContent = useCallback(() => { followingRef.current = false; }, []);
       const onLeaveContent = useCallback(() => { followingRef.current = true; }, []);
@@ -553,7 +564,7 @@ window.__ModuleLoader__.load({
                 : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(inputText))))),
           h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
             h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
-            h('div', { key: 'text', className: 'dshSplitWs_liveText' },
+            h('div', { key: 'text', className: 'dshSplitWs_liveText', ref: answerRef },
               answerText === ''
                 ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noAnswer'))
                 : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(answerText)))))),

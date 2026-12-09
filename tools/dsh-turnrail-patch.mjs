@@ -102,8 +102,18 @@ ${anchor}`;
 			const latestTurn = order.length === 0 ? void 0 : nodeTurn(nodeStore.get(order[order.length - 1]));
 			const visibleTurn = pinnedTurn !== void 0 ? pinnedTurn : latestTurn;
 			const singleTurn = turnRailBridge?.isPane?.(sessionId) === true && visibleTurn !== void 0;
+			/*
+			 * 单轮过滤直接过滤 entries（含分组），而不是从 order 重建节点列表。
+			 * 平台把「过程」折叠成 group 行；重建节点会让每一步都单独展开，
+			 * 看起来就是「命令和思考变成多行」。
+			 */
+			const groupedStore = useConversation((snapshot) => snapshot?.views?.grouped?.("chat") ?? null);
 			const singleTurnEntries = singleTurn
-				? order.filter((key) => nodeTurn(nodeStore.get(key)) === visibleTurn).map((key) => ({ kind: "node", key }))
+				? entries.filter((entry) => {
+					if (entry.kind === "node") return nodeTurn(nodeStore.get(entry.key)) === visibleTurn;
+					const members = groupedStore?.groupSource?.(entry.key)?.getSnapshot?.()?.members ?? [];
+					return members.some((member) => nodeTurn(nodeStore.get(member.key)) === visibleTurn);
+				})
 				: entries;
 			const flowEntries = singleTurn && singleTurnEntries.length === 0 ? entries : singleTurnEntries;
 			${anchor}`;

@@ -93,7 +93,11 @@ ${anchor}`;
    */
   const flowMarker = 'children: renderSlot("conversation.chat.flow", {';
   const singleTurnBlock = `const turnRailBridge = typeof window === "undefined" ? void 0 : window.__dshTurnRailBridge;
-			const selectedTurn = turnRailBridge?.getSelected?.(sessionId);
+			const selectedTurn = (0, react.useSyncExternalStore)(
+				turnRailBridge === void 0 ? () => () => {} : turnRailBridge.subscribe,
+				() => turnRailBridge?.getSelected?.(sessionId),
+				() => void 0
+			);
 			const singleTurn = turnRailBridge?.isPane?.(sessionId) === true && selectedTurn !== void 0;
 			const singleTurnEntries = singleTurn
 				? order.filter((key) => nodeTurn(nodeStore.get(key)) === selectedTurn).map((key) => ({ kind: "node", key }))

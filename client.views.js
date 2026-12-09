@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.views.js',
   factory(require) {
     const React = require('react');
-    const { useEffect, useMemo, useState, useSyncExternalStore } = React;
+    const { useEffect, useMemo, useRef, useState, useSyncExternalStore } = React;
     const h = React.createElement;
 
     /**
@@ -304,12 +304,30 @@ window.__ModuleLoader__.load({
          */
         const bridge = useMemo(() => ensureTurnRailBridge(), []);
         const [rail, setRail] = useState(null);
+        /* 每次桥通知都递增：选区变了但 rail 对象没变时，也要让 ChatView 重渲染。 */
+        const [, setRailTick] = useState(0);
+        /* 用户是否亲手点过方框；没有的话默认跟随最后一轮。 */
+        const chosenRef = useRef(false);
         useEffect(() => {
+          chosenRef.current = false;
           if (bridge === undefined || typeof props.sessionId !== 'string' || props.sessionId === '') {
             setRail(null);
             return undefined;
           }
-          const read = () => setRail(bridge.get(props.sessionId) ?? null);
+          const read = () => {
+            const api = bridge.get(props.sessionId) ?? null;
+            setRail(api);
+            setRailTick((value) => value + 1);
+            /*
+             * 默认只显示最后一轮：否则滚动时会把历史里的上一轮也带出来。
+             * 用户点过方框之后就不再自动跟随，避免抢走他的选择。
+             */
+            if (api !== null && Array.isArray(api.items) && api.items.length > 0 && !chosenRef.current
+              && typeof bridge.selectTurn === 'function') {
+              const last = api.items[api.items.length - 1].turn;
+              if (bridge.getSelected(props.sessionId) !== last) bridge.selectTurn(props.sessionId, last);
+            }
+          };
           read();
           /* 热更新时 window 上可能还留着旧版桥对象：方法不存在就跳过。 */
           if (typeof bridge.markPane === 'function') bridge.markPane(props.sessionId, true);
@@ -364,6 +382,7 @@ window.__ModuleLoader__.load({
                           item.anchor?.kind === 'unloaded' && css.turnRailMarkUnloaded,
                         ),
                         onClick: () => {
+                          chosenRef.current = true;
                           /* 再点一次当前轮：取消单轮过滤，回到完整列表。 */
                           const already = typeof bridge.getSelected === 'function'
                             && bridge.getSelected(props.sessionId) === item.turn;

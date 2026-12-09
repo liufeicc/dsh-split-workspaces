@@ -171,9 +171,9 @@ window.__ModuleLoader__.load({
       /* 选中的纸片：一条线从左往右「写」出来 */
       '.dshSplitWs_turnRailMarkSelected::before{animation:dshSplitWsWriteLine 1.3s ease-in-out infinite;transform-origin:left center}',
       /* 笔尖：一个小点在纸上从左移到右 */
-      '.dshSplitWs_turnRailMarkSelected::after{content:"";display:block;position:absolute;top:7px;left:2px;width:2px;height:2px;border-radius:1px;background:#1d3b47;border:0;animation:dshSplitWsWritePen 1.3s ease-in-out infinite}',
+      '.dshSplitWs_turnRailMarkSelected::after{content:"";display:block;position:absolute;top:5px;left:1px;width:4px;height:4px;border-radius:2px;background:#1d3b47;border:0;box-shadow:0 0 0 .5px rgba(29,59,71,.35);animation:dshSplitWsWritePen 1.3s ease-in-out infinite}',
       '@keyframes dshSplitWsWriteLine{0%{clip-path:inset(0 100% 0 0)}70%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 0)}}',
-      '@keyframes dshSplitWsWritePen{0%{transform:translateX(0)}70%{transform:translateX(8px)}100%{transform:translateX(8px)}}',
+      '@keyframes dshSplitWsWritePen{0%{transform:translateX(0)}70%{transform:translateX(7px)}100%{transform:translateX(7px)}}',
       '.dshSplitWs_paneViewTab{flex:none;position:relative;padding:6px 0 8px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}',
       '.dshSplitWs_paneViewTab:hover{color:var(--dsw-alias-label-primary)}',
       // 选中态与主对话 header 的标签一致：底部一条 2px 的主题强调色。

@@ -94,9 +94,11 @@ ${anchor}`;
   const flowMarker = 'children: renderSlot("conversation.chat.flow", {';
   const singleTurnBlock = `const turnRailBridge = typeof window === "undefined" ? void 0 : window.__dshTurnRailBridge;
 			const singleTurn = turnRailBridge?.isPane?.(sessionId) === true && scroll.activeTurn !== void 0;
-			const flowEntries = singleTurn
+			const singleTurnEntries = singleTurn
 				? order.filter((key) => nodeTurn(nodeStore.get(key)) === scroll.activeTurn).map((key) => ({ kind: "node", key }))
 				: entries;
+			/* 过滤不出任何节点时退回完整列表：宁可多显示，也不能整块空白。 */
+			const flowEntries = singleTurn && singleTurnEntries.length === 0 ? entries : singleTurnEntries;
 			${anchor}`;
 
   if (!patched.includes('entries: flowEntries,')) {

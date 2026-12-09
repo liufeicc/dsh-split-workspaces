@@ -292,10 +292,11 @@ window.__ModuleLoader__.load({
           }
           const read = () => setRail(bridge.get(props.sessionId) ?? null);
           read();
-          bridge.markPane(props.sessionId, true);
+          /* 热更新时 window 上可能还留着旧版桥对象：方法不存在就跳过。 */
+          if (typeof bridge.markPane === 'function') bridge.markPane(props.sessionId, true);
           const unsubscribe = bridge.subscribe(read);
           return () => {
-            bridge.markPane(props.sessionId, false);
+            if (typeof bridge.markPane === 'function') bridge.markPane(props.sessionId, false);
             unsubscribe();
           };
         }, [bridge, props.sessionId]);

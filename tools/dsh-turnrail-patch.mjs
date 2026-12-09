@@ -197,7 +197,12 @@ function main() {
   }
   if (mode === '--revert') {
     const backup = revertFromBackup(file);
-    console.log(backup === null ? '没有备份可还原' : '已还原自 ' + backup);
+    console.log(backup === null ? '没有骨架补丁备份可还原' : '桥补丁已还原自 ' + backup);
+    const controller = join(dshDir, CONTROLLER_RELATIVE);
+    if (existsSync(controller)) {
+      const windowBackup = revertController(controller);
+      console.log(windowBackup === null ? '没有历史窗口补丁备份' : '历史窗口补丁已还原自 ' + windowBackup);
+    }
     return;
   }
   if (mode !== '--apply') throw new Error('用法：--check | --apply | --revert');

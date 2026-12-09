@@ -93,16 +93,18 @@ ${anchor}`;
    */
   const flowMarker = 'children: renderSlot("conversation.chat.flow", {';
   const singleTurnBlock = `const turnRailBridge = typeof window === "undefined" ? void 0 : window.__dshTurnRailBridge;
-			const selectedTurn = (0, react.useSyncExternalStore)(
+			const pinnedTurn = (0, react.useSyncExternalStore)(
 				turnRailBridge === void 0 ? () => () => {} : turnRailBridge.subscribe,
 				() => turnRailBridge?.getSelected?.(sessionId),
 				() => void 0
 			);
-			const singleTurn = turnRailBridge?.isPane?.(sessionId) === true && selectedTurn !== void 0;
+			/* 没有手动固定时，自动跟随最新的那一轮：新消息一进来就能看到。 */
+			const latestTurn = order.length === 0 ? void 0 : nodeTurn(nodeStore.get(order[order.length - 1]));
+			const visibleTurn = pinnedTurn !== void 0 ? pinnedTurn : latestTurn;
+			const singleTurn = turnRailBridge?.isPane?.(sessionId) === true && visibleTurn !== void 0;
 			const singleTurnEntries = singleTurn
-				? order.filter((key) => nodeTurn(nodeStore.get(key)) === selectedTurn).map((key) => ({ kind: "node", key }))
+				? order.filter((key) => nodeTurn(nodeStore.get(key)) === visibleTurn).map((key) => ({ kind: "node", key }))
 				: entries;
-			/* 过滤不出任何节点时退回完整列表：宁可多显示，也不能整块空白。 */
 			const flowEntries = singleTurn && singleTurnEntries.length === 0 ? entries : singleTurnEntries;
 			${anchor}`;
 

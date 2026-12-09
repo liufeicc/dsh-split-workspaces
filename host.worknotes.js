@@ -31,6 +31,15 @@ import { dirname, join } from 'node:path';
 /** 工作说明的字符上限。 */
 export const WORK_NOTE_MAX_CHARS = 2000;
 
+/**
+ * 平时（说明没变）在尾部维护的一行短提醒。
+ *
+ * 为什么需要：全量说明注入后会留在原位置，长会话里离尾部越来越远，模型容易
+ * 「看不到」。以前的做法是每隔一段距离把整份说明搬到尾部（多写 450 字节）；
+ * 现在改成只搬一行短提醒，全量文本只在**说明变更时**写一次。
+ */
+export const SHORT_REMINDER_TEXT = '[工作说明] 继续遵守本会话已注入的长期工作说明（见前文）。';
+
 /** 清空时写入的占位文本：让模型知道旧说明已经失效，而不是继续遵守它。 */
 const CLEARED_TEXT = '[工作说明已清空，之前的工作说明不再生效。]';
 
@@ -79,8 +88,9 @@ export function loadWorkNotes() {
     if (row === null || typeof row !== 'object') continue;
     const text = typeof row.text === 'string' ? row.text.slice(0, WORK_NOTE_MAX_CHARS) : '';
     const messageId = typeof row.messageId === 'string' ? row.messageId : '';
+    const reminderId = typeof row.reminderId === 'string' ? row.reminderId : '';
     const updatedAt = Number.isFinite(row.updatedAt) ? row.updatedAt : 0;
-    notes.set(sessionId, { text, messageId, updatedAt });
+    notes.set(sessionId, { text, messageId, reminderId, updatedAt });
   }
   return notes;
 }
@@ -103,6 +113,7 @@ export function saveWorkNotes(notes) {
       rows[sessionId] = {
         text: typeof row.text === 'string' ? row.text : '',
         messageId: typeof row.messageId === 'string' ? row.messageId : '',
+        reminderId: typeof row.reminderId === 'string' ? row.reminderId : '',
         updatedAt: Number.isFinite(row.updatedAt) ? row.updatedAt : 0,
       };
     }
@@ -264,42 +275,62 @@ export function applyWorkNote(session, record) {
   if (session === undefined || session === null || record === undefined || record === null) return null;
   const desired = typeof record.text === 'string' ? record.text.trim() : '';
   const found = findWorkNoteNode(session, record.messageId);
+  const reminder = findWorkNoteNode(session, record.reminderId);
+
   if (desired === '') {
     /*
      * 清空：已经有一条旧说明时，用占位消息替换它，模型下一轮就知道旧规则失效；
-     * 没有旧说明时什么都不用做。已经在占位状态时不重复替换。
+     * 同时把短提醒清掉。已经在占位状态时不重复替换。
      */
-    if (found === null) return null;
-    if (nodeText(found.event) === CLEARED_TEXT) return null;
-    return appendWorkNote(session, CLEARED_TEXT, found.seq);
-  }
-  const formatted = formatWorkNote(desired);
-  if (found !== null) {
-    const current = nodeText(found.event);
-    if (current === formatted) {
-      /*
-       * 文本没变，但位置可能已经很旧：离尾部太远就重新写到尾部，让模型在最新一轮
-       * 请求里仍然能注意到它。这是「同一份说明」的搬移，不是新增内容。
-       */
-      const nodes = session.surface?.nodes;
-      const index = Array.isArray(nodes) ? nodes.indexOf(found.seq) : -1;
-      if (Array.isArray(nodes) && index >= 0 && nodes.length - index > REFRESH_DISTANCE) {
-        /*
-         * 注意：`surfaceOp: replace` 是**原地替换**，新节点落在旧节点的位置，不会搬到
-         * 尾部。所以这里分两步：先在尾部追加一条新的，再把旧节点替换成一条空消息。
-         *
-         * 空 user/message 是合法的，两个 LLM 适配器都会跳过空内容；它在 surface 里
-         * 只留一个不可见的占位，不会出现在模型请求里。
-         */
-        const moved = appendWorkNote(session, formatted, null);
-        tombstone(session, found.seq);
-        return moved;
-      }
-      return null;
+    const patch = {};
+    if (found !== null && nodeText(found.event) !== CLEARED_TEXT) {
+      const replaced = appendWorkNote(session, CLEARED_TEXT, found.seq);
+      patch.messageId = replaced.messageId;
+      patch.seq = replaced.seq;
     }
-    return appendWorkNote(session, formatted, found.seq);
+    if (reminder !== null) {
+      tombstone(session, reminder.seq);
+      patch.reminderId = '';
+    }
+    return Object.keys(patch).length === 0 ? null : patch;
   }
-  return appendWorkNote(session, formatted, null);
+
+  const formatted = formatWorkNote(desired);
+  if (found === null) {
+    const appended = appendWorkNote(session, formatted, null);
+    return {
+      messageId: appended.messageId,
+      seq: appended.seq,
+      reminderId: reminder === null ? undefined : '',
+    };
+  }
+
+  if (nodeText(found.event) !== formatted) {
+    /*
+     * 说明变更：原地替换全量文本；旧的短提醒已经过时，一并清掉
+     * （下一轮会按新文本重新维护）。
+     */
+    const replaced = appendWorkNote(session, formatted, found.seq);
+    const patch = { messageId: replaced.messageId, seq: replaced.seq };
+    if (reminder !== null) {
+      tombstone(session, reminder.seq);
+      patch.reminderId = '';
+    }
+    return patch;
+  }
+
+  /*
+   * 说明没变：不再搬移全量文本，只在尾部维护一行短提醒。
+   * 提醒本身离尾部足够近时不重复写，避免每个回合都往日志里追加。
+   */
+  const nodes = session.surface?.nodes;
+  if (Array.isArray(nodes) && reminder !== null) {
+    const index = nodes.indexOf(reminder.seq);
+    if (index >= 0 && nodes.length - index <= REFRESH_DISTANCE) return null;
+  }
+  const appended = appendWorkNote(session, SHORT_REMINDER_TEXT, null);
+  if (reminder !== null) tombstone(session, reminder.seq);
+  return { reminderId: appended.messageId, reminderSeq: appended.seq };
 }
 
 /**
@@ -321,7 +352,7 @@ export function installWorkNoteInjection(ctx, service) {
         const record = service.workNoteOf(sessionId);
         if (record !== undefined && record !== null) {
           const applied = applyWorkNote(session, record);
-          if (applied !== null) service.recordWorkNoteMessage(sessionId, applied.messageId);
+          if (applied !== null) service.recordWorkNoteMessage(sessionId, applied);
         }
       }
     } catch {

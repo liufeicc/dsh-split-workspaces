@@ -39,7 +39,7 @@ check('工作说明会落盘并在重启后读回',
 const session = Session.create('s-b', []);
 const first = applyWorkNote(session, service.workNoteOf('s-b'));
 check('首次注入会生成注入消息', first !== null && typeof first.messageId === 'string');
-if (first !== null) service.recordWorkNoteMessage('s-b', first.messageId);
+if (first !== null) service.recordWorkNoteMessage('s-b', first);
 const firstMessages = session.deriveMessages();
 check('模型消息里能看到工作说明前缀',
   firstMessages.some((message) => message.role === 'user'
@@ -56,7 +56,7 @@ check('注入消息带 work-note source 且 form 为 instructions',
 
 service.setWorkNote({ sessionId: 's-b', text: '新的规则' });
 const replaced = applyWorkNote(session, service.workNoteOf('s-b'));
-if (replaced !== null) service.recordWorkNoteMessage('s-b', replaced.messageId);
+if (replaced !== null) service.recordWorkNoteMessage('s-b', replaced);
 const replacedMessages = session.deriveMessages();
 check('修改后只保留最新一条工作说明',
   replaced !== null
@@ -67,7 +67,7 @@ check('修改后只保留最新一条工作说明',
 
 service.removeWorkNote({ sessionId: 's-b' });
 const cleared = applyWorkNote(session, service.workNoteOf('s-b'));
-if (cleared !== null) service.recordWorkNoteMessage('s-b', cleared.messageId);
+if (cleared !== null) service.recordWorkNoteMessage('s-b', cleared);
 const clearedMessages = session.deriveMessages();
 check('清空后写入占位消息，旧规则不再出现',
   cleared !== null
@@ -76,14 +76,14 @@ check('清空后写入占位消息，旧规则不再出现',
   JSON.stringify(clearedMessages));
 
 /*
- * 位置刷新：说明文本没变、但节点离尾部太远时，搬到尾部；否则模型在长会话里
- * 会「看不到」——内容在请求里，但注意力都在最新几条。
+ * 位置刷新：说明文本没变、但节点离尾部太远时，不再搬移全量文本，
+ * 只在尾部维护一行短提醒；全量说明原地不动。
  */
 {
   const far = Session.create('s-far', []);
   service.setWorkNote({ sessionId: 's-far', text: '位置刷新规则' });
   const firstNote = applyWorkNote(far, service.workNoteOf('s-far'));
-  if (firstNote !== null) service.recordWorkNoteMessage('s-far', firstNote.messageId);
+  if (firstNote !== null) service.recordWorkNoteMessage('s-far', firstNote);
   // 造 30 条普通消息，把说明挤到远处。
   for (let index = 0; index < 30; index += 1) {
     far.append('user/message', {
@@ -99,22 +99,34 @@ check('清空后写入占位消息，旧规则不再出现',
     beforeNodes.length - farIndex > 20,
     'index=' + String(farIndex) + ' total=' + String(beforeNodes.length));
   const moved = applyWorkNote(far, service.workNoteOf('s-far'));
-  if (moved !== null) service.recordWorkNoteMessage('s-far', moved.messageId);
+  if (moved !== null) service.recordWorkNoteMessage('s-far', moved);
   const afterNodes = far.surface.nodes;
-  check('文本没变但离尾部太远时，说明被搬到尾部',
+  const lastEvent = afterNodes.length === 0 ? undefined : far.eventAt(afterNodes[afterNodes.length - 1]);
+  check('说明没变时只在尾部追加一行短提醒',
     moved !== null
-    && afterNodes[afterNodes.length - 1] === moved.seq
-    && !afterNodes.includes(firstNote.seq),
-    JSON.stringify(afterNodes.slice(-3)));
-  /*
-   * 搬移用「追加新节点 + 旧节点替换成空消息」实现；空消息在适配器里会被跳过，
-   * 所以真正带内容的说明仍然只有一条。
-   */
-  check('搬移之后带内容的工作说明仍然只有一条',
-    far.deriveMessages().filter((message) => message.source?.kind === 'work-note'
+    && typeof moved.reminderId === 'string'
+    && typeof moved.reminderSeq === 'number'
+    && afterNodes[afterNodes.length - 1] === moved.reminderSeq
+    && lastEvent?.data?.id === moved.reminderId
+    && JSON.stringify(lastEvent?.data?.content).includes('继续遵守'),
+    JSON.stringify(afterNodes.slice(-2)));
+  check('全量说明仍然原地保留，没有被搬走',
+    afterNodes.includes(firstNote.seq)
+    && far.deriveMessages().filter((message) => message.source?.kind === 'work-note'
       && JSON.stringify(message.content ?? '').includes('位置刷新规则')).length === 1);
   const again = applyWorkNote(far, service.workNoteOf('s-far'));
-  check('已经在尾部时不再重复搬移', again === null);
+  check('短提醒已经在尾部时不再重复追加', again === null);
+
+  // 说明变更：全量替换，旧短提醒被清掉
+  service.setWorkNote({ sessionId: 's-far', text: '位置刷新规则（改）' });
+  const changed = applyWorkNote(far, service.workNoteOf('s-far'));
+  if (changed !== null) service.recordWorkNoteMessage('s-far', changed);
+  const changedMessages = far.deriveMessages();
+  check('说明变更时替换全量文本',
+    changed !== null
+    && changedMessages.filter((message) => message.source?.kind === 'work-note'
+      && JSON.stringify(message.content ?? '').includes('位置刷新规则（改）')).length === 1);
+  check('旧的短提醒被清掉', changed?.reminderId === '');
 }
 
 check('没有工作说明时注入是 no-op',
@@ -160,7 +172,7 @@ check('pre-step 监听器会注入工作说明',
   }, { surfaceOp: 'append' }).seq;
   const record = { text: '新版规则', messageId: legacyId, updatedAt: Date.now() };
   const applied = applyWorkNote(legacy, record);
-  if (applied !== null) service.recordWorkNoteMessage('s-legacy', applied.messageId);
+  if (applied !== null) service.recordWorkNoteMessage('s-legacy', applied);
   const messages = legacy.deriveMessages();
   const notes = messages.filter((message) => message.source?.kind === 'work-note');
   check('旧 developer 节点会被新的 user 节点替换掉',

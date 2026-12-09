@@ -842,12 +842,18 @@ export class PaneDispatchService {
    * @param sessionId - 会话 id。
    * @param messageId - 新写入的 developer/message id。
    */
-  recordWorkNoteMessage(sessionId, messageId) {
+  recordWorkNoteMessage(sessionId, patch) {
     const record = this.workNoteOf(sessionId);
-    if (record === undefined || typeof messageId !== 'string' || messageId === '') return;
-    if (record.messageId === messageId) return;
-    record.messageId = messageId;
-    saveWorkNotes(this.workNotes);
+    if (record === undefined || patch === undefined || patch === null || typeof patch !== 'object') return;
+    let changed = false;
+    for (const key of ['messageId', 'reminderId']) {
+      const value = patch[key];
+      if (typeof value !== 'string') continue;
+      if (record[key] === value) continue;
+      record[key] = value;
+      changed = true;
+    }
+    if (changed) saveWorkNotes(this.workNotes);
   }
 
   /**
@@ -886,6 +892,10 @@ export class PaneDispatchService {
     this.workNotes.set(sessionId, {
       text,
       messageId: existing === undefined ? '' : existing.messageId,
+      /* 保留短提醒的 id：说明变更时要能找到旧提醒并清掉它。 */
+      reminderId: existing === undefined || typeof existing.reminderId !== 'string'
+        ? ''
+        : existing.reminderId,
       updatedAt: Date.now(),
     });
     saveWorkNotes(this.workNotes);

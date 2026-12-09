@@ -148,21 +148,21 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_paneViewTabList{flex:none;display:flex;align-items:center;gap:18px}',
       /* 轮次导航：标签栏右侧的一排小方框，一个方框代表一轮问答 */
       '.dshSplitWs_turnRailWrap{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px;margin-left:auto;padding-left:8px}',
-      '.dshSplitWs_turnRailArrow{flex:none;width:14px;height:18px;padding:0;border:0;border-radius:3px;background:transparent;color:var(--dsw-alias-label-tertiary);font-size:13px;line-height:1;cursor:pointer;opacity:.55}',
+      '.dshSplitWs_turnRailArrow{flex:none;width:16px;height:22px;padding:0;border:0;border-radius:3px;background:transparent;color:var(--dsw-alias-label-tertiary);font-size:13px;line-height:1;cursor:pointer;opacity:.55}',
       '.dshSplitWs_turnRailArrow:hover{opacity:1;background:var(--dsw-alias-bg-layer-2)}',
-      '.dshSplitWs_turnRail{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:5px;margin-left:auto;padding-right:6px;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-behavior:smooth}',
+      '.dshSplitWs_turnRail{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;margin-left:auto;padding-right:6px;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-behavior:smooth}',
       '.dshSplitWs_turnRail::-webkit-scrollbar{display:none}',
       '.dshSplitWs_turnRail::-webkit-scrollbar{display:none}',
-      '.dshSplitWs_turnRailMark{position:relative;flex:none;width:13px;height:17px;padding:0;border:1px solid var(--dsw-alias-border-l1);border-radius:2px 2px 2px 2px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-tertiary);opacity:.75;cursor:pointer;overflow:hidden;transition:opacity .12s ease,transform .12s ease,border-color .12s ease}',
+      '.dshSplitWs_turnRailMark{position:relative;flex:none;width:18px;height:22px;padding:0;border:1px solid var(--dsw-alias-label-tertiary);border-radius:3px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary);opacity:.9;cursor:pointer;overflow:hidden;transition:opacity .12s ease,transform .12s ease,border-color .12s ease}',
       /* 纸上的三条字线 */
-      '.dshSplitWs_turnRailMark::before{content:"";position:absolute;left:2px;right:2px;top:4px;height:1px;background:currentColor;opacity:.45;box-shadow:0 3px 0 currentColor,0 6px 0 currentColor}',
+      '.dshSplitWs_turnRailMark::before{content:"";position:absolute;left:3px;right:3px;top:5px;height:1px;background:currentColor;opacity:.75;box-shadow:0 4px 0 currentColor,0 8px 0 currentColor}',
       /* 右上折角 */
-      '.dshSplitWs_turnRailMark::after{content:"";position:absolute;top:-1px;right:-1px;width:5px;height:5px;background:var(--dsw-alias-bg-layer-1);border-left:1px solid var(--dsw-alias-border-l1);border-bottom:1px solid var(--dsw-alias-border-l1)}',
-      '.dshSplitWs_turnRailMark:hover{opacity:1;transform:translateY(-1px)}',
-      '.dshSplitWs_turnRailMarkActive{opacity:1;border-color:var(--dsw-alias-state-business-primary);box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary),0 0 6px -1px var(--dsw-alias-state-business-primary)}',
+      '.dshSplitWs_turnRailMark::after{content:"";position:absolute;top:-1px;right:-1px;width:7px;height:7px;background:var(--dsw-alias-bg-layer-1);border-left:1px solid var(--dsw-alias-label-tertiary);border-bottom:1px solid var(--dsw-alias-label-tertiary)}',
+      '.dshSplitWs_turnRailMark:hover{opacity:1;transform:translateY(-1px);border-color:var(--dsw-alias-label-primary)}',
+      '.dshSplitWs_turnRailMarkActive{opacity:1;border-color:var(--dsw-alias-state-business-primary);background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, var(--dsw-alias-bg-layer-2));box-shadow:0 0 0 1px var(--dsw-alias-state-business-primary),0 0 8px -1px var(--dsw-alias-state-business-primary)}',
       /* 平铺窗格里不需要「加载更早」：轮次方框已经承担跳转与按需加载 */
       '.dshSplitWs_paneViewContent [class*="_older"]{display:none}',
-      '.dshSplitWs_turnRailMarkUnloaded{background:transparent;border-style:dashed;opacity:.5}',
+      '.dshSplitWs_turnRailMarkUnloaded{background:transparent;border-style:dashed;opacity:.55}',
       '.dshSplitWs_paneViewTab{flex:none;position:relative;padding:6px 0 8px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}',
       '.dshSplitWs_paneViewTab:hover{color:var(--dsw-alias-label-primary)}',
       // 选中态与主对话 header 的标签一致：底部一条 2px 的主题强调色。

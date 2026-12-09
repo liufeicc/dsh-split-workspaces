@@ -155,7 +155,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_turnRail::-webkit-scrollbar{display:none}',
       '.dshSplitWs_turnRailMark{position:relative;flex:none;width:14px;height:18px;padding:0;border:1px solid #9fb2bf;border-radius:2px;background:#e9eef2;color:#4a5a66;opacity:1;cursor:pointer;overflow:hidden;transition:opacity .12s ease,transform .12s ease,border-color .12s ease}',
       /* 纸上的三条字线 */
-      '.dshSplitWs_turnRailMark::before{content:"";position:absolute;left:2px;right:2px;top:4px;height:1px;background:currentColor;opacity:.75;box-shadow:0 3px 0 currentColor,0 6px 0 currentColor}',
+      '.dshSplitWs_turnRailMark::before{content:"";position:absolute;left:2px;right:2px;top:4px;height:1px;background:currentColor;opacity:.55;box-shadow:0 4px 0 currentColor}',
       /* 右上折角 */
       '.dshSplitWs_turnRailMark::after{content:"";position:absolute;top:-1px;right:-1px;width:5px;height:5px;background:#1b2128;border-left:1px solid #9fb2bf;border-bottom:1px solid #9fb2bf}',
       '.dshSplitWs_turnRailMark:hover{transform:translateY(-1px);border-color:#5ee7ff}',
@@ -167,7 +167,9 @@ window.__ModuleLoader__.load({
       /* 最后一个：蓝 */
       '.dshSplitWs_turnRailMarkLast{background:var(--dsw-alias-state-business-primary,#2f7fd1);border-color:var(--dsw-alias-state-business-primary,#2f7fd1);color:var(--dsw-static-neutral-00)}',
       /* 选中：红框 */
-      '.dshSplitWs_turnRailMarkSelected{border-color:#e0474f;box-shadow:0 0 0 1px #e0474f,0 0 8px -1px rgba(224,71,79,.8)}',
+      '.dshSplitWs_turnRailMarkSelected{border-color:#e0474f;outline:1px solid #e0474f;outline-offset:0}',
+      /* 选中时不画折角，避免红框被折角挡住 */
+      '.dshSplitWs_turnRailMarkSelected::after{display:none}',
       '.dshSplitWs_paneViewTab{flex:none;position:relative;padding:6px 0 8px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}',
       '.dshSplitWs_paneViewTab:hover{color:var(--dsw-alias-label-primary)}',
       // 选中态与主对话 header 的标签一致：底部一条 2px 的主题强调色。

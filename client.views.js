@@ -308,6 +308,11 @@ window.__ModuleLoader__.load({
         /* 每次桥通知都递增：选区变了但 rail 对象没变时，也要让 ChatView 重渲染。 */
         const [, setRailTick] = useState(0);
         useEffect(() => {
+          /* 重新打开窗格时清掉上一次的固定轮次，默认回到「跟随最新」。 */
+          if (bridge !== undefined && typeof bridge.selectTurn === 'function'
+            && typeof props.sessionId === 'string' && props.sessionId !== '') {
+            bridge.selectTurn(props.sessionId, undefined);
+          }
           if (bridge === undefined || typeof props.sessionId !== 'string' || props.sessionId === '') {
             setRail(null);
             return undefined;
@@ -334,7 +339,10 @@ window.__ModuleLoader__.load({
           const element = railRef.current;
           if (element === null) return;
           if (typeof bridge.getSelected === 'function' && bridge.getSelected(props.sessionId) !== undefined) return;
-          element.scrollLeft = element.scrollWidth;
+          const frame = requestAnimationFrame(() => {
+            element.scrollLeft = element.scrollWidth;
+          });
+          return () => cancelAnimationFrame(frame);
         }, [rail, bridge, props.sessionId]);
         const content = h('div', { className: css.paneViewContent },
           props.renderFactorySlot('conversation.content', {

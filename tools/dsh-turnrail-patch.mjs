@@ -138,6 +138,50 @@ function revertFromBackup(file) {
   return backup;
 }
 
+
+/** controller 客户端块（历史窗口补丁的目标）。 */
+const CONTROLLER_RELATIVE = join('node_modules', '@deepseek-ai', 'dsh-api-session-controller', 'lib', 'client.js');
+
+/** 历史窗口补丁标记。 */
+const WINDOW_MARKER = '[split-workspaces history-window]';
+
+/**
+ * 历史窗口补丁：首屏只拉最近几轮。
+ *
+ * 平台首次打开会话时按「至少 50 条消息 + 2 轮」拉一页，短消息会话会带出很多轮。
+ * 改成「至少 10 条消息 + 3 轮」；其余历史仍可用轮次方框按需加载。
+ *
+ * @param source - 原始内容。
+ * @returns 打补丁后的内容。
+ */
+function patchControllerSource(source) {
+  if (source.includes(WINDOW_MARKER)) return source;
+  const anchor = 'const HISTORY_PAGE_OPTIONS = {\n\t\t\tmaxMessages: 500,\n\t\t\tturnWindow: {\n\t\t\t\tminMessages: 50,\n\t\t\t\tminTurns: 2\n\t\t\t}\n\t\t};';
+  if (!source.includes(anchor)) throw new Error('找不到 HISTORY_PAGE_OPTIONS，DSH 版本可能已变化');
+  const replaced = anchor
+    .replace('minMessages: 50', 'minMessages: 10')
+    .replace('minTurns: 2', 'minTurns: 3');
+  return source.replace(anchor, `/* ${WINDOW_MARKER} 首屏只拉最近几轮 */\n\t\t${replaced}`);
+}
+
+/**
+ * 历史窗口补丁的还原：只认带 window 标记的备份。
+ *
+ * @param file - controller 目标文件。
+ * @returns 使用的备份路径；没有时 null。
+ */
+function revertController(file) {
+  const dir = dirname(file);
+  const backups = readdirSync(dir)
+    .filter((name) => name.startsWith('client.js.win-bak-'))
+    .sort()
+    .reverse();
+  if (backups.length === 0) return null;
+  const backup = join(dir, backups[0]);
+  copyFileSync(backup, file);
+  return backup;
+}
+
 /** 命令行入口。 */
 function main() {
   const mode = process.argv[2] ?? '--check';
@@ -165,10 +209,24 @@ function main() {
   copyFileSync(file, backup);
   writeFileSync(file, patchSource(source), 'utf8');
   console.log('已打补丁，备份在 ' + backup);
+
+  /* 历史窗口补丁：作用于另一个包，打失败不影响上面的桥补丁。 */
+  const controller = join(dshDir, CONTROLLER_RELATIVE);
+  if (existsSync(controller)) {
+    const controllerSource = readFileSync(controller, 'utf8');
+    if (!controllerSource.includes(WINDOW_MARKER)) {
+      const controllerBackup = controller + '.win-bak-' + new Date().toISOString().replace(/[:.]/gu, '-');
+      copyFileSync(controller, controllerBackup);
+      writeFileSync(controller, patchControllerSource(controllerSource), 'utf8');
+      console.log('历史窗口补丁已打，备份在 ' + controllerBackup);
+    } else {
+      console.log('历史窗口补丁已存在');
+    }
+  }
 }
 
 const invokedDirectly = process.argv[1] !== undefined
   && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (invokedDirectly) main();
 
-export { patchSource, resolveDshPackage };
+export { patchControllerSource, patchSource, resolveDshPackage };

@@ -166,10 +166,14 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_turnRailMarkUnloaded{background:#8d99a1;border-style:dashed;border-color:#6f7b83;color:#e6edf1;opacity:.9}',
       /* 最后一个：蓝 */
       '.dshSplitWs_turnRailMarkLast{background:var(--dsw-alias-state-business-primary,#2f7fd1);border-color:var(--dsw-alias-state-business-primary,#2f7fd1);color:var(--dsw-static-neutral-00)}',
-      /* 选中：红框 */
-      '.dshSplitWs_turnRailMarkSelected{border-color:#e0474f;box-shadow:inset 0 0 0 1px #e0474f}',
-      /* 选中时不画折角，避免红框被折角挡住 */
-      '.dshSplitWs_turnRailMarkSelected::after{display:none}',
+      /* 选中：不画红框，改为「笔下写字」的小动画 */
+      '.dshSplitWs_turnRailMarkSelected{border-color:#5ee7ff}',
+      /* 选中的纸片：一条线从左往右「写」出来 */
+      '.dshSplitWs_turnRailMarkSelected::before{animation:dshSplitWsWriteLine 1.3s ease-in-out infinite;transform-origin:left center}',
+      /* 笔尖：一个小点在纸上从左移到右 */
+      '.dshSplitWs_turnRailMarkSelected::after{content:"";display:block;position:absolute;top:7px;left:2px;width:2px;height:2px;border-radius:1px;background:#1d3b47;border:0;animation:dshSplitWsWritePen 1.3s ease-in-out infinite}',
+      '@keyframes dshSplitWsWriteLine{0%{clip-path:inset(0 100% 0 0)}70%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 0)}}',
+      '@keyframes dshSplitWsWritePen{0%{transform:translateX(0)}70%{transform:translateX(8px)}100%{transform:translateX(8px)}}',
       '.dshSplitWs_paneViewTab{flex:none;position:relative;padding:6px 0 8px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}',
       '.dshSplitWs_paneViewTab:hover{color:var(--dsw-alias-label-primary)}',
       // 选中态与主对话 header 的标签一致：底部一条 2px 的主题强调色。

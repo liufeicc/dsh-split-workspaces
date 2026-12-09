@@ -252,6 +252,34 @@ window.__ModuleLoader__.load({
      * @param t - 词典函数。
      * @returns 文案。
      */
+    /**
+     * 两份卡片状态是否完全一样。
+     *
+     * 轮询每 1.5 秒回来一次，内容通常没变；如果每次都 setStates，React 会把整个
+     * 面板重渲染一遍，长回答还要重新解析 Markdown——这是「开几个会话就卡」的
+     * 一个来源。这里先比较，没变就跳过。
+     *
+     * @param a - 上一次的 cards。
+     * @param b - 这一次的 cards。
+     * @returns 是否等价。
+     */
+    function sameStates(a, b) {
+      if (a === b) return true;
+      if (a === null || a === undefined || b === null || b === undefined) return false;
+      const ak = Object.keys(a);
+      const bk = Object.keys(b);
+      if (ak.length !== bk.length) return false;
+      for (const key of bk) {
+        const x = a[key];
+        const y = b[key];
+        if (x === y) continue;
+        if (x === undefined || y === undefined) return false;
+        if (x.phase !== y.phase || x.goal !== y.goal
+          || x.revision !== y.revision || x.updatedAt !== y.updatedAt) return false;
+      }
+      return true;
+    }
+
     function phaseText(phase, t) {
       if (phase === 'running') return t('graph.live.running');
       if (phase === 'blocked') return t('graph.live.blocked');
@@ -413,8 +441,9 @@ window.__ModuleLoader__.load({
               }
               const next = result.value?.cards ?? {};
               const changed = latestChange(statesRef.current, next, cards);
+              const unchanged = sameStates(statesRef.current, next);
               statesRef.current = next;
-              setStates(next);
+              if (!unchanged) setStates(next);
               setFailure('');
               if (changed !== '' && followingRef.current) {
                 if (runningRef.current) {
@@ -481,6 +510,12 @@ window.__ModuleLoader__.load({
       const current = live.find((card) => card.key === selected);
       const inputText = content?.input?.text ?? '';
       const answerText = content?.answer?.text ?? '';
+      /*
+       * Markdown 解析是这块面板最重的一步（几千字回答每次渲染都要重跑）。
+       * 按文本缓存：轮询回来内容没变时，直接复用上一次的元素树。
+       */
+      const inputView = useMemo(() => renderMarkdown(unescapeNewlines(inputText)), [inputText]);
+      const answerView = useMemo(() => renderMarkdown(unescapeNewlines(answerText)), [answerText]);
       pageRef.current = {
         label: current === undefined ? '' : current.label,
         phase: states?.[selected]?.phase ?? 'idle',
@@ -561,13 +596,13 @@ window.__ModuleLoader__.load({
             h('div', { key: 'text', className: 'dshSplitWs_liveText' },
               inputText === ''
                 ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noInput'))
-                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(inputText))))),
+                : h('div', { className: 'dshSplitWs_md' }, inputView))),
           h('div', { key: 'answer', className: 'dshSplitWs_livePane dshSplitWs_liveAnswer' },
             h('span', { key: 'label', className: 'dshSplitWs_liveLabel' }, t('graph.live.answer')),
             h('div', { key: 'text', className: 'dshSplitWs_liveText', ref: answerRef },
               answerText === ''
                 ? h('span', { className: 'dshSplitWs_liveMuted' }, t('graph.live.noAnswer'))
-                : h('div', { className: 'dshSplitWs_md' }, renderMarkdown(unescapeNewlines(answerText)))))),
+                : h('div', { className: 'dshSplitWs_md' }, answerView)))),
         /*
          * 翻走的「上一页」：盖在纸面上、绕左侧书脊向右翻起。
          */

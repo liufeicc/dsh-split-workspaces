@@ -43,6 +43,7 @@ window.__ModuleLoader__.load({
       if (existing !== undefined && existing !== null) return existing;
       const sessions = new Map();
       const paneSessions = new Set();
+      const selectedTurns = new Map();
       const listeners = new Set();
       const notify = () => {
         for (const listener of [...listeners]) {
@@ -88,6 +89,24 @@ window.__ModuleLoader__.load({
         },
         isPane(sessionId) {
           return paneSessions.has(sessionId);
+        },
+        /**
+         * 记录平铺窗格里用户点选的那一轮。
+         *
+         * 单轮渲染不能用「滚动位置」判断：一旦只渲染当前轮，别的轮次的节点
+         * 就不在 DOM 里，滚动定位不到它，会永远停在原来那一轮。所以由点击
+         * 方框显式记录选择。
+         *
+         * @param sessionId - 会话 id。
+         * @param turn - 轮次号；undefined 表示回到完整列表。
+         */
+        selectTurn(sessionId, turn) {
+          if (typeof turn === 'number') selectedTurns.set(sessionId, turn);
+          else selectedTurns.delete(sessionId);
+          notify();
+        },
+        getSelected(sessionId) {
+          return selectedTurns.get(sessionId);
         },
         subscribe(listener) {
           listeners.add(listener);
@@ -345,7 +364,13 @@ window.__ModuleLoader__.load({
                           item.anchor?.kind === 'unloaded' && css.turnRailMarkUnloaded,
                         ),
                         onClick: () => {
-                          if (typeof rail.navigate === 'function') rail.navigate(item);
+                          /* 再点一次当前轮：取消单轮过滤，回到完整列表。 */
+                          const already = typeof bridge.getSelected === 'function'
+                            && bridge.getSelected(props.sessionId) === item.turn;
+                          if (typeof bridge.selectTurn === 'function') {
+                            bridge.selectTurn(props.sessionId, already ? undefined : item.turn);
+                          }
+                          if (!already && typeof rail.navigate === 'function') rail.navigate(item);
                         },
                       });
                     }))

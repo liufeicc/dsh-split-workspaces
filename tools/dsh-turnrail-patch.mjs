@@ -93,9 +93,10 @@ ${anchor}`;
    */
   const flowMarker = 'children: renderSlot("conversation.chat.flow", {';
   const singleTurnBlock = `const turnRailBridge = typeof window === "undefined" ? void 0 : window.__dshTurnRailBridge;
-			const singleTurn = turnRailBridge?.isPane?.(sessionId) === true && scroll.activeTurn !== void 0;
+			const selectedTurn = turnRailBridge?.getSelected?.(sessionId);
+			const singleTurn = turnRailBridge?.isPane?.(sessionId) === true && selectedTurn !== void 0;
 			const singleTurnEntries = singleTurn
-				? order.filter((key) => nodeTurn(nodeStore.get(key)) === scroll.activeTurn).map((key) => ({ kind: "node", key }))
+				? order.filter((key) => nodeTurn(nodeStore.get(key)) === selectedTurn).map((key) => ({ kind: "node", key }))
 				: entries;
 			/* 过滤不出任何节点时退回完整列表：宁可多显示，也不能整块空白。 */
 			const flowEntries = singleTurn && singleTurnEntries.length === 0 ? entries : singleTurnEntries;

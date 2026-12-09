@@ -147,11 +147,13 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_paneViewTabs::-webkit-scrollbar{display:none}',
       '.dshSplitWs_paneViewTabList{flex:none;display:flex;align-items:center;gap:18px}',
       /* 轮次导航：标签栏右侧的一排小方框，一个方框代表一轮问答 */
-      '.dshSplitWs_turnRail{flex:none;display:flex;align-items:center;gap:4px;margin-left:auto;padding-left:12px;max-width:45%;overflow-x:auto;scrollbar-width:none}',
+      '.dshSplitWs_turnRail{flex:none;display:flex;align-items:center;gap:6px;margin-left:auto;padding-left:12px;padding-right:4px;max-width:45%;overflow-x:auto;scrollbar-width:none}',
       '.dshSplitWs_turnRail::-webkit-scrollbar{display:none}',
-      '.dshSplitWs_turnRailMark{flex:none;width:8px;height:8px;padding:0;border:0;border-radius:2px;background:var(--dsw-alias-label-tertiary);opacity:.45;cursor:pointer;transition:opacity .12s ease,transform .12s ease}',
-      '.dshSplitWs_turnRailMark:hover{opacity:.85;transform:scale(1.25)}',
-      '.dshSplitWs_turnRailMarkActive{opacity:1;background:var(--dsw-alias-state-business-primary);transform:scale(1.15)}',
+      '.dshSplitWs_turnRailMark{flex:none;width:16px;height:16px;padding:0;border:0;border-radius:3px;background:var(--dsw-alias-label-tertiary);opacity:.45;cursor:pointer;transition:opacity .12s ease,transform .12s ease}',
+      '.dshSplitWs_turnRailMark:hover{opacity:.85;transform:scale(1.12)}',
+      '.dshSplitWs_turnRailMarkActive{opacity:1;background:var(--dsw-alias-state-business-primary);transform:scale(1.06)}',
+      /* 平铺窗格里不需要「加载更早」：轮次方框已经承担跳转与按需加载 */
+      '.dshSplitWs_paneViewContent [class*="_older"]{display:none}',
       '.dshSplitWs_turnRailMarkUnloaded{background:transparent;border:1px solid var(--dsw-alias-label-tertiary);opacity:.55}',
       '.dshSplitWs_paneViewTab{flex:none;position:relative;padding:6px 0 8px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}',
       '.dshSplitWs_paneViewTab:hover{color:var(--dsw-alias-label-primary)}',

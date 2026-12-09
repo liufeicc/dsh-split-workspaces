@@ -143,11 +143,11 @@ window.__ModuleLoader__.load({
       // 上方多一条固定高度的条，对话内容仍然吃到剩余高度，不会因为外层多包两层
       // div 就把高度算丢。没有额外视图插件时标签栏不渲染，壳本身只是透明布局层。
       '.dshSplitWs_paneViewShell{flex:1;min-height:0;display:flex;flex-direction:column}',
-      '.dshSplitWs_paneViewTabs{flex:none;display:flex;align-items:center;gap:18px;padding:0 12px;border-bottom:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}',
+      '.dshSplitWs_paneViewTabs{flex:none;display:flex;align-items:center;gap:18px;padding:0 12px 0 12px;border-bottom:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}',
       '.dshSplitWs_paneViewTabs::-webkit-scrollbar{display:none}',
       '.dshSplitWs_paneViewTabList{flex:none;display:flex;align-items:center;gap:18px}',
       /* 轮次导航：标签栏右侧的一排小方框，一个方框代表一轮问答 */
-      '.dshSplitWs_turnRail{flex:none;display:flex;align-items:center;gap:6px;margin-left:auto;padding-left:12px;padding-right:4px;max-width:45%;overflow-x:auto;scrollbar-width:none}',
+      '.dshSplitWs_turnRail{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;margin-left:auto;padding-left:12px;padding-right:14px;justify-content:flex-end;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-padding-right:14px}',
       '.dshSplitWs_turnRail::-webkit-scrollbar{display:none}',
       '.dshSplitWs_turnRailMark{flex:none;width:16px;height:16px;padding:0;border:0;border-radius:3px;background:var(--dsw-alias-label-tertiary);opacity:.45;cursor:pointer;transition:opacity .12s ease,transform .12s ease}',
       '.dshSplitWs_turnRailMark:hover{opacity:.85;transform:scale(1.12)}',

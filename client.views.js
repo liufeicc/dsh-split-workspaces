@@ -42,6 +42,7 @@ window.__ModuleLoader__.load({
       const existing = window.__dshTurnRailBridge;
       if (existing !== undefined && existing !== null) return existing;
       const sessions = new Map();
+      const paneSessions = new Set();
       const listeners = new Set();
       const notify = () => {
         for (const listener of [...listeners]) {
@@ -70,6 +71,23 @@ window.__ModuleLoader__.load({
         },
         get(sessionId) {
           return sessions.get(sessionId);
+        },
+        /**
+         * 标记某个会话是否正显示在平铺窗格里。
+         *
+         * 平台 ChatView 用它决定要不要「只渲染当前轮」——主对话不标记，
+         * 所以主对话的完整历史不受影响。
+         *
+         * @param sessionId - 会话 id。
+         * @param on - 是否属于平铺窗格。
+         */
+        markPane(sessionId, on) {
+          if (on === true) paneSessions.add(sessionId);
+          else paneSessions.delete(sessionId);
+          notify();
+        },
+        isPane(sessionId) {
+          return paneSessions.has(sessionId);
         },
         subscribe(listener) {
           listeners.add(listener);
@@ -274,7 +292,12 @@ window.__ModuleLoader__.load({
           }
           const read = () => setRail(bridge.get(props.sessionId) ?? null);
           read();
-          return bridge.subscribe(read);
+          bridge.markPane(props.sessionId, true);
+          const unsubscribe = bridge.subscribe(read);
+          return () => {
+            bridge.markPane(props.sessionId, false);
+            unsubscribe();
+          };
         }, [bridge, props.sessionId]);
         const content = h('div', { className: css.paneViewContent },
           props.renderFactorySlot('conversation.content', {

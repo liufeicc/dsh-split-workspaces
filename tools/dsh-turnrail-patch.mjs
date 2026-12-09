@@ -82,7 +82,33 @@ function patchSource(source) {
 \t\t\t}, [sessionId, railItems, scroll.activeTurn, scroll.busyTurn, scroll.navigateToTurn, t]);
 ${anchor}`;
 
-  return source.replace(anchor, injected);
+  let patched = source.replace(anchor, injected);
+
+  /*
+   * 第二个补丁：单轮渲染。
+   *
+   * 平台点击未加载轮次时会把「从该轮到最新」的连续历史都取回来，界面上就会同时
+   * 出现好几轮。平铺窗格只需要看到点击的那一轮，所以当桥上的 singleTurn 为真时，
+   * 渲染层只放当前激活轮次的节点；数据仍按平台原逻辑加载，主对话不受影响。
+   */
+  const flowMarker = 'children: renderSlot("conversation.chat.flow", {';
+  const singleTurnBlock = `const turnRailBridge = typeof window === "undefined" ? void 0 : window.__dshTurnRailBridge;
+			const singleTurn = turnRailBridge?.isPane?.(sessionId) === true && scroll.activeTurn !== void 0;
+			const flowEntries = singleTurn
+				? order.filter((key) => nodeTurn(nodeStore.get(key)) === scroll.activeTurn).map((key) => ({ kind: "node", key }))
+				: entries;
+			${anchor}`;
+
+  if (!patched.includes('entries: flowEntries,')) {
+    const at = patched.indexOf(flowMarker);
+    if (at === -1) throw new Error('找不到 conversation.chat.flow 渲染点，DSH 版本可能已变化');
+    const head = patched.slice(0, at);
+    const tail = patched.slice(at).replace('entries,', 'entries: flowEntries,');
+    patched = head + tail;
+    patched = patched.replace(anchor, singleTurnBlock);
+  }
+
+  return patched;
 }
 
 /**

@@ -162,7 +162,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_turnRailMarkActive{border-color:#5ee7ff;background:#dff6ff;color:#1d3b47;box-shadow:0 0 0 1px #5ee7ff,0 0 10px -1px rgba(94,231,255,.85)}',
       /* 平铺窗格里不需要「加载更早」：轮次方框已经承担跳转与按需加载 */
       '.dshSplitWs_paneViewContent [class*="_older"]{display:none}',
-      '.dshSplitWs_turnRailMarkUnloaded{background:transparent;border-style:dashed;border-color:rgba(159,178,191,.55);opacity:.7}',
+      '.dshSplitWs_turnRailMarkUnloaded{background:#cfd9df;border-style:dashed;border-color:#8fa3ae;color:#5a6a75;opacity:.8}',
       '.dshSplitWs_paneViewTab{flex:none;position:relative;padding:6px 0 8px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}',
       '.dshSplitWs_paneViewTab:hover{color:var(--dsw-alias-label-primary)}',
       // 选中态与主对话 header 的标签一致：底部一条 2px 的主题强调色。

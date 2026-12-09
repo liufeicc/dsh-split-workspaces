@@ -305,6 +305,9 @@ window.__ModuleLoader__.load({
         const bridge = useMemo(() => ensureTurnRailBridge(), []);
         const [rail, setRail] = useState(null);
         const railRef = useRef(null);
+        /* 上一次看到的最后一轮/轮次数：用来发现「又开了一轮新的问答」。 */
+        const lastRailTurnRef = useRef(undefined);
+        const lastRailCountRef = useRef(0);
         /* 每次桥通知都递增：选区变了但 rail 对象没变时，也要让 ChatView 重渲染。 */
         const [, setRailTick] = useState(0);
         useEffect(() => {
@@ -318,9 +321,28 @@ window.__ModuleLoader__.load({
             return undefined;
           }
           const read = () => {
-            setRail(bridge.get(props.sessionId) ?? null);
+            const api = bridge.get(props.sessionId) ?? null;
+            setRail(api);
             /* 选区/轮次数据变化时，让 ChatView 跟着重渲染。 */
             setRailTick((value) => value + 1);
+            /*
+             * 又开了一轮新的问答：说明用户刚发了新消息。
+             * 这时把「固定到某一轮」清掉，回到自动跟随最新，并把这排方框滚到最右。
+             */
+            const items = api !== null && Array.isArray(api.items) ? api.items : [];
+            const lastTurn = items.length === 0 ? undefined : items[items.length - 1].turn;
+            const grew = items.length > lastRailCountRef.current
+              || (typeof lastTurn === 'number' && typeof lastRailTurnRef.current === 'number' && lastTurn > lastRailTurnRef.current);
+            lastRailCountRef.current = items.length;
+            lastRailTurnRef.current = lastTurn;
+            if (grew && typeof bridge.getSelected === 'function' && bridge.getSelected(props.sessionId) !== undefined
+              && typeof bridge.selectTurn === 'function') {
+              bridge.selectTurn(props.sessionId, undefined);
+              requestAnimationFrame(() => {
+                const element = railRef.current;
+                if (element !== null) element.scrollLeft = element.scrollWidth;
+              });
+            }
           };
           read();
           /* 热更新时 window 上可能还留着旧版桥对象：方法不存在就跳过。 */

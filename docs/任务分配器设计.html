@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>任务分配器 · 设计说明（讨论稿）</title>
+<style>
+  :root{
+    --paper:#f6f1e2; --paper-2:#efe7d3; --ink:#2f2a21; --ink-soft:#6b6151;
+    --rule:rgba(108,94,70,.22); --warm:#96703a; --accent:#2f6f4f; --warn:#a3541f; --bad:#a3324f;
+    --code:#ece3cd;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:40px 24px 80px;
+    background:#1b1f24;
+    font-family:"Noto Serif CJK SC","Songti SC",Georgia,serif;
+    color:var(--ink);
+  }
+  .sheet{
+    max-width:1180px; margin:0 auto; padding:44px 52px 60px;
+    background:var(--paper);
+    background-image:
+      repeating-linear-gradient(180deg, rgba(108,94,70,.045) 0 1px, transparent 1px 32px);
+    border:1px solid var(--rule);
+    border-radius:4px;
+    box-shadow:0 20px 60px rgba(0,0,0,.55);
+  }
+  h1{
+    margin:0 0 6px; font-size:30px; letter-spacing:.06em;
+    font-family:"Noto Serif CJK SC",Georgia,serif;
+  }
+  .sub{color:var(--ink-soft); font-size:14px; margin-bottom:28px}
+  h2{
+    margin:38px 0 12px; font-size:20px; letter-spacing:.04em;
+    padding-bottom:6px; border-bottom:1px solid var(--rule);
+  }
+  h3{margin:22px 0 8px; font-size:16px; color:#3a3428}
+  p{margin:8px 0; line-height:1.85; font-size:14.5px}
+  ul,ol{margin:8px 0 8px 1.4em; padding:0; line-height:1.9; font-size:14.5px}
+  li{margin:2px 0}
+  code,.mono{
+    font-family:ui-monospace,"JetBrains Mono","Noto Sans Mono CJK SC",monospace;
+    font-size:13px; background:var(--code); padding:1px 5px; border-radius:3px;
+  }
+  pre{
+    background:var(--code); border:1px solid var(--rule); border-radius:6px;
+    padding:14px 18px; overflow:auto; font-size:13px; line-height:1.7;
+    font-family:ui-monospace,"JetBrains Mono","Noto Sans Mono CJK SC",monospace;
+  }
+  table{
+    width:100%; border-collapse:collapse; margin:12px 0 18px; font-size:14px;
+  }
+  th,td{border:1px solid var(--rule); padding:8px 10px; text-align:left; vertical-align:top}
+  th{background:rgba(150,112,58,.10); font-weight:600}
+  .tag{
+    display:inline-block; padding:1px 8px; border-radius:999px; font-size:12px;
+    border:1px solid var(--rule); background:rgba(255,255,255,.45);
+  }
+  .ok{color:var(--accent); border-color:rgba(47,111,79,.4); background:rgba(47,111,79,.08)}
+  .warn{color:var(--warn); border-color:rgba(163,84,31,.4); background:rgba(163,84,31,.08)}
+  .bad{color:var(--bad); border-color:rgba(163,50,79,.4); background:rgba(163,50,79,.08)}
+  .note{
+    border-left:3px solid var(--warm); background:rgba(150,112,58,.08);
+    padding:10px 16px; margin:14px 0; font-size:14px; line-height:1.85;
+  }
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:22px}
+  @media (max-width:900px){.grid2{grid-template-columns:1fr}}
+  figure{margin:18px 0 6px}
+  figcaption{color:var(--ink-soft); font-size:13px; margin-top:6px; text-align:center}
+  svg{width:100%; height:auto; display:block}
+  .legend{display:flex; gap:18px; flex-wrap:wrap; font-size:13px; color:var(--ink-soft); margin-top:8px}
+  .swatch{display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px}
+  a{color:#7a4f16}
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <h1>任务分配器 · 设计说明</h1>
+  <div class="sub">讨论稿 · 2026-12-08 · 基于当前「多工作区平铺」的派单能力改造</div>
+
+  <p>把现在分散在「消息 + 目标 + 审核标记」里的派单，收敛成一套<strong>文件化的任务台账</strong>，
+  由<b>任务分配器</b>统一负责建任务、判定繁忙、投递、收结果、催审核、归档。</p>
+
+  <h2>一、角色</h2>
+  <table>
+    <tr><th>角色</th><th>是谁</th><th>做什么</th></tr>
+    <tr><td>分派者</td><td>通常挂有目标的会话（如 LEADER）</td><td>调用分配器建任务；在目标轮次边界收到提醒后查询、审核</td></tr>
+    <tr><td>执行者</td><td>被派活的会话（如 WORKER）</td><td>收到任务后执行；完成后调用分配器汇报结果</td></tr>
+    <tr><td>任务分配器</td><td>Host 侧的唯一写者（插件服务 + 轮询）</td><td>落盘、判忙、投递、收结果、通知、归档；所有写操作都经过它</td></tr>
+  </table>
+
+  <div class="note">
+    <b>唯一写者原则：</b>分派者、执行者都<b>不直接改文件</b>，只调用分配器的工具。
+    否则同一条任务会被两方同时改（执行者报结果 + 分派者审核），必然丢更新。
+  </div>
+
+  <h2>二、目录与文件</h2>
+
+  <pre>~/.dsh/storages/tasks/
+├── T-20261208-7f3a.md        # 待派 / 执行中 / 待审核
+├── T-20261208-91c2.md
+├── done/                     # 已审核（通过 + 不通过）都移进来
+│   └── T-20261207-4a10.md
+└── failed/                   # 投递失败、执行者被删、手动标失败
+    └── T-20261207-1122.md</pre>
+
+  <p>一条任务一个 Markdown 文件：<b>front matter 存结构化字段，正文存任务内容与执行结果</b>。
+  文件用 600 权限；写入走「临时文件 → rename」保证原子性。</p>
+
+  <h3>front matter 字段</h3>
+  <table>
+    <tr><th>字段</th><th>类型</th><th>含义 / 谁来写</th></tr>
+    <tr><td><code>id</code></td><td>string</td><td>任务 ID，形如 <code>T-20261208-7f3a</code>；分配器生成</td></tr>
+    <tr><td><code>assigner.name</code> / <code>assigner.sessionId</code></td><td>string</td><td>分派者名称（派单时的标题快照）与会话 ID</td></tr>
+    <tr><td><code>target.name</code> / <code>target.sessionId</code></td><td>string</td><td>执行者名称（快照）与会话 ID</td></tr>
+    <tr><td><code>status</code></td><td>enum</td><td><code>queued</code> / <code>dispatched</code> / <code>running</code> / <code>done</code> / <code>approved</code> / <code>rejected</code> / <code>failed</code></td></tr>
+    <tr><td><code>assignedAt</code></td><td>ISO 时间</td><td>分配器收到请求时自己记，不信调用方传的时间</td></tr>
+    <tr><td><code>deliveredAt</code></td><td>ISO 时间</td><td>消息投递成功时记</td></tr>
+    <tr><td><code>startedAt</code></td><td>ISO 时间</td><td>从会话事件（<code>turn/start</code> 或首条 <code>assistant/message</code>）推导，不靠执行者自报</td></tr>
+    <tr><td><code>endedAt</code></td><td>ISO 时间</td><td>执行者调用 <code>paneTaskReport</code> 时记</td></tr>
+    <tr><td><code>review.status</code></td><td>enum</td><td><code>pending</code> / <code>approved</code> / <code>rejected</code></td></tr>
+    <tr><td><code>review.by</code> / <code>review.at</code> / <code>review.note</code></td><td>—</td><td>审核人、时间、备注</td></tr>
+    <tr><td><code>retryOf</code></td><td>string | null</td><td>重派时指向上一个任务 ID（重派=新任务）</td></tr>
+    <tr><td><code>resultSession</code> / <code>resultSeq</code></td><td>—</td><td>结果所在会话与消息序号（回溯用，全文同时存正文）</td></tr>
+    <tr><td><code>resultSource</code></td><td>enum</td><td><code>reported</code>（执行者主动汇报）/ <code>auto</code>（分配器自动提取）/ <code>none</code>（没拿到）</td></tr>
+  </table>
+
+  <h3>文件长什么样</h3>
+  <pre>---
+id: T-20261208-7f3a
+assigner: { name: "NS项目-LEADER", sessionId: "session-bbef…" }
+target:   { name: "NS项目-WORKER3", sessionId: "session-5eb3…" }
+status: done
+assignedAt: 2026-12-08T14:20:11+08:00
+deliveredAt: 2026-12-08T14:20:13+08:00
+startedAt: 2026-12-08T14:20:15+08:00
+endedAt: 2026-12-08T14:31:02+08:00
+review: { status: pending, by: null, at: null, note: "" }
+retryOf: null
+---
+
+## 任务
+
+把 TraceVerifyEnabled 的读取路径改成只读盘点，输出一份清单。
+
+## 执行结果
+
+清单已生成，共 37 处调用点，其中 3 处需要加锁……（全文）</pre>
+
+  <h2>三、状态机</h2>
+  <pre>queued ──投递成功──▶ dispatched ──开始执行──▶ running
+   │                      │                     │
+   │投递失败               │执行者被删            │执行者回报
+   ▼                      ▼                     ▼
+failed ◀──────────────────┘                   done（待审核）
+                                                │
+                            审核通过 ───────────┼───────────▶ approved
+                            审核不通过 ─────────┘             rejected
+                                                              │
+                                                    分派者可新建任务（retryOf）</pre>
+
+  <div class="legend">
+    <span><i class="swatch" style="background:#2f6f4f"></i>终态（approved）</span>
+    <span><i class="swatch" style="background:#a3324f"></i>终态（rejected / failed）</span>
+    <span><i class="swatch" style="background:#96703a"></i>流转中</span>
+  </div>
+
+  <h2>四、流程图</h2>
+
+  <figure>
+  <svg viewBox="0 0 1100 1420" role="img" aria-label="任务分配器流程图">
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#6b6151"/>
+      </marker>
+      <marker id="arrowOk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#2f6f4f"/>
+      </marker>
+      <marker id="arrowBad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#a3324f"/>
+      </marker>
+    </defs>
+
+    <style>
+      .box{fill:#fbf7ea;stroke:#8c7a58;stroke-width:1.4;rx:8}
+      .boxAct{fill:#f3ead6;stroke:#8c7a58;stroke-width:1.4}
+      .boxOk{fill:#eef4ec;stroke:#2f6f4f;stroke-width:1.4}
+      .boxBad{fill:#f7ecef;stroke:#a3324f;stroke-width:1.4}
+      .lbl{fill:#2f2a21;font-family:"Noto Serif CJK SC",serif;font-size:15px}
+      .lblSm{fill:#6b6151;font-family:"Noto Serif CJK SC",serif;font-size:13px}
+      .lblMono{fill:#4a4335;font-family:ui-monospace,monospace;font-size:12.5px}
+      .lblOk{fill:#2f6f4f;font-family:"Noto Serif CJK SC",serif;font-size:13px}
+      .lblBad{fill:#a3324f;font-family:"Noto Serif CJK SC",serif;font-size:13px}
+      .edge{stroke:#6b6151;stroke-width:1.4;fill:none;marker-end:url(#arrow)}
+      .edgeOk{stroke:#2f6f4f;stroke-width:1.4;fill:none;marker-end:url(#arrowOk)}
+      .edgeBad{stroke:#a3324f;stroke-width:1.4;fill:none;marker-end:url(#arrowBad)}
+      .diamond{fill:#f7f1df;stroke:#96703a;stroke-width:1.6}
+      .boxAuto{fill:#fbf7ea;stroke:#96703a;stroke-width:1.4;stroke-dasharray:6 4}
+      .edgeDash{stroke:#96703a;stroke-width:1.4;fill:none;stroke-dasharray:6 5;marker-end:url(#arrow)}
+    </style>
+
+    <!-- 1 分派者 -->
+    <rect class="boxAct" x="110" y="10" width="340" height="56" rx="10"/>
+    <text class="lbl" x="280" y="34" text-anchor="middle">分派者</text>
+    <text class="lblSm" x="280" y="53" text-anchor="middle">决定「派什么、派给谁」</text>
+    <path class="edge" d="M280 66 L280 108"/>
+
+    <!-- 2 调用 assign -->
+    <rect class="box" x="80" y="110" width="400" height="58" rx="8"/>
+    <text class="lbl" x="280" y="134" text-anchor="middle">① 调用 paneTaskAssign</text>
+    <text class="lblMono" x="280" y="154" text-anchor="middle">target + content</text>
+    <path class="edge" d="M280 168 L280 208"/>
+
+    <!-- 3 繁忙判定 -->
+    <polygon class="diamond" points="280,210 470,290 280,370 90,290"/>
+    <text class="lbl" x="280" y="284" text-anchor="middle">② 执行者是否繁忙？</text>
+    <text class="lblSm" x="280" y="304" text-anchor="middle">见「繁忙判定」四条件</text>
+
+    <!-- 右：忙 -->
+    <path class="edgeBad" d="M470 290 L600 290"/>
+    <rect class="boxBad" x="600" y="240" width="440" height="100" rx="8"/>
+    <text class="lblBad" x="820" y="266" text-anchor="middle">返回 busy，不建任务</text>
+    <text class="lblMono" x="820" y="288" text-anchor="middle">{ reason:"执行者忙，请等待或另派", busyWith }</text>
+    <text class="lblSm" x="820" y="310" text-anchor="middle">分派者：等一等，或换一个执行者</text>
+    <text class="lblSm" x="820" y="330" text-anchor="middle">（不排队、不自动重试）</text>
+
+    <!-- 下：不忙 -->
+    <text class="lblOk" x="292" y="390">不忙</text>
+    <path class="edgeOk" d="M280 370 L280 408"/>
+
+    <!-- 4 建文件 -->
+    <rect class="box" x="80" y="410" width="400" height="66" rx="8"/>
+    <text class="lbl" x="280" y="434" text-anchor="middle">③ 建任务文件 tasks/&lt;id&gt;.md</text>
+    <text class="lblSm" x="280" y="454" text-anchor="middle">status=queued，记 assignedAt</text>
+    <text class="lblMono" x="280" y="470" text-anchor="middle">id = T-YYYYMMDD-xxxx</text>
+    <path class="edge" d="M280 476 L280 518"/>
+
+    <!-- 5 投递 -->
+    <rect class="box" x="80" y="520" width="400" height="66" rx="8"/>
+    <text class="lbl" x="280" y="544" text-anchor="middle">④ 投递给执行者</text>
+    <text class="lblSm" x="280" y="564" text-anchor="middle">消息里带 taskId + 分派者 + 任务正文</text>
+    <text class="lblMono" x="280" y="580" text-anchor="middle">status=dispatched，记 deliveredAt</text>
+
+    <!-- 投递失败分支 -->
+    <path class="edgeBad" d="M480 553 L600 553"/>
+    <text class="lblBad" x="540" y="543" text-anchor="middle">失败</text>
+    <rect class="boxBad" x="600" y="520" width="440" height="70" rx="8"/>
+    <text class="lblBad" x="820" y="546" text-anchor="middle">status=failed</text>
+    <text class="lblSm" x="820" y="568" text-anchor="middle">移入 tasks/failed/，并告知分派者</text>
+
+    <!-- 忘记汇报：提醒 → 自动提取 -->
+    <path class="edgeDash" d="M480 773 L596 773"/>
+    <rect class="boxAuto" x="600" y="722" width="440" height="102" rx="8"/>
+    <text class="lbl" x="820" y="748" text-anchor="middle">没收到 paneTaskReport</text>
+    <text class="lblSm" x="820" y="770" text-anchor="middle">触发：执行者 turn/end（或目标终态）且任务仍在 running</text>
+    <text class="lblSm" x="820" y="790" text-anchor="middle">① 注入一次补报提醒 → ② 仍无则自动提取</text>
+    <text class="lblMono" x="820" y="810" text-anchor="middle">取该轮最后一条 assistant/message，resultSource=auto</text>
+    <path class="edgeDash" d="M600 812 L600 885 L492 885"/>
+
+    <path class="edge" d="M280 586 L280 628"/>
+
+    <!-- 6 执行 -->
+    <rect class="box" x="80" y="630" width="400" height="66" rx="8"/>
+    <text class="lbl" x="280" y="654" text-anchor="middle">⑤ 执行者开始执行</text>
+    <text class="lblSm" x="280" y="674" text-anchor="middle">status=running</text>
+    <text class="lblSm" x="280" y="690" text-anchor="middle">startedAt 由会话事件推导（不靠自报）</text>
+    <path class="edge" d="M280 696 L280 738"/>
+
+    <!-- 7 汇报 -->
+    <rect class="box" x="80" y="740" width="400" height="66" rx="8"/>
+    <text class="lbl" x="280" y="764" text-anchor="middle">⑥ 执行者调用 paneTaskReport</text>
+    <text class="lblMono" x="280" y="784" text-anchor="middle">taskId + result（全文）</text>
+    <text class="lblSm" x="280" y="800" text-anchor="middle">重复汇报按幂等处理：第二次忽略</text>
+    <path class="edge" d="M280 806 L280 848"/>
+
+    <!-- 8 写结果 -->
+    <rect class="box" x="80" y="850" width="400" height="70" rx="8"/>
+    <text class="lbl" x="280" y="874" text-anchor="middle">⑦ 分配器写入结果</text>
+    <text class="lblSm" x="280" y="894" text-anchor="middle">status=done，review=pending，记 endedAt</text>
+    <text class="lblMono" x="280" y="911" text-anchor="middle">记录「待通知分派者」</text>
+    <path class="edge" d="M280 920 L280 962"/>
+
+    <!-- 9 边界提醒 -->
+    <rect class="box" x="80" y="964" width="400" height="70" rx="8"/>
+    <text class="lbl" x="280" y="988" text-anchor="middle">⑧ 分派者目标轮次边界</text>
+    <text class="lblSm" x="280" y="1008" text-anchor="middle">注入一条极短提醒：有 N 个任务待审核</text>
+    <text class="lblSm" x="280" y="1026" text-anchor="middle">限频 + 去重：同一任务只提醒一次</text>
+    <path class="edge" d="M280 1034 L280 1076"/>
+
+    <!-- 10 查询 -->
+    <rect class="box" x="80" y="1078" width="400" height="60" rx="8"/>
+    <text class="lbl" x="280" y="1102" text-anchor="middle">⑨ 分派者调用 paneTaskList</text>
+    <text class="lblSm" x="280" y="1122" text-anchor="middle">查到自己的任务与执行情况</text>
+    <path class="edge" d="M280 1138 L280 1180"/>
+
+    <!-- 11 审核 -->
+    <rect class="box" x="80" y="1182" width="400" height="66" rx="8"/>
+    <text class="lbl" x="280" y="1206" text-anchor="middle">⑩ 调用 paneTaskReview</text>
+    <text class="lblMono" x="280" y="1226" text-anchor="middle">taskId + approved | rejected + note</text>
+    <path class="edge" d="M280 1248 L280 1290"/>
+
+    <!-- 12 归档 -->
+    <rect class="boxOk" x="80" y="1292" width="400" height="66" rx="8"/>
+    <text class="lblOk" x="280" y="1316" text-anchor="middle">⑪ 写审核结果，移入 tasks/done/</text>
+    <text class="lblSm" x="280" y="1336" text-anchor="middle">通过 / 不通过都归档</text>
+    <text class="lblSm" x="280" y="1354" text-anchor="middle">不通过：分派者决定是否新建任务（retryOf）</text>
+
+    <!-- 循环标注 -->
+    <path class="edgeBad" d="M600 240 L600 200 L470 200 L470 232"/>
+    <text class="lblSm" x="690" y="192" text-anchor="middle">之后可重新派（新一次判断）</text>
+  </svg>
+  <figcaption>图 1　一次任务从派发到归档的完整路径（右侧为异常分支）</figcaption>
+  </figure>
+
+  <h2>五、步骤与条件</h2>
+
+  <h3>① 分派者发起</h3>
+  <ul>
+    <li>调用 <code>paneTaskAssign</code>，给出<b>执行者</b>和<b>任务正文</b>；</li>
+    <li>分派者<b>不需要</b>知道执行者忙不忙——判忙是分配器的职责。</li>
+  </ul>
+
+  <h3>② 分配器判定繁忙（四个条件，任一成立即忙）</h3>
+  <table>
+    <tr><th>条件</th><th>判定依据</th><th>返回 <code>busyWith.kind</code></th></tr>
+    <tr><td>执行者有<b>执行中</b>任务</td><td>台账里该执行者的任务 status ∈ {dispatched, running}</td><td><code>running</code></td></tr>
+    <tr><td>执行者有<b>待审核</b>任务</td><td>台账里 status = done 且 review = pending</td><td><code>review</code></td></tr>
+    <tr><td>会话正在跑</td><td><code>agent.status === "running"</code></td><td><code>goal</code></td></tr>
+    <tr><td>挂着未结束的目标</td><td>goals 服务给出 active / paused</td><td><code>goal</code></td></tr>
+  </table>
+  <p>忙 → <b>不建任务文件</b>，直接返回 <code>{ok:false, reason:"执行者忙，请等待或另派", busyWith, suggestion}</code>。
+  分派者看到「卡在哪个任务」后自行决定：等，还是换一个执行者。</p>
+
+  <div class="note">
+    <b>注意两个副作用：</b><br>
+    1. 「待审核也算忙」意味着执行者交付后<b>必须等审核完</b>才能接新活，吞吐会下降；<br>
+    2. 任务若卡住（投递失败、执行者被删），执行者会被一直认作忙 —— 必须有
+    <code>paneTaskFail</code> 手动失效入口兜底。
+  </div>
+
+  <h3>③ 建任务文件</h3>
+  <ul>
+    <li>生成 <code>T-YYYYMMDD-xxxx</code>（日期 + 4 位随机），文件名即 ID；</li>
+    <li>写 front matter 与「## 任务」正文，status=queued；</li>
+    <li>写盘用临时文件 + rename，权限 600。</li>
+  </ul>
+
+  <h3>④ 投递</h3>
+  <ul>
+    <li>消息内容固定包含：<b>task ID、分派者名称、任务正文</b>，并附一句
+      「完成后请调用 <code>paneTaskReport</code> 汇报结果」；</li>
+    <li>投递成功 → status=dispatched，记 deliveredAt；</li>
+    <li>投递失败（执行者被删、控制器拒绝）→ status=failed，移入 <code>tasks/failed/</code>，并告知分派者。</li>
+  </ul>
+
+  <h3>⑤ 执行</h3>
+  <ul>
+    <li>status=running；</li>
+    <li><code>startedAt</code> 从会话事件推导（<code>turn/start</code> 或首条 <code>assistant/message</code>），
+      <b>不采信执行者自报的时间</b>。</li>
+  </ul>
+
+  <h3>⑥ 执行者汇报（含忘记汇报的兜底）</h3>
+  <ul>
+    <li>正常路径：调用 <code>paneTaskReport(taskId, result)</code>，result 存<b>全文</b>，<code>resultSource=reported</code>；</li>
+    <li>幂等：若 status 已是 done/approved/rejected → 忽略第二次汇报；若已自动提取（auto），
+      执行者补报则<b>覆盖</b>为 reported（审核前允许）；</li>
+    <li>同时记 <code>resultSession</code> / <code>resultSeq</code>，便于回溯上下文。</li>
+  </ul>
+
+  <div class="note">
+    <b>执行者可能忘记汇报</b> —— 只靠一句「请调用 paneTaskReport」不可靠（上下文被压缩、
+    模型跑偏都会漏）。所以分配器要能<b>旁路观测</b>，三层兜底：
+  </div>
+
+  <h3>6.1 忘记汇报的三层兜底</h3>
+  <table>
+    <tr><th>层</th><th>触发</th><th>分配器做什么</th><th>结果标记</th></tr>
+    <tr>
+      <td>第 1 层<br>软提醒</td>
+      <td>投递消息里写明要求</td>
+      <td>提示「完成后请调用 paneTaskReport」</td>
+      <td>—</td>
+    </tr>
+    <tr>
+      <td>第 2 层<br>补报提醒</td>
+      <td>观测到执行者 <code>turn/end</code>（或目标终态），台账里该执行者仍有 running 任务，
+        且没有收到 report</td>
+      <td>注入一条极短提醒：「任务 T-… 尚未汇报，请调用 paneTaskReport」。
+        同一任务只提醒 <b>一次</b></td>
+      <td>—</td>
+    </tr>
+    <tr>
+      <td>第 3 层<br>自动提取</td>
+      <td>提醒之后的下一个结束点，仍未收到 report</td>
+      <td>把该执行者<b>这一轮最后一条 <code>assistant/message</code></b> 作为结果全文写入台账，
+        记 <code>resultSession/resultSeq</code>，置 done 待审核；通知里注明「自动提取，可能不完整」</td>
+      <td><code>resultSource=auto</code></td>
+    </tr>
+    <tr>
+      <td>兜底</td>
+      <td>既没 report，也没有任何 assistant 文本（会话被删、立即报错）</td>
+      <td>status=failed，移入 <code>tasks/failed/</code>，告知分派者</td>
+      <td><code>resultSource=none</code></td>
+    </tr>
+  </table>
+
+  <div class="note">
+    <b>为什么以「turn/end」为观测点：</b>执行者跑完一轮必然有结束事件，而 <code>paneTaskReport</code>
+    是模型主动调用、可能漏。分配器盯结束事件，就不依赖模型的自觉性。<br>
+    <b>为什么先提取、不直接标失败：</b>大多数「忘记汇报」的任务其实已经做完了，
+    自动提取能保住成果，审核人看到标记后再判断是否可用。
+  </div>
+
+  <h3>⑦ 写结果、置待审核</h3>
+  <ul>
+    <li>status=done，review=pending，记 endedAt；</li>
+    <li>打「待通知」标记，进入通知队列。</li>
+  </ul>
+
+  <h3>⑧ 通知分派者（轮次边界）</h3>
+  <div class="note">
+    分派者通常挂着目标、会自动续跑，<b>没有真正的空闲时刻</b>。因此提醒只能插在
+    <b>目标轮次边界</b>（turn/end 且目标仍 active），而不是等「空闲」。
+  </div>
+  <ul>
+    <li>触发条件：分派者有一条 review=pending 的任务，且该任务尚未提醒过；</li>
+    <li>提醒内容：极短，只给任务 ID 与一句「先审核再继续」；</li>
+    <li>限频：同一任务只提醒一次；两次提醒至少间隔一个轮次；</li>
+    <li>若分派者当前有目标在跑，注入的消息按队列语义在下一轮处理。</li>
+  </ul>
+
+  <h3>⑨ 查询</h3>
+  <ul>
+    <li><code>paneTaskList</code> 支持按分派者、状态、时间范围过滤；</li>
+    <li>返回每条任务的：ID、执行者、状态、时间线、结果摘要、审核状态。</li>
+  </ul>
+
+  <h3>⑩ 审核</h3>
+  <ul>
+    <li><code>paneTaskReview(taskId, verdict, note)</code>，verdict ∈ approved / rejected；</li>
+    <li>幂等：已审核过的任务再次审核 → 拒绝并返回既有结论；</li>
+    <li>只有<b>分派者本人</b>能审自己的任务（校验 sessionId）。</li>
+  </ul>
+
+  <h3>⑪ 归档</h3>
+  <ul>
+    <li>写 review 字段，文件<b>移动</b>到 <code>tasks/done/</code>（通过和不通过都移）；</li>
+    <li>不通过后，分派者可自行决定是否新建任务，新任务 <code>retryOf</code> 指向原 ID；</li>
+    <li>移动是同一文件系统内的 rename，原子操作。</li>
+  </ul>
+
+  <h2>六、通知与限频</h2>
+  <table>
+    <tr><th>事件</th><th>通知谁</th><th>方式</th><th>限频</th></tr>
+    <tr><td>任务完成（待审核）</td><td>分派者</td><td>轮次边界注入短消息</td><td>每任务一次</td></tr>
+    <tr><td>投递失败</td><td>分派者</td><td>下一次交互时随查询结果返回</td><td>—</td></tr>
+    <tr><td>任务被审核</td><td>执行者</td><td><b>不主动通知</b>（避免唤醒），下次交互可见</td><td>—</td></tr>
+  </table>
+
+  <h2>七、工具清单</h2>
+  <table>
+    <tr><th>工具</th><th>调用方</th><th>作用</th></tr>
+    <tr><td><code>paneTaskAssign</code></td><td>分派者</td><td>判忙 → 建任务 → 投递；忙则返回 busy</td></tr>
+    <tr><td><code>paneTaskReport</code></td><td>执行者</td><td>按 taskId 写结果与 endedAt，置待审核</td></tr>
+    <tr><td><code>paneTaskList</code></td><td>分派者 / 任何人</td><td>查询任务列表与执行情况</td></tr>
+    <tr><td><code>paneTaskReview</code></td><td>分派者</td><td>写入审核结论，触发归档</td></tr>
+    <tr><td><code>paneTaskTargets</code></td><td>分派者</td><td>看谁空闲、谁忙、有几个人在排队等审核</td></tr>
+    <tr><td><code>paneTaskFail</code></td><td>分派者</td><td>手动把卡住的任务标失败（兜底）</td></tr>
+  </table>
+
+  <h2>八、尚未决定 / 已知取舍</h2>
+  <table>
+    <tr><th>问题</th><th>当前倾向</th></tr>
+    <tr><td>冷会话算不算空闲</td><td>算，但派单会唤醒它（消耗 token）；返回体里注明「本次唤醒了冷会话」</td></tr>
+    <tr><td>旧工具 <code>paneDispatch</code></td><td>保留为「assign + 等结果」兼容封装，内部走新台账</td></tr>
+    <tr><td>投递失败是否自动重试</td><td>重试一次，仍失败则 failed</td></tr>
+    <tr><td>结果全文的体积</td><td>单条上限 200KB，超限截断并标记；文件权限 600</td></tr>
+    <tr><td>超时</td><td>暂不做自动超时，保留人工失效入口</td></tr>
+  </table>
+
+</div>
+</body>
+</html>

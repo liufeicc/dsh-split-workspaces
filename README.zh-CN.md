@@ -1074,6 +1074,31 @@ node test/rail-contract.mjs`）：旧 `developer/message` 改写成
   跨层交换会被如实报告为重建，见坑 6）。顺带把拖动途中的反馈截成 PNG 打印路径
   （`node tools/swap-probe.mjs`，约两分钟；可用 `DSH_SWAP_PROBE_URL` 复用一个已经开着的服务）。
 
+## 性能补丁：会话日志 header 去重（可选）
+
+DSH 会把每次模型请求的完整 header（主要是工具定义，约 343 KB）写进会话日志。
+实测大会话里 1,809 条 header 只有 9 种不同内容，重复率 99.5%，导致打开会话时
+要重复解析几百 MB 并且全部常驻内存。
+
+`tools/dsh-header-dedup.mjs` 给全局安装的
+`@deepseek-ai/dsh-session-persistence-jsonl` 打一个小补丁：读取时按 header 的
+SHA-256 去重，相同内容只解析一次、内存里只有一份。**不改磁盘格式**。
+
+```bash
+node tools/dsh-header-dedup.mjs --check    # 是否已打
+node tools/dsh-header-dedup.mjs --apply    # 打补丁（自动备份）
+node tools/dsh-header-dedup.mjs --revert   # 还原
+```
+
+打完需要重启 DSH。**DSH 升级会覆盖安装目录**，升级后重新执行 `--apply`。
+
+实测（58,082 条事件的会话）：
+
+| 指标 | 打补丁前 | 打补丁后 |
+|---|---|---|
+| header 解析耗时 | 14.7 s | 2.7 s |
+| 内存中 header 副本 | 1,809 份 | 9 份 |
+
 ## 本地开发
 
 Profile 以 `link:` 指向本目录，`dsh-client-hmr` 会按 500ms 轮询**入口** `client.js`

@@ -377,7 +377,10 @@ window.__ModuleLoader__.load({
                       role: 'tablist',
                       'aria-label': props.t('pane.turns'),
                     }, rail.items.map((item, index) => {
-                      const activeTurn = item.turn === rail.activeTurn;
+                      const isLast = index === rail.items.length - 1;
+                      const isSelected = typeof bridge.getSelected === 'function'
+                        && bridge.getSelected(props.sessionId) === item.turn;
+                      const unloaded = item.anchor?.kind === 'unloaded';
                       return h('button', {
                         key: item.turn,
                         type: 'button',
@@ -385,12 +388,13 @@ window.__ModuleLoader__.load({
                         title: typeof item.prompt === 'string' && item.prompt !== ''
                           ? item.prompt.slice(0, 200)
                           : String(index + 1),
-                        'aria-selected': activeTurn,
+                        'aria-selected': isSelected,
                         'aria-label': String(index + 1),
                         className: cx(
                           css.turnRailMark,
-                          activeTurn && css.turnRailMarkActive,
-                          item.anchor?.kind === 'unloaded' && css.turnRailMarkUnloaded,
+                          unloaded && css.turnRailMarkUnloaded,
+                          isLast && css.turnRailMarkLast,
+                          isSelected && css.turnRailMarkSelected,
                         ),
                         onClick: () => {
                           /* 再点一次当前轮：取消固定，回到「自动跟随最新轮」。 */

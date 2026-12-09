@@ -165,7 +165,7 @@ window.__ModuleLoader__.load({
       /* 未加载：灰 */
       '.dshSplitWs_turnRailMarkUnloaded{background:#8d99a1;border-style:dashed;border-color:#6f7b83;color:#e6edf1;opacity:.9}',
       /* 最后一个：蓝 */
-      '.dshSplitWs_turnRailMarkLast{background:#bfe0ff;border-color:#4a90d9;color:#244e78}',
+      '.dshSplitWs_turnRailMarkLast{background:var(--dsw-alias-state-business-primary,#2f7fd1);border-color:var(--dsw-alias-state-business-primary,#2f7fd1);color:var(--dsw-static-neutral-00)}',
       /* 选中：红框 */
       '.dshSplitWs_turnRailMarkSelected{border-color:#e0474f;box-shadow:0 0 0 1px #e0474f,0 0 8px -1px rgba(224,71,79,.8)}',
       '.dshSplitWs_paneViewTab{flex:none;position:relative;padding:6px 0 8px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}',

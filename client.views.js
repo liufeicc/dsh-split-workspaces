@@ -304,6 +304,7 @@ window.__ModuleLoader__.load({
          */
         const bridge = useMemo(() => ensureTurnRailBridge(), []);
         const [rail, setRail] = useState(null);
+        const railRef = useRef(null);
         /* 每次桥通知都递增：选区变了但 rail 对象没变时，也要让 ChatView 重渲染。 */
         const [, setRailTick] = useState(0);
         useEffect(() => {
@@ -325,6 +326,16 @@ window.__ModuleLoader__.load({
             unsubscribe();
           };
         }, [bridge, props.sessionId]);
+        /*
+         * 轮次多时默认滚到最右（最新一轮）：不这样做，最新那个方框要手动翻过去。
+         * 用户固定了某一轮时不打扰他的视野。
+         */
+        useEffect(() => {
+          const element = railRef.current;
+          if (element === null) return;
+          if (typeof bridge.getSelected === 'function' && bridge.getSelected(props.sessionId) !== undefined) return;
+          element.scrollLeft = element.scrollWidth;
+        }, [rail, bridge, props.sessionId]);
         const content = h('div', { className: css.paneViewContent },
           props.renderFactorySlot('conversation.content', {
             variant: 'embedded',
@@ -348,8 +359,20 @@ window.__ModuleLoader__.load({
                     onClick: () => setSelectedId(tab.id),
                   }, tab.label))),
                 rail !== null && Array.isArray(rail.items) && rail.items.length > 1
-                  ? h('div', {
+                  ? h('div', { key: 'railwrap', className: css.turnRailWrap },
+                    h('button', {
+                      key: 'prev',
+                      type: 'button',
+                      className: css.turnRailArrow,
+                      'aria-label': props.t('pane.turnsPrev'),
+                      onClick: () => {
+                        const element = railRef.current;
+                        if (element !== null) element.scrollLeft -= Math.max(120, element.clientWidth * 0.8);
+                      },
+                    }, '‹'),
+                    h('div', {
                       key: 'rail',
+                      ref: railRef,
                       className: css.turnRail,
                       role: 'tablist',
                       'aria-label': props.t('pane.turns'),
@@ -379,7 +402,17 @@ window.__ModuleLoader__.load({
                           if (!already && typeof rail.navigate === 'function') rail.navigate(item);
                         },
                       });
-                    }))
+                    })),
+                    h('button', {
+                      key: 'next',
+                      type: 'button',
+                      className: css.turnRailArrow,
+                      'aria-label': props.t('pane.turnsNext'),
+                      onClick: () => {
+                        const element = railRef.current;
+                        if (element !== null) element.scrollLeft += Math.max(120, element.clientWidth * 0.8);
+                      },
+                    }, '›'))
                   : null)
             : null,
           content);

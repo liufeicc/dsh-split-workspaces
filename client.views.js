@@ -24,8 +24,63 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.views.js',
   factory(require) {
     const React = require('react');
-    const { useMemo, useState, useSyncExternalStore } = React;
+    const { useEffect, useMemo, useState, useSyncExternalStore } = React;
     const h = React.createElement;
+
+    /**
+     * 轮次导航桥：平台 ChatView 通过它发布「每一轮问答」的数据（问题、锚点、跳转函数）。
+     *
+     * 为什么走全局对象：数据在平台聊天视图的闭包里（`navigation.items()`、
+     * `navigateToTurn`），插件跨包拿不到；平台那边已经加了极小的发布口
+     * （见 tools/dsh-turnrail-patch.mjs）。没有补丁时这里拿不到东西，标签栏
+     * 只是不显示方格，其他行为不变。
+     *
+     * @returns 桥对象；没有 window 时 undefined。
+     */
+    function ensureTurnRailBridge() {
+      if (typeof window === 'undefined') return undefined;
+      const existing = window.__dshTurnRailBridge;
+      if (existing !== undefined && existing !== null) return existing;
+      const sessions = new Map();
+      const listeners = new Set();
+      const notify = () => {
+        for (const listener of [...listeners]) {
+          try {
+            listener();
+          } catch {
+            /* 单个订阅者坏了不能影响其他窗格 */
+          }
+        }
+      };
+      const bridge = {
+        /**
+         * 注册某个会话的轮次数据。
+         *
+         * @param sessionId - 会话 id。
+         * @param api - `{ items, activeTurn, busyTurn, navigate, t }`。
+         * @returns 注销函数。
+         */
+        register(sessionId, api) {
+          sessions.set(sessionId, api);
+          notify();
+          return () => {
+            if (sessions.get(sessionId) === api) sessions.delete(sessionId);
+            notify();
+          };
+        },
+        get(sessionId) {
+          return sessions.get(sessionId);
+        },
+        subscribe(listener) {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
+      };
+      window.__dshTurnRailBridge = bridge;
+      return bridge;
+    }
 
     /**
      * 解析槽位注册项上的 `label`。
@@ -206,6 +261,21 @@ window.__ModuleLoader__.load({
          * 只有 Hero 和输入框，没有视图标签）。会话一开始，标签栏自动出现。
          */
         const showTabs = !settling && blank !== true && tabs.length > 1;
+        /*
+         * 轮次导航：平台聊天视图把每一轮问答发布到全局桥上，这里订阅后
+         * 自己画一排小方框（悬停看问题、点击跳转并按需加载）。
+         */
+        const bridge = useMemo(() => ensureTurnRailBridge(), []);
+        const [rail, setRail] = useState(null);
+        useEffect(() => {
+          if (bridge === undefined || typeof props.sessionId !== 'string' || props.sessionId === '') {
+            setRail(null);
+            return undefined;
+          }
+          const read = () => setRail(bridge.get(props.sessionId) ?? null);
+          read();
+          return bridge.subscribe(read);
+        }, [bridge, props.sessionId]);
         const content = h('div', { className: css.paneViewContent },
           props.renderFactorySlot('conversation.content', {
             variant: 'embedded',
@@ -218,14 +288,44 @@ window.__ModuleLoader__.load({
                 className: css.paneViewTabs,
                 role: 'tablist',
                 'aria-label': props.t('pane.views'),
-              }, tabs.map((tab) => h('button', {
-                key: tab.id,
-                type: 'button',
-                role: 'tab',
-                'aria-selected': tab.id === activeId,
-                className: cx(css.paneViewTab, tab.id === activeId && css.paneViewTabActive),
-                onClick: () => setSelectedId(tab.id),
-              }, tab.label)))
+              },
+                h('div', { key: 'tabs', className: css.paneViewTabList },
+                  tabs.map((tab) => h('button', {
+                    key: tab.id,
+                    type: 'button',
+                    role: 'tab',
+                    'aria-selected': tab.id === activeId,
+                    className: cx(css.paneViewTab, tab.id === activeId && css.paneViewTabActive),
+                    onClick: () => setSelectedId(tab.id),
+                  }, tab.label))),
+                rail !== null && Array.isArray(rail.items) && rail.items.length > 1
+                  ? h('div', {
+                      key: 'rail',
+                      className: css.turnRail,
+                      role: 'tablist',
+                      'aria-label': props.t('pane.turns'),
+                    }, rail.items.map((item, index) => {
+                      const activeTurn = item.turn === rail.activeTurn;
+                      return h('button', {
+                        key: item.turn,
+                        type: 'button',
+                        role: 'tab',
+                        title: typeof item.prompt === 'string' && item.prompt !== ''
+                          ? item.prompt.slice(0, 200)
+                          : String(index + 1),
+                        'aria-selected': activeTurn,
+                        'aria-label': String(index + 1),
+                        className: cx(
+                          css.turnRailMark,
+                          activeTurn && css.turnRailMarkActive,
+                          item.anchor?.kind === 'unloaded' && css.turnRailMarkUnloaded,
+                        ),
+                        onClick: () => {
+                          if (typeof rail.navigate === 'function') rail.navigate(item);
+                        },
+                      });
+                    }))
+                  : null)
             : null,
           content);
       }

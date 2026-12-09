@@ -1099,6 +1099,23 @@ node tools/dsh-header-dedup.mjs --revert   # 还原
 | header 解析耗时 | 14.7 s | 2.7 s |
 | 内存中 header 副本 | 1,809 份 | 9 份 |
 
+## 可选补丁：轮次导航桥
+
+平铺窗格标签栏右侧有一排小方框，一个方框代表一轮问答：悬停显示问题，
+点击跳到该轮（未加载的轮次按需加载）。轮次数据在平台聊天视图里，插件跨包
+拿不到，所以需要一个极小的发布口：
+
+```bash
+node tools/dsh-turnrail-patch.mjs --check
+node tools/dsh-turnrail-patch.mjs --apply    # 打补丁（自动备份）
+node tools/dsh-turnrail-patch.mjs --revert   # 还原
+```
+
+补丁只做一件事：ChatView 把 `{ items, activeTurn, busyTurn, navigate, t }`
+注册到 `window.__dshTurnRailBridge`。没有补丁时插件只是不显示方框，
+平台原有行为完全不变。补丁作用于客户端代码块，**刷新页面生效**；
+DSH 升级后需要重新 apply。
+
 ## 本地开发
 
 Profile 以 `link:` 指向本目录，`dsh-client-hmr` 会按 500ms 轮询**入口** `client.js`

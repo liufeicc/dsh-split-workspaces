@@ -1,0 +1,139 @@
+/**
+ * DSH 聊天视图「轮次导航桥」补丁工具。
+ *
+ * ## 为什么需要
+ *
+ * 平铺窗格的标签栏（我们插件自己渲染）想放一排「一次问答一个方格」的导航条，
+ * 但轮次数据活在平台 `dsh-client-ui-chat` 的 ChatView 里（`navigation.items()`、
+ * `navigateToTurn`、按需加载）。插件拿不到这些闭包，所以给平台加一个极小的
+ * 发布口：ChatView 把轮次导航数据注册到 `window.__dshTurnRailBridge`，
+ * 插件订阅后自己画方格；平台自己的导航条不受影响（没有桥时行为完全不变）。
+ *
+ * ## 补丁做了什么
+ *
+ * 在 ChatView 的 return 之前插入一个 `useEffect`，把
+ * `{ items, activeTurn, busyTurn, navigate, t }` 注册到全局桥，卸载时注销。
+ *
+ * ## 用法
+ *
+ * ```bash
+ * node tools/dsh-turnrail-patch.mjs --check
+ * node tools/dsh-turnrail-patch.mjs --apply    # 自动备份
+ * node tools/dsh-turnrail-patch.mjs --revert
+ * ```
+ *
+ * 补丁作用于客户端代码块，刷新页面即可生效；DSH 升级会覆盖，升级后重新 apply。
+ *
+ * @module dsh-split-workspaces/tools/dsh-turnrail-patch
+ */
+
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+/** 补丁标记。 */
+const MARKER = '[split-workspaces turn-rail bridge]';
+
+/** 目标文件（相对 DSH 包目录）。 */
+const RELATIVE = join('node_modules', '@deepseek-ai', 'dsh-client-ui-chat', 'lib', 'client.js');
+
+/**
+ * 找到全局安装的 DSH 包目录。
+ *
+ * @returns DSH 包目录绝对路径。
+ */
+function resolveDshPackage() {
+  const fromEnv = process.env.DSH_PACKAGE_DIR;
+  if (typeof fromEnv === 'string' && fromEnv !== '') return fromEnv;
+  let root;
+  try {
+    root = execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim();
+  } catch {
+    throw new Error('找不到 npm 全局目录；请设置 DSH_PACKAGE_DIR 指向 @deepseek-ai/dsh 目录');
+  }
+  return join(root, '@deepseek-ai', 'dsh');
+}
+
+/**
+ * 给源码打补丁。
+ *
+ * @param source - 原始内容。
+ * @returns 打补丁后的内容。
+ */
+function patchSource(source) {
+  if (source.includes(MARKER)) return source;
+
+  const anchor = 'const flowContext = (0, react.useMemo)(() => ({ motion: scroll.motion }), [scroll.motion]);';
+  if (!source.includes(anchor)) throw new Error('找不到 ChatView 的 flowContext 锚点，DSH 版本可能已变化');
+
+  const injected = `/* ${MARKER} 把轮次导航数据发布给外部宿主（平铺窗格的标签栏）；
+   没有宿主时平台自己的导航条行为完全不变。 */
+\t\t\t(0, react.useEffect)(() => {
+\t\t\t\tconst bridge = typeof window === "undefined" ? void 0 : window.__dshTurnRailBridge;
+\t\t\t\tif (bridge === void 0 || bridge === null || typeof bridge.register !== "function") return void 0;
+\t\t\t\treturn bridge.register(sessionId, {
+\t\t\t\t\titems: railItems,
+\t\t\t\t\tactiveTurn: scroll.activeTurn,
+\t\t\t\t\tbusyTurn: scroll.busyTurn,
+\t\t\t\t\tnavigate: scroll.navigateToTurn,
+\t\t\t\t\tt
+\t\t\t\t});
+\t\t\t}, [sessionId, railItems, scroll.activeTurn, scroll.busyTurn, scroll.navigateToTurn, t]);
+${anchor}`;
+
+  return source.replace(anchor, injected);
+}
+
+/**
+ * 从最近备份还原。
+ *
+ * @param file - 目标文件。
+ * @returns 使用的备份路径；没有备份时 null。
+ */
+function revertFromBackup(file) {
+  const dir = dirname(file);
+  const backups = readdirSync(dir)
+    .filter((name) => name.startsWith('client.js.bak-'))
+    .sort()
+    .reverse();
+  if (backups.length === 0) return null;
+  const backup = join(dir, backups[0]);
+  copyFileSync(backup, file);
+  return backup;
+}
+
+/** 命令行入口。 */
+function main() {
+  const mode = process.argv[2] ?? '--check';
+  const dshDir = resolveDshPackage();
+  const file = join(dshDir, RELATIVE);
+  if (!existsSync(file)) throw new Error('找不到目标文件：' + file);
+  const source = readFileSync(file, 'utf8');
+  const patched = source.includes(MARKER);
+
+  if (mode === '--check') {
+    console.log(JSON.stringify({ file, patched }, null, 2));
+    return;
+  }
+  if (mode === '--revert') {
+    const backup = revertFromBackup(file);
+    console.log(backup === null ? '没有备份可还原' : '已还原自 ' + backup);
+    return;
+  }
+  if (mode !== '--apply') throw new Error('用法：--check | --apply | --revert');
+  if (patched) {
+    console.log('已经打过补丁，无需重复处理');
+    return;
+  }
+  const backup = file + '.bak-' + new Date().toISOString().replace(/[:.]/gu, '-');
+  copyFileSync(file, backup);
+  writeFileSync(file, patchSource(source), 'utf8');
+  console.log('已打补丁，备份在 ' + backup);
+}
+
+const invokedDirectly = process.argv[1] !== undefined
+  && import.meta.url === pathToFileURL(process.argv[1]).href;
+if (invokedDirectly) main();
+
+export { patchSource, resolveDshPackage };

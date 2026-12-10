@@ -1,77 +1,14 @@
 /**
  * 多工作区平铺 —— 客户端入口块。
  *
- * 2026-11-26：客户端构建标记推到 2026-11-26b（拖拽边缘自动滚动、卡片动作横排、
- * 关系说明弹层的按钮文字居中）。改这一行不是装饰：DSH 的客户端代码块 `rev` 只跟
- * **入口文件**的 mtime/ctime/size 走，只改子块（`client.view.js` 等）不会让浏览器
- * 重新拉取带 `immutable` 缓存的旧 chunk。
+ * ## 构建标记
  *
- * 2026-12-09：构建标记推到 2026-12-09t（发新消息、出现新轮次时自动取消固定，
- * 回到最新一轮并把方框滚到最右）。
+ * DSH 的客户端代码块 `rev` 只跟**入口文件**的 mtime/ctime/size 走；只改子块
+ * （`client.view.js` 等）不会让浏览器重新拉取带 `immutable` 缓存的旧 chunk。
+ * 因此每次改客户端都要动一下本文件。唯一的版本号是下面常量区的 `CLIENT_BUILD`，
+ * 画布左下角的自诊断会显示它 —— 页面跑的是不是最新代码，一眼就能看出来。
+ * 这里是它**唯一**的定义处，其他块通过注入拿到，避免两处手写版本号漂移。
  *
- * 2026-12-09：构建标记推到 2026-12-09s（单轮过滤改回按 entries（含分组）过滤，
- * 恢复「过程」折叠行；之前从 order 重建节点，思考和命令的每一步都单独展开）。
- *
- * 2026-12-09：构建标记推到 2026-12-09r（写字动画的笔尖从 2px 放大到 4px，
- * 加了一点描边更醒目）。
- *
- * 2026-12-09：构建标记推到 2026-12-09q（去掉选中红框，改为纸片上「笔尖写字」
- * 的循环小动画，选中状态更直观也不抢眼）。
- *
- * 2026-12-09：构建标记推到 2026-12-09p（选中红框改为内描边、文档线改成 0.5px：
- * 之前红框两圈叠在一起且不贴合圆角，线条在高分屏上偏粗）。
- *
- * 2026-12-09：构建标记推到 2026-12-09o（轮次条打开即滚到最右、清掉上次残留的
- * 固定轮次；选中红框改为 outline、字线更细；首屏历史窗口改为最近 3 轮）。
- *
- * 2026-12-09：构建标记推到 2026-12-09n（最后一轮的纸片用主题蓝实心填充，
- * 字线转白；之前是浅蓝底不够醒目）。
- *
- * 2026-12-09：构建标记推到 2026-12-09m（纸片缩回 14×18；四色区分：
- * 未加载灰、已加载纸色、最后一轮蓝、选中红框）。
- *
- * 2026-12-09：构建标记推到 2026-12-09l（未加载轮次的纸片也画成实心浅纸，
- * 之前透明虚线在深色栏上几乎看不见）。
- *
- * 2026-12-09：构建标记推到 2026-12-09k（文档纸片改用浅色纸底 + 深色字线，
- * 当前轮高亮更亮；主题 token 在深色标签栏上对比度不够）。
- *
- * 2026-12-09：构建标记推到 2026-12-09j（文档纸片放大到 18×22、线条与边框加深，
- * 当前轮用品牌色填充；之前太暗看不清）。
- *
- * 2026-12-09：构建标记推到 2026-12-09i（轮次条加左右翻页箭头、默认滚到最新；
- * 方框改成文档纸片样式）。
- *
- * 2026-12-09：构建标记推到 2026-12-09h（没有手动固定轮次时自动跟随最新轮：
- * 新消息一进来就显示，右侧方框高亮随最新轮更新）。
- *
- * 2026-12-09：构建标记推到 2026-12-09g（默认只显示最后一轮；ChatView 订阅选区变化；
- * 滚动时不会带出相邻问答）。
- *
- * 2026-12-09：构建标记推到 2026-12-09f（单轮过滤改用点击记录的 selectedTurn，
- * 不再依赖滚动位置；再点当前轮取消单轮过滤）。
- *
- * 2026-12-09：构建标记推到 2026-12-09e（修窗格白屏：热更新留下的旧桥对象没有
- * markPane 方法，调用前先判类型；单轮过滤为空时退回完整列表）。
- *
- * 2026-12-09：构建标记推到 2026-12-09d（轮次条最后一个方框不再被裁掉；
- * 平铺窗格改为只渲染当前轮次的内容）。
- *
- * 2026-12-09：构建标记推到 2026-12-09c（轮次方框放大到 16px，平铺窗格隐藏
- * 平台的「加载更早」按钮）。
- *
- * 2026-12-09：构建标记推到 2026-12-09b（标签栏右侧加轮次导航方框：一轮一个，
- * 悬停看问题、点击跳转并按需加载；数据来自平台 ChatView 发布的全局桥）。
- *
- * 2026-12-09：构建标记推到 2026-12-09a（实时面板：轮询结果未变时跳过 setState，
- * Markdown 按文本缓存，开着多个会话时减少客户端重渲染）。
- *
- * 2026-12-03：构建标记推到 2026-12-03b（修自动滚动 effect 的位置：依赖数组在渲染期
- * 求值，放在 answerText 定义之前会 TDZ，整个面板白屏）。
- *
- * 上一版（2026-12-01c）只改了调用点，真正的裁剪发生在 `client.layout.js` 的
- * `restore()` 里，所以画布仍然变空；这一版把两处都改掉。
- * 同步绑定表前要求图已有权威来源且每条边两端都能解析，避免空表把 Host 绑定清空）。
  *
  * 它在 Web 界面里提供三样东西：
  *   1. 侧边栏的一行图标（`sidebar.panellist`），点开把主区切到本面板；
@@ -107,6 +44,7 @@
  * DSH 的浏览器模块系统支持「包内代码块」：入口用 `require.async('./client.xxx.js')`
  * 请求同目录下的文件，宿主按 `/plugins/<包名>/client.xxx.js?rev=<版本>` 提供。
  * 于是这个插件的源码被拆成职责单一的几个文件：
+ *   - `client.shared.js`  客户端公共工具（错误文本、延时、等远端挂载）；
  *   - `client.styles.js`  样式表与 class 名；
  *   - `client.dicts.js`   中英文案；
  *   - `client.model.js`   布局树、面板存储、会话解析（纯逻辑，可脱浏览器测试）；
@@ -127,6 +65,15 @@ window.__ModuleLoader__.load({
     /** 注入样式表的身份标记。 */
     const CSS_ID = '@local/dsh-split-workspaces/client.css';
     const PLUGIN_ID = '@local/dsh-split-workspaces';
+
+    /**
+     * 客户端构建标记（全插件唯一一处）。
+     *
+     * 每次改客户端就往后推一位。它是排障时的可靠锚点：页面跑的是不是最新代码，
+     * 看一眼画布左下角那行自诊断就知道。视图块通过 `createView({ build })` 拿到它，
+     * 不自己再存一份 —— 两处手写正是版本号漂移的来源。
+     */
+    const CLIENT_BUILD = '2026-12-11a';
 
     /*
      * 「用文件管理器打开目录」用的是 dsh 自带的 Session 远端命名空间
@@ -204,23 +151,47 @@ window.__ModuleLoader__.load({
 
     /** 各代码块的文件名；顺序与 `loadChunks` 里解构的一致。 */
     const CHUNK_FILES = [
+      './client.shared.js',
       './client.styles.js',
       './client.dicts.js',
       './client.model.js',
+      './client.model.tints.js',
+      './client.model.choices.js',
+      './client.model.sessions.js',
       './client.layout.js',
       './client.presets.js',
       './client.mcp.js',
       './client.skill.js',
       './client.dispatch.js',
+      './client.dispatch.remote.js',
       './client.targets.js',
+      './client.overlays.js',
+      './client.workspace-api.js',
+      './client.ops.js',
       './client.graph.model.js',
+      './client.graph.icons.js',
+      './client.graph.picker.js',
+      './client.graph.dialogs.js',
+      './client.graph.rail.state.js',
+      './client.graph.geometry.js',
       './client.graph.view.js',
       './client.graph.rail.js',
       './client.graph.live.js',
       './client.menu.js',
       './client.pane.js',
+      './client.pane.header.js',
+      './client.pane.menus.js',
+      './client.pane.focus.js',
       './client.views.js',
       './client.fx.js',
+      './client.view.plan.js',
+      './client.view.keys.js',
+      './client.view.boot.js',
+      './client.view.dispatch.js',
+      './client.view.floating.js',
+      './client.view.save.js',
+      './client.view.header.js',
+      './client.view.board.js',
       './client.view.js',
     ];
 
@@ -236,9 +207,19 @@ window.__ModuleLoader__.load({
         return Promise.reject(new Error('client module loader 不支持包内代码块（require.async 缺失）'));
       }
       return Promise.all(CHUNK_FILES.map((file) => require.async(file)))
-        .then(([styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, graphRail, graphLive, menu, pane, views, fx, view]) => ({
-          styles, dicts, model, layout, presets, mcp, skill, dispatch, targets, graphModel, graphView, graphRail, graphLive, menu, pane, views, fx, view,
-        }));
+        .then(([shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphView, graphRail, graphLive, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view]) => {
+          const mods = {
+            shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphView, graphRail, graphLive, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view,
+          };
+          /*
+           * 纯模型块按职责拆成三份，这里合并回 `mods.model`：布局树与窗格 store
+           * 留在 client.model.js，配色、候选、会话选择各自独立。调用方（视图与
+           * 测试）仍然只认 `mods.model.xxx`，签名不变；合并必须发生在 loadChunks
+           * 内部，测试拿到的 `mod.test.chunks` 才会包含拆分出去的函数。
+           */
+          Object.assign(mods.model, mods.modelTints, mods.modelChoices, mods.modelSessions);
+          return mods;
+        });
     }
 
     /** 本次插件实例的代码块装载（每个 factory 执行一次）。 */
@@ -266,6 +247,9 @@ window.__ModuleLoader__.load({
         presets: mods.presets,
         menu,
         skill: mods.skill,
+        header: mods.paneHeader,
+        menus: mods.paneMenus,
+        focus: mods.paneFocus,
         paneSlot: PANE_SLOT,
       });
       /*
@@ -275,18 +259,47 @@ window.__ModuleLoader__.load({
        */
       const viewTabs = mods.views.createViewTabs(ctx);
       const view = mods.view.createView({
+        ctx,
         css,
         cx,
+        build: CLIENT_BUILD,
         errorText: mods.presets.errorText,
         model: mods.model,
         menu,
         pane,
-        graph: mods.graphView,
+        graph: {
+          /*
+           * 任务分派画布按职责拆成四块：图标、选择器、弹层、画布。
+           * 包内代码块之间不能互相 require，所以在这里组装成一个对象注入视图块；
+           * 画布再把 icons 传给选择器，三者用同一套图标与文案。
+           */
+          GraphBoard: mods.graphView.GraphBoard,
+          icons: mods.graphIcons,
+          picker: { GraphPicker: mods.graphPicker.GraphPicker },
+          dialogs: {
+            GraphRenameDialog: mods.graphDialogs.GraphRenameDialog,
+            GraphWorkNoteDialog: mods.graphDialogs.GraphWorkNoteDialog,
+          },
+          railState: mods.graphRailState,
+          geometry: { edgeGeometry: mods.graphGeometry.edgeGeometry },
+        },
         graphRail: mods.graphRail,
         graphLive: mods.graphLive,
         views: mods.views,
         fx: mods.fx,
         viewTabs,
+        /*
+         * 视图块的协作方：纯计算、键盘/分隔条、启动、派单接线、浮窗、保存、顶部栏。
+         * 它们都由入口装载后注入，彼此之间不 require（包内代码块约束）。
+         */
+        plan: mods.viewPlan,
+        keys: mods.viewKeys,
+        boot: mods.viewBoot,
+        wiring: mods.viewDispatch,
+        floating: mods.viewFloating,
+        save: mods.viewSave,
+        header: mods.viewHeader,
+        board: mods.viewBoard,
       });
 
       // 样式表：同一个页面重复加载时只插一次。
@@ -343,84 +356,43 @@ window.__ModuleLoader__.load({
        * 可用性单独用一个小 store 镜像：按钮要能实时从禁用变可用（两个插件谁先
        * 加载不确定），而 ctx.inject 恰好在服务出现/消失时回调，正好用来更新它。
        */
-      const VIDEO_VIEWER_SERVICE_KEY = 'videoFrameViewer';
-      const videoViewerStore = (() => {
-        let available = false;
-        const listeners = new Set();
-        return {
-          getSnapshot: () => available,
-          subscribe: (listener) => {
-            listeners.add(listener);
-            return () => {
-              listeners.delete(listener);
-            };
-          },
-          set(next) {
-            if (next === available) return;
-            available = next;
-            for (const listener of [...listeners]) listener();
-          },
-        };
-      })();
-      ctx.inject([VIDEO_VIEWER_SERVICE_KEY], (scope) => {
-        scope.effect(() => {
-          videoViewerStore.set(true);
-          return () => videoViewerStore.set(false);
-        }, 'split-workspaces: video viewer availability');
-      });
-      /**
-       * 打开视频逐帧查看浮窗。
-       * @returns 是否已经交给视频插件；服务不在时返回 false。
-       */
-      const openVideoViewer = () => {
-        const service = ctx.get(VIDEO_VIEWER_SERVICE_KEY);
-        if (service === undefined || service === null || typeof service.open !== 'function') return false;
-        return service.open() !== false;
-      };
       /*
-       * 「图片编辑」浮窗的调用入口，由 @local/dsh-image-editor 的客户端半边
-       * 用 ctx.provide 发布 `{ open(), close(), toggle(), isOpen(), subscribe }`。
-       *
-       * 规则与上面的视频查看完全一致：服务不进本插件的 inject 列表（避免把另一个
-       * 插件的加载顺序变成自己的前置条件），点击时惰性 ctx.get；服务不在时按钮
-       * 不渲染。可用性用一个独立的小 store 镜像，ctx.inject 负责在服务出现/消失
-       * 时回调 —— 两个插件谁先加载都不影响按钮最终可用。
+       * 视频逐帧查看与图片编辑两个浮窗入口。服务由其它插件用 ctx.provide 发布，
+       * 本插件不把它们写进 inject（避免加载顺序变成前置条件），只镜像可用性。
        */
-      const IMAGE_EDITOR_SERVICE_KEY = 'imageEditor';
-      const imageEditorStore = (() => {
-        let available = false;
-        const listeners = new Set();
-        return {
-          getSnapshot: () => available,
-          subscribe: (listener) => {
-            listeners.add(listener);
-            return () => {
-              listeners.delete(listener);
-            };
-          },
-          set(next) {
-            if (next === available) return;
-            available = next;
-            for (const listener of [...listeners]) listener();
-          },
-        };
-      })();
-      ctx.inject([IMAGE_EDITOR_SERVICE_KEY], (scope) => {
-        scope.effect(() => {
-          imageEditorStore.set(true);
-          return () => imageEditorStore.set(false);
-        }, 'split-workspaces: image editor availability');
-      });
+      const overlays = mods.overlays.createOverlays({ ctx });
+      const { videoViewerStore, openVideoViewer, imageEditorStore, openImageEditor } = overlays;
+
       /**
-       * 打开图片编辑浮窗。
-       * @returns 是否已经交给图片编辑插件；服务不在时返回 false。
+       * paneDispatch 命名空间服务。
+       *
+       * 不能用 `ctx.get('remote.paneDispatch')`：$mount 把服务注册在网关 ctx 的
+       * 子 fiber 上，插件 ctx 的 get 沿祖先链找不到它。DSH 官方的做法是用
+       * `ctx.inject([...])` 等依赖就绪，回调里拿到的子 ctx 才能解析该服务。
        */
-      const openImageEditor = () => {
-        const service = ctx.get(IMAGE_EDITOR_SERVICE_KEY);
-        if (service === undefined || service === null || typeof service.open !== 'function') return false;
-        return service.open() !== false;
+      let dispatchService;
+      const dispatchServiceKey = mods.dispatchRemote?.DISPATCH_REMOTE_KEY ?? 'remote.paneDispatch';
+      /*
+       * 取 paneDispatch 命名空间服务。
+       *
+       * 三条路依次尝试：
+       *   1. `ctx.inject` 回调里拿到的服务（正常路径）；
+       *   2. `ctx.remote.paneDispatch`（$mount 成功后命名空间直接挂在 remote 上）；
+       *   3. `ctx.get('remote.paneDispatch')`（测试替身 / 旧版兜底）。
+       *
+       * 第 2 条必须检查 `list` 是函数：服务还没挂好时这个属性可能是占位，
+       * 直接调用会让同步永远停在 loading。
+       */
+      const getDispatchService = () => {
+        if (dispatchService !== undefined && dispatchService !== null) return dispatchService;
+        const direct = ctx.remote === undefined || ctx.remote === null ? undefined : ctx.remote.paneDispatch;
+        if (direct !== undefined && direct !== null && typeof direct.list === 'function') return direct;
+        return ctx.get(dispatchServiceKey);
       };
-      const dispatchSync = mods.dispatch.createDispatchSync(() => ctx.get(mods.dispatch.DISPATCH_REMOTE_KEY));
+      const dispatchSync = mods.dispatch.createDispatchSync(
+        getDispatchService,
+        mods.shared.waitForService,
+      );
       /*
        * 派单目标记录：Host 落盘、客户端镜像。目标创建即存在，不靠保存画布；
        * 空白目标因此能在任务分派和平铺菜单里显示为「未命名目标」。
@@ -442,112 +414,32 @@ window.__ModuleLoader__.load({
        * 读 Host 是异步的，自动恢复流程会等它一次；保存也等待 Host 确认后再显示
        * “已保存”，避免只写进内存/浏览器就以为持久化成功了。
        */
-      /** Host 布局缓存：undefined = 还没读过，null = 读过但没有。 */
-      let remoteSavedLayout;
-      let remoteLayoutLoaded = false;
-      let remoteLayoutLoading = null;
-      const readSavedLayout = () => (remoteLayoutLoaded ? remoteSavedLayout : null);
-      /**
-       * 读一次 Host 布局。
-       *
-       * @returns true 有保存过；false 明确没有；undefined Host 暂时不可达（调用方可重试）。
+      /*
+       * 业务动作层：布局读写、窗格动作、分派图动作。
+       * 它们依赖 store 与远端同步器，但不依赖 React；从入口拆出去之后，
+       * 入口只负责装配与注册，改一个动作不必通读整个 apply。
        */
-      const loadSavedLayout = async () => {
-        if (remoteLayoutLoaded) return remoteSavedLayout !== null;
-        if (remoteLayoutLoading === null) {
-          remoteLayoutLoading = Promise.resolve(dispatchSync.loadLayout())
-            .then((payload) => {
-              if (payload === undefined) return undefined;
-              remoteLayoutLoaded = true;
-              remoteSavedLayout = mods.layout.isSavedPayload(payload) ? payload : null;
-              return remoteSavedLayout !== null;
-            })
-            .catch(() => undefined)
-            .finally(() => {
-              remoteLayoutLoading = null;
-            });
-        }
-        return remoteLayoutLoading;
-      };
-      /**
-       * 保存当前面板模式对应的那一部分。
-       *
-       * 平铺模式只写棋盘布局，任务分派模式只写分派图；另一部分沿用 Host 上**上一次**
-       * 保存的值，不会被这次保存清空。因此保存前必须先读回完整记录，读不回来就不写，
-       * 免得把另一部分覆盖掉。
-       *
-       * 等 Host 写盘确认后才返回成功；失败时把原因交给按钮旁边那行错误提示。
-       *
-       * @param scope - `tiles` / `graph`：这次保存哪一部分。
-       * @returns `{ ok: true }` 或 `{ ok: false, reason }`。
-       */
-      const persistLayout = async (snapshot, workspaceById, graph, scope) => {
-        const loaded = await loadSavedLayout();
-        if (loaded === undefined) return { ok: false, reason: 'could not read the saved layout' };
-        const payload = mods.layout.serialize(snapshot, workspaceById, graph, {
-          scope: scope === 'graph' ? 'graph' : 'tiles',
-          previous: readSavedLayout(),
-        });
-        if (payload === null) return { ok: false, reason: 'nothing to save' };
-        const saved = await dispatchSync.saveLayout(payload);
-        if (!saved.ok) return { ok: false, reason: saved.reason };
-        remoteSavedLayout = payload;
-        remoteLayoutLoaded = true;
-        return { ok: true };
-      };
-      /**
-       * 恢复保存的界面。窗格与任务分派图分别落位；任何一部分坏掉都只是
-       * 不恢复那一部分，不抛异常。
-       *
-       * 面板模式**不跟随保存记录**：刷新后固定从平铺模式开始（模式 store 的默认值），
-       * 保存时是平铺还是任务分派，只影响这次写了哪一部分。
-       *
-       * @returns `{ panes: boolean, graph: boolean }`：panes 表示棋盘是否被替换；
-       *   graph 表示保存结构里是否有图（即使边被清空也算“这份保存拥有图”，
-       *   调用方据此阻止 Host 旧绑定覆盖已保存的空图）。
-       */
-      const restorePersistedLayout = (context) => {
-        const saved = readSavedLayout();
-        if (saved === null) return { panes: false, graph: false };
-        let restored;
-        try {
-          restored = mods.layout.restore(saved, context);
-        } catch {
-          return { panes: false, graph: false };
-        }
-        if (restored === null) return { panes: false, graph: false };
-        let panes = false;
-        if (restored.paneState !== null) {
-          try {
-            panes = paneStore.restore(restored.paneState);
-          } catch {
-            panes = false;
-          }
-        }
-        let graph = false;
-        let staged = [];
-        if (restored.graph !== null) {
-          try {
-            /*
-             * 恢复图时**不要**用会话表过滤边。
-             *
-             * 会话表是异步到的，且可能只覆盖已加载的工作区；拿它当过滤条件会把「暂时
-             * 没列出来的会话」当成「已删除」，于是整张图被清空，接着空表又被同步回
-             * Host，把服务端存好的绑定永久抹掉。边只是两个会话 id：目标会话真的没了，
-             * 卡片渲染不出来，箭头自然不显示，不需要在这里预先裁剪。
-             */
-            const edges = mods.graphModel.sanitizeEdges(restored.graph.edges);
-            graphStore.setEdges(edges);
-            graph = true;
-            // 恢复「已拖入画布、还没连线」的节点；没有这个字段的旧布局按空处理。
-            staged = Array.isArray(restored.graph.staged) ? restored.graph.staged : [];
-          } catch {
-            graph = false;
-            staged = [];
-          }
-        }
-        return { panes, graph, staged };
-      };
+      const workspaceApi = mods.workspaceApi.createWorkspaceApi({
+        ctx, t, mods, openFailureText, sessionRemoteKey: SESSION_REMOTE_KEY,
+      });
+      const ops = mods.ops.createOps({
+        mods,
+        ctx,
+        t,
+        paneStore,
+        graphStore,
+        presetStore,
+        mcpStore,
+        skillStore,
+        dispatchSync,
+        dispatchRemote: mods.dispatchRemote,
+        getDispatchService,
+        targetStore,
+        createBlankSessionInWorkspace: workspaceApi.createBlankSessionInWorkspace,
+      });
+      const { paneActions, graphActions } = ops;
+      const { openWorkspaceDirectory } = workspaceApi;
+
 
       /*
        * 挂载 `remote.paneDispatch` 命名空间（Host 那一半由 index.js 提供）。
@@ -556,259 +448,53 @@ window.__ModuleLoader__.load({
        * 而远端挂载又发生在本插件 apply 之后，形成死锁。所以这里自己挂、自己卸，
        * 调用点再用 `ctx.get` 惰性解析。
        */
-      ctx.effect(() => {
-        let disposed = false;
-        let unmount;
-        Promise.resolve(ctx.remote.$mount({ package: PLUGIN_ID, descriptors: mods.dispatch.REMOTE_DESCRIPTORS }))
-          .then((dispose) => {
-            if (disposed) void dispose();
-            else unmount = dispose;
-          }, (error) => {
-            console.error('[split-workspaces] 挂载 paneDispatch 命名空间失败:', error);
-          });
-        return () => {
-          disposed = true;
-          if (unmount !== undefined) void unmount();
-        };
+      /*
+       * 挂载 paneDispatch 命名空间。
+       *
+       * 必须在 apply 阶段直接发起：包在 ctx.effect 里时，$mount 内部的
+       * callerCtx.effect 会嵌套在插件的 effect 生命周期中，热重载后
+       * mountContribution 可能永远不开始，命名空间一直「未就绪」。
+       * 这里只把卸载交给 effect。
+       */
+      let unmountDispatch;
+      console.warn('[split-workspaces] 开始挂载 paneDispatch，descriptors=',
+        mods.dispatchRemote.REMOTE_DESCRIPTORS.length);
+      try {
+        /*
+         * 照官方插件的写法在 apply 里 await：$mount 内部用 callerCtx.effect
+         * 包住 mountContribution，如果发起后不等 apply 返回，挂载 effect 可能
+         * 随插件生命周期一起被撤销，命名空间就永远「未就绪」。
+         * 加超时保护：网关异常时最多等 5 秒，不让整个面板卡死。
+         */
+        const mounted = await Promise.race([
+          ctx.remote.$mount({
+            package: PLUGIN_ID,
+            descriptors: mods.dispatchRemote.REMOTE_DESCRIPTORS,
+          }),
+          new Promise((resolve) => setTimeout(() => resolve('timeout'), 5000)),
+        ]);
+        if (mounted === 'timeout') {
+          console.error('[split-workspaces] 挂载 paneDispatch 超时，卡片状态将不可用');
+        } else {
+          unmountDispatch = mounted;
+          console.warn('[split-workspaces] paneDispatch 命名空间挂载完成');
+        }
+      } catch (error) {
+        console.error('[split-workspaces] 挂载 paneDispatch 命名空间失败:', error);
+      }
+      ctx.effect(() => () => {
+        if (unmountDispatch !== undefined) void unmountDispatch();
       }, 'split-workspaces: paneDispatch namespace');
-
-      /**
-       * 在指定工作区里**真正新建**一条空白会话（不复用）。
-       *
-       * 「复用空白会话」是视图层的决定：任务分派图标点「创建会话」时，视图先看本工作区
-       * 有没有可复用的空白会话，有就直接用；只有没有时才调到这里。因此这里必须绕过
-       * 平台的复用分支 —— `connectWorkspace` 默认会挑一个空白会话复用，而目标（员工）
-       * 也是空白会话，一旦被挑走，画布上已经连好的节点就会悄悄换成别的对话。
-       *
-       * `connectBlank(workspaceId, undefined)` 是平台服务里无复用地 `sessions.create`
-       * 的运行时入口（类型里标了 private），所以先探测，旧版本没有时才退回公开方法。
-       *
-       * @param workspaceId - 目标工作区 id。
-       * @param workspaceApi - 工作区导航服务；省略时用 ctx.uiWorkspace。
-       * @returns `{ ok: true, sessionId }` 或 `{ ok: false, reason }`。
+      /*
+       * 等 paneDispatch 命名空间真正可用。回调用子 ctx 解析服务，并把首次
+       * 绑定表加载放在这里：$mount 之前 load 时服务还没注册，那次必然失败。
        */
-      const createBlankSessionInWorkspace = async (workspaceId, workspaceApi) => {
-        if (typeof workspaceId !== 'string' || workspaceId === '') {
-          return { ok: false, reason: 'no workspace' };
-        }
-        const api = workspaceApi !== undefined && workspaceApi !== null ? workspaceApi : ctx.uiWorkspace;
-        if (api === undefined || api === null || (typeof api.connectBlank !== 'function' && typeof api.connectWorkspace !== 'function')) {
-          return { ok: false, reason: 'workspace service unavailable' };
-        }
-        try {
-          const createdId = typeof api.connectBlank === 'function'
-            ? await api.connectBlank(workspaceId, undefined)
-            : await api.connectWorkspace(workspaceId);
-          if (typeof createdId !== 'string' || createdId === '') {
-            return { ok: false, reason: 'empty session id' };
-          }
-          /*
-           * 会话表可能还没收到新会话；主动刷一次，让任务分派/平铺菜单立即看到它。
-           * 刷新失败不影响会话本身，界面最多晚一个事件周期。
-           */
-          if (ctx.sessions !== undefined && ctx.sessions !== null && typeof ctx.sessions.refresh === 'function') {
-            Promise.resolve(ctx.sessions.refresh()).catch(() => {});
-          }
-          return { ok: true, sessionId: createdId };
-        } catch (reason) {
-          return { ok: false, reason: reason instanceof Error ? reason.message : String(reason) };
-        }
-      };
+      ctx.inject([dispatchServiceKey], (child) => {
+        dispatchService = child.get(dispatchServiceKey);
+        console.warn('[split-workspaces] paneDispatch 服务已注入:', typeof dispatchService);
+        if (dispatchService !== undefined && dispatchService !== null) void dispatchSync.load();
+      });
 
-      /** 交给组件层的动作集合：组件只调这里，不直接碰存储内部。 */
-      const paneActions = {
-        addPane: (workspaceId, sessionId) => paneStore.addPane(workspaceId, sessionId),
-        splitPane: (key, dir, workspaceId) => paneStore.splitPane(key, dir, workspaceId),
-        replaceWorkspace: (key, workspaceId) => paneStore.replaceWorkspace(key, workspaceId),
-        replaceWorkspaceWithSession: (key, workspaceId, sessionId) => (
-          paneStore.replaceWorkspaceWithSession(key, workspaceId, sessionId)
-        ),
-        swapPanes: (keyA, keyB) => paneStore.swapPanes(keyA, keyB),
-        /*
-         * 关窗格**不动箭头**。
-         *
-         * 节点是会话不是窗格：窗口关掉并不改变「谁能派给谁」。第一版在这里清边，结果
-         * 用户关掉一格就把委派关系一起弄没了 —— 而那条关系跟他开不开窗格毫无关系。
-         */
-        removePane: (key) => paneStore.removePane(key),
-        setSession: (key, sessionId) => paneStore.setSession(key, sessionId),
-        /*
-         * 会话被**删除**时才清掉它牵涉的箭头 —— 这时那条边真的失去意义了。
-         * （关窗格是另一回事，见上面 removePane。）
-         */
-        forgetSession: (sessionId) => {
-          paneStore.forgetSession(sessionId);
-          graphStore.removeSession(sessionId);
-        },
-        setPreset: (key, preset) => paneStore.setPreset(key, preset),
-        setActive: (key) => paneStore.setActive(key),
-        setRatio: (splitId, ratio) => paneStore.setRatio(splitId, ratio),
-        ensureInitialized: (currentWorkspaceId, workspaceIds) => paneStore.ensureInitialized(currentWorkspaceId, workspaceIds),
-        addFloatingPane: (workspaceId, sessionId) => paneStore.addFloatingPane(workspaceId, sessionId),
-        removeFloatingPane: (key) => paneStore.removeFloatingPane(key),
-        saveLayout: (snapshot, workspaceById, graph, scope) => persistLayout(snapshot, workspaceById, graph, scope),
-        restoreSavedLayout: (context) => restorePersistedLayout(context),
-        hasSavedLayout: () => readSavedLayout() !== null,
-        loadSavedLayout: () => loadSavedLayout(),
-        loadPresets: () => presetStore.load(),
-        loadMcp: () => mcpStore.load(),
-        setMcpSelection: (workspacePath, selected) => mcpStore.setSelection(workspacePath, selected),
-        loadSkills: () => skillStore.load(),
-        setSkillSelection: (workspacePath, selected) => skillStore.setSelection(workspacePath, selected),
-        loadDispatch: () => dispatchSync.load(),
-        pullDispatchVisual: (since) => mods.dispatch.pullDispatchVisual(() => ctx.get(mods.dispatch.DISPATCH_REMOTE_KEY), since),
-        readDispatchStates: (sessionIds) => mods.dispatch.readDispatchStates(() => ctx.get(mods.dispatch.DISPATCH_REMOTE_KEY), sessionIds),
-        loadTargets: () => targetStore.load(),
-        /**
-         * 新建一个普通会话：真正创建一条新的空白会话。
-         *
-         * **复用由视图层负责**：点「创建会话」时先查本工作区有没有可复用的空白会话，
-         * 有就直接用现有的，只有没有时才调到这里。这样「反复点新建最多只多一个空壳」
-         * 的规则不变，也不会因为平台侧的复用分支把目标会话抢走。
-         *
-         * 创建成功后不切换当前窗格/模式：任务分派只让新卡片出现在左侧列表里。
-         *
-         * @param workspaceId - 会话所属工作区。
-         * @param workspaceApi - 工作区导航服务；省略时用 ctx.uiWorkspace。
-         * @returns `{ ok, sessionId?, reason? }`。
-         */
-        createSession: (workspaceId, workspaceApi) => createBlankSessionInWorkspace(workspaceId, workspaceApi),
-        /**
-         * 新建一个派单目标（员工）：强制创建一个新的空白会话，再登记目标记录。
-         *
-         * 不走「复用空白会话」逻辑 —— 每次点「创建员工」都必须得到一个新的会话 id，
-         * 否则 B/C/D 会指向同一个会话，派单无法区分。
-         *
-         * @param workspaceId - 目标所属工作区。
-         * @returns `{ ok, sessionId?, reason? }`。
-         */
-        createTarget: async (workspaceId, workspaceApi) => {
-          const created = await createBlankSessionInWorkspace(workspaceId, workspaceApi);
-          if (created.ok !== true) return created;
-          const registered = await targetStore.addTarget(created.sessionId, workspaceId);
-          if (registered.ok !== true) {
-            return { ok: false, sessionId: created.sessionId, reason: registered.reason };
-          }
-          return created;
-        },
-        removeTarget: (sessionId) => targetStore.removeTarget(sessionId),
-      };
-
-      /**
-       * 设计模式的动作。
-       *
-       * `syncBindings` 直接透传给同步器：它自己做「只发变了的那些发起方」的差量，
-       * 视图层每渲染一次都调它也没关系（没变化就一个请求都不发）。
-       */
-      const graphActions = {
-        addEdge: (from, to) => graphStore.addEdge(from, to),
-        removeEdge: (from, to) => graphStore.removeEdge(from, to),
-        setNote: (from, to, note) => graphStore.setNote(from, to, note),
-        syncBindings: (bindings) => dispatchSync.sync(bindings),
-
-        /**
-         * 改一张卡片的名称（= 改这个会话的标题）。
-         *
-         * 走平台**官方**的重命名路径：借一个会话引用，再调 `session.rename(title)`。
-         * 这样做的三个理由：
-         *   1. Host 会归一化标题（去首尾空白、限长），并把「用户显式命名」钉住，
-         *      不让自动标题生成再把它覆盖掉；
-         *   2. 成功后会写进 title 投影，会话列表自动刷新 —— 画布卡片、左侧选择器、
-         *      平铺窗格的标题栏都会跟着变成新名字，插件不需要另写一套刷新逻辑；
-         *   3. 失败（会话已删除、连接断了、旧部署没有重命名能力）会带着具体原因回来，
-         *      界面可以原样显示，而不是静默吞掉。
-         *
-         * @param sessionId - 要改名的会话 id（画布卡片的 key）。
-         * @param title - 新名称；两端空白会被去掉，空名称直接拒绝。
-         * @returns `{ ok: true }` 或 `{ ok: false, reason }`。
-         */
-        renameSession: async (sessionId, title) => {
-          if (typeof sessionId !== 'string' || sessionId === '') {
-            return { ok: false, reason: t('graph.renameInvalid') };
-          }
-          const text = typeof title === 'string' ? title.trim() : '';
-          if (text === '') return { ok: false, reason: t('graph.renameEmpty') };
-          const sessions = ctx.sessions;
-          if (sessions === undefined || sessions === null || typeof sessions.using !== 'function') {
-            return { ok: false, reason: t('graph.renameUnavailable') };
-          }
-          /*
-           * 未命名的**普通空白会话**不允许改名；**未命名员工**（目标）允许先起名。
-           *
-           * 普通空白会话的标题会被平台回退成目录名，改了也显示不出来，所以拦掉；
-           * 目标员工是用户显式创建的对象，给它起名是有意义的动作。
-           * 判定看会话列表里的 `title`，再用 `targetStore.isTarget` 区分两类空标题。
-           */
-          const list = sessions.list;
-          const snapshot = list !== undefined && list !== null && typeof list.getSnapshot === 'function'
-            ? list.getSnapshot()
-            : undefined;
-          const summary = snapshot === undefined || snapshot === null || snapshot.byId === undefined
-            ? undefined
-            : snapshot.byId[sessionId];
-          if (summary === undefined) return { ok: false, reason: t('graph.renameInvalid') };
-          if (typeof summary.title !== 'string' || summary.title === '') {
-            if (!targetStore.isTarget(sessionId)) {
-              return { ok: false, reason: t('graph.renameUntitled') };
-            }
-          }
-          try {
-            await sessions.using(sessionId, { source: mods.model.SESSION_SOURCE }, async (reference) => {
-              const result = await reference.binding.session.rename(text);
-              if (result === undefined || result === null || result.ok !== true) {
-                const message = result === undefined || result === null ? undefined : result.error?.message;
-                throw new Error(typeof message === 'string' && message !== '' ? message : 'rename failed');
-              }
-              return result;
-            });
-            return { ok: true };
-          } catch (reason) {
-            return { ok: false, reason: mods.presets.errorText(reason) };
-          }
-        },
-        /**
-         * 读一张卡片的「工作说明」。
-         *
-         * 说明保存在 Host 的 `pane_work_notes.json`，不是浏览器本地状态；
-         * 打开弹层时按 session id 取一次，避免把全部说明都拉进界面。
-         *
-         * @param sessionId - 目标会话 id。
-         * @returns `{ ok: true, text }` 或 `{ ok: false, reason }`。
-         */
-        readWorkNote: async (sessionId) => {
-          if (typeof sessionId !== 'string' || sessionId === '') {
-            return { ok: false, reason: t('graph.renameInvalid') };
-          }
-          const result = await dispatchSync.loadWorkNotes([sessionId]);
-          if (result.ok !== true) return result;
-          const text = result.notes === undefined || result.notes === null ? '' : result.notes[sessionId];
-          return { ok: true, text: typeof text === 'string' ? text : '' };
-        },
-        /**
-         * 保存一张卡片的工作说明。
-         *
-         * @param sessionId - 目标会话 id。
-         * @param text - 工作说明正文；空串表示清空。
-         * @returns `{ ok: true }` 或 `{ ok: false, reason }`。
-         */
-        saveWorkNote: (sessionId, text) => dispatchSync.saveWorkNote(sessionId, text),
-        /**
-         * 清空一张卡片的工作说明。
-         *
-         * @param sessionId - 目标会话 id。
-         * @returns `{ ok: true }` 或 `{ ok: false, reason }`。
-         */
-        clearWorkNote: (sessionId) => dispatchSync.clearWorkNote(sessionId),
-        /* 画布右侧两栏：便签墙与活动流。 */
-        loadNotes: () => dispatchSync.loadNotes(),
-        addNote: (text, color) => dispatchSync.addNote(text, color),
-        updateNote: (id, patch) => dispatchSync.updateNote(id, patch),
-        removeNote: (id) => dispatchSync.removeNote(id),
-        readActivity: (since) => dispatchSync.readActivity(since),
-        /* 实时面板：卡片条状态与选中会话的正文。 */
-        readCardStates: (sessionIds) => dispatchSync.readCardStates(sessionIds),
-        readSessionContent: (sessionId) => dispatchSync.readSessionContent(sessionId),
-      };
 
       // 连接重建后 Host 的模式清单可能变了，重新读一次（技能库同理：目录可能刚被改过）。
       // 绑定表也要重读：Host 重启后内存里的绑定是空的，而页面上还画着箭头 ——
@@ -821,61 +507,6 @@ window.__ModuleLoader__.load({
         targetStore.load();
       }), 'split-workspaces: preset roster refresh');
 
-      /**
-       * 「这个部署能不能把路径交给桌面」——一次读、一直用。
-       *
-       * 它是部署级的事实（Host 上有没有图形环境），不是路径级的，因此每个插件实例
-       * 只问一次。读失败**不记住**（下面那个 catch 会把缓存清掉），于是网络抖一下
-       * 之后下一次点击还有机会。
-       */
-      let canOpenPath = null;
-      const readCanOpenPath = async (service) => {
-        if (canOpenPath === null) {
-          canOpenPath = service.canOpenWorkspacePath()
-            .then((result) => result.ok === true && result.value === true);
-        }
-        try {
-          return await canOpenPath;
-        } catch (error) {
-          canOpenPath = null;
-          throw error;
-        }
-      };
-
-      /**
-       * 用系统文件管理器打开一个工作区目录。
-       *
-       * 与模式选择那条路一样：**不抛异常**，一律返回 `{ ok: true }` 或
-       * `{ ok: false, reason }`，其中 `reason` 是已经翻好的一整句人话，
-       * 由窗格直接显示在它自己的错误行里。
-       *
-       * @param path - 工作区目录路径。
-       * @returns `{ ok: true }` 或 `{ ok: false, reason }`。
-       */
-      const openWorkspaceDirectory = async (path) => {
-        const service = ctx.get(SESSION_REMOTE_KEY);
-        if (service === undefined || typeof service.openWorkspacePath !== 'function') {
-          return { ok: false, reason: t('pane.openFailed') + ': ' + t('pane.openNoService') };
-        }
-        let available;
-        try {
-          available = await readCanOpenPath(service);
-        } catch (error) {
-          return { ok: false, reason: t('pane.openFailed') + ': ' + mods.presets.errorText(error) };
-        }
-        // 没有图形环境的部署：说清是「这个部署不行」，而不是让底层报一句 ENOENT。
-        if (available !== true) {
-          return { ok: false, reason: t('pane.openFailed') + ': ' + t('pane.openNoDesktop') };
-        }
-        let result;
-        try {
-          result = await service.openWorkspacePath({ path });
-        } catch (error) {
-          return { ok: false, reason: t('pane.openFailed') + ': ' + mods.presets.errorText(error) };
-        }
-        if (result.ok === true) return { ok: true };
-        return { ok: false, reason: openFailureText(result.error, t) };
-      };
 
       /**
        * 请求删除一个会话：交给 `@local/dsh-session-delete` 已经装好的确认弹窗。
@@ -1071,67 +702,3 @@ window.__ModuleLoader__.load({
   },
 });
 
-/*
- * 2026-10-23：MCP 菜单支持「会话级」server（cc-computer-use 按会话各挂一份进程）。
- * 清单每项多了 scope 字段，hint 统一显示工具数（不再显示「会话级」字样）。
- * 改动实际落在 client.pane.js / client.dicts.js —— 这两个是包内代码块，
- * 而宿主的客户端 HMR 只按**入口产物**的 mtime/size 推 revision，
- * 所以这里留一条注释：它让入口的 revision 前进，已打开的页面才会重新拉取新的代码块。
- */
-
-/*
- * 2026-10-26：会话菜单不再列空白会话（建了会话但一条消息都没发过的「新会话」）；
- * 「新建会话」会先复用本工作区已有的空白会话，不再每点一次就在 Host 里多留一条空壳。
- * 改动落在 client.model.js / client.view.js / client.pane.js，同样用这条注释推进入口
- * 产物的 revision（理由同上）。
- */
-
-/*
- * 2026-10-26（二）：SKILL 弹层从「状态不健康才重读」改成**每次打开都重读**。
- * 起因是实测：在「设置 → 技能」里换了技能目录之后，点开弹层仍是旧清单，必须刷新页面
- * 才更新 —— 设置页和棋盘是两个客户端模块，那边改目录不会通知这边，而缓存看起来很正常。
- * 改动落在 client.skill.js；按惯例用这条注释推进入口产物的 revision，已打开的页面
- * 才会重新拉取新的代码块。
- */
-
-/*
- * 2026-11-20：按用户要求把「新建目标 / 未命名目标」两个界面称谓改成
- * 「新建员工 / 未命名员工」。改动落在 client.dicts.js；按惯例用这条注释推进入口
- * 产物的 revision，已打开的页面才会重新拉取新的代码块。
- */
-
-/*
- * 2026-11-20（二）：任务分派画布卡片最左侧加一块静态像素小人（先用来看布局效果）。
- * 改动落在 client.graph.view.js 与 client.styles.js；同样用这条注释推进入口产物的
- * revision，已打开的页面才会重新拉取新的代码块。
- */
-
-/*
- * 2026-11-25：任务分派左侧工作区行右侧加「创建会话 / 创建员工」两个图标；展开后
- * 普通空白会话也显示为「未命名会话」卡片（每个工作区只留最近更新的一条，复用规则
- * 不变）；左侧所有会话卡片都带删除按钮。改动落在 client.view.js / client.graph.view.js /
- * client.graph.model.js / client.styles.js / client.dicts.js；入口 revision 同样靠这条
- * 注释推进，已打开的页面才会重新拉取新的代码块。
- */
-
-/*
- * 2026-11-26：任务分派画布与左侧选择器增加「改卡片名称」。
- *   - 卡片与选择器条目右上角各一个铅笔，点开**同一个**弹层（由 GraphBoard 托管）；
- *   - 改名走平台官方路径 `sessions.using(...).binding.session.rename(title)`，
- *     成功后标题投影更新，左侧、画布、平铺窗格标题栏一起变；
- *   - **未命名会话 / 未命名员工没有铅笔**：没有标题的占位卡改了也显示不出来；
- *     动作层同样拒绝（`graph.renameUntitled`），防止绕过界面调用；
- *   - 空白会话有显式标题时优先显示标题（否则改完名仍显示「未命名会话」）。
- * 改动落在 client.js / client.view.js / client.graph.view.js / client.styles.js /
- * client.dicts.js / test/board.mjs / test/harness.mjs；新增 test/rename-contract.mjs
- * 与 tools/rename-probe.mjs。入口 revision 靠这条注释推进。
- */
-
-/*
- * 2026-11-25（三）：修复任务分派「未连线卡片保存」在普通空白会话上的一个口子。
- * 同一工作区有多张空白会话时，`graphCards` 只保留最新一张；用户先把旧的那张拖进
- * 画布、之后再新建空白会话，旧卡片会被「空白名额」过滤掉 —— 画布少一张、保存时
- * 也丢。现在：已进入 `stagedSessions` 的会话不受名额限制；`stageSession` 按会话表
- * 判断存在性；保存也按会话表过滤，不看显示层。改动落在 client.view.js /
- * test/board.mjs；新增 test/staged-save-contract.mjs。入口 revision 靠这条注释推进。
- */

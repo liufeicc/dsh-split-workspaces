@@ -226,7 +226,7 @@ window.__ModuleLoader__.load({
      * @param deps.viewTabs - `createViewTabs` 的返回值。
      * @returns 注册到 `split-workspaces.pane` 的 React 组件。
      */
-    function createPaneBody({ css, cx, viewTabs }) {
+    function createPaneBody({ ctx, css, cx, viewTabs }) {
       /**
        * 建一个只负责“把当前选中的视图 id 传给平台会话区”的局部视图组件。
        *
@@ -305,6 +305,29 @@ window.__ModuleLoader__.load({
         const bridge = useMemo(() => ensureTurnRailBridge(), []);
         const [rail, setRail] = useState(null);
         const railRef = useRef(null);
+        /* 对话区右键菜单：位置、选中文本、所属窗格。 */
+        const [menu, setMenu] = useState(null);
+        const menuRef = useRef(null);
+        useEffect(() => {
+          if (menu === null) return undefined;
+          const close = (event) => {
+            if (menuRef.current !== null && typeof menuRef.current.contains === 'function'
+              && menuRef.current.contains(event.target)) return;
+            setMenu(null);
+          };
+          /*
+           * 用冒泡阶段的 click，不用捕获阶段的 mousedown。
+           *
+           * 捕获阶段的 mousedown 会先于菜单项的 onClick 执行；一旦菜单被卸载，
+           * onClick 就永远不会触发——「通俗解释」点了没反应正是这个原因。
+           */
+          window.addEventListener('click', close);
+          window.addEventListener('scroll', close, true);
+          return () => {
+            window.removeEventListener('click', close);
+            window.removeEventListener('scroll', close, true);
+          };
+        }, [menu]);
         /* 上一次看到的最后一轮/轮次数：用来发现「又开了一轮新的问答」。 */
         const lastRailTurnRef = useRef(undefined);
         const lastRailCountRef = useRef(0);
@@ -342,6 +365,13 @@ window.__ModuleLoader__.load({
              */
             const grew = typeof lastTurn === 'number'
               && (typeof lastRailTurnRef.current !== 'number' || lastTurn > lastRailTurnRef.current);
+            /*
+             * 首次加载：轮次栏从「没有/一轮」变成多轮时，滚到最右（最新）。
+             * 之前只靠 effect 滚，但 effect 在 rail 还没渲染时执行、直接 return，
+             * 等 rail 出现时依赖没变，就再也不会滚了 —— 新打开会话看到最新内容，
+             * 小图标却停在最左。
+             */
+            const firstLoad = lastRailCountRef.current <= 1 && items.length > 1;
             lastRailCountRef.current = items.length;
             /*
              * 只记录「见过的最大轮次」，不要直接赋 lastTurn。
@@ -372,6 +402,17 @@ window.__ModuleLoader__.load({
                 if (element !== null) element.scrollLeft = element.scrollWidth;
               });
             }
+            if (firstLoad && suppressRailScrollRef.current !== true) {
+              const selected = typeof bridge.getSelected === 'function'
+                ? bridge.getSelected(props.sessionId)
+                : undefined;
+              if (selected === undefined) {
+                requestAnimationFrame(() => {
+                  const element = railRef.current;
+                  if (element !== null) element.scrollLeft = element.scrollWidth;
+                });
+              }
+            }
           };
           read();
           /* 热更新时 window 上可能还留着旧版桥对象：方法不存在就跳过。 */
@@ -399,7 +440,75 @@ window.__ModuleLoader__.load({
           });
           return () => cancelAnimationFrame(frame);
         }, [bridge, props.sessionId]);
-        const content = h('div', { className: css.paneViewContent },
+        /**
+         * 对话区右键菜单。
+         *
+         * 选中文本时多出「解释所选内容」：派发 `dsh-btw:explain`，由旁注插件
+         * 打开它自己的浮层、预填并自动发送（旁注不打断对话）。
+         * 「通俗解释」要按用户输入发送：写入当前窗格的 composer 并回车。
+         */
+        const openContextMenu = (event) => {
+          if (typeof window === 'undefined') return;
+          const selection = typeof window.getSelection === 'function' ? window.getSelection() : null;
+          const selected = String(selection?.toString() ?? '').trim().slice(0, 500);
+          event.preventDefault();
+          const pane = typeof event.currentTarget.closest === 'function'
+            ? event.currentTarget.closest('[data-pane]')
+            : null;
+          setMenu({ x: event.clientX, y: event.clientY, selected, pane });
+        };
+        /**
+         * 把文本写进 composer 并回车，等价于用户输入后发送。
+         *
+         * React 受控输入框不能直接改 `value`：必须走原型上的 setter 再派发
+         * input 事件，React 才会把新值收进 state，随后 Enter 才会真的提交。
+         */
+        const sendPlain = (text) => {
+          const sessionId = props.sessionId;
+          console.warn('[split-workspaces] sendPlain 调用:', typeof sessionId, typeof ctx);
+          if (typeof sessionId !== 'string' || sessionId === '') return;
+          /*
+           * 直接走 Host 的 session.prompt，不经过 composer。
+           *
+           * 之前尝试“写入输入框 + 合成 Enter”，但平台 composer 既不认
+           * `data-composer-input`，也不响应合成的键盘事件，消息根本发不出去。
+           * `sessionController` 的远程命名空间是 `session`，`prompt` 接受
+           * `{ sessionId, content: [{ type: 'text', text }] }`，等价于用户发言。
+           */
+          /*
+           * 只能用 ctx.get 查服务，不能写 `ctx.remote.session`：
+           * Cordis 要求把带点的远程服务键写进插件 inject，否则访问属性会直接
+           * 抛 "cannot get property remote.session without inject"，连回退都走不到。
+           */
+          const session = typeof ctx.get === 'function' ? ctx.get('remote.session') : undefined;
+          if (session === undefined || session === null || typeof session.prompt !== 'function') {
+            console.warn('[split-workspaces] 发送普通消息失败：remote.session 未就绪',
+              typeof session, typeof session?.prompt);
+            return;
+          }
+          void session.prompt({
+            /*
+             * SessionPromptRequest 的四个必填字段：requestId / sessionId /
+             * mode / content。少 requestId 或 mode 会被 Typert 网关注回
+             * `wire field "request" failed boundary validation`。
+             */
+            requestId: 'split-workspaces-' + String(Date.now()) + '-' + Math.random().toString(36).slice(2, 10),
+            sessionId,
+            mode: 'queue',
+            content: [{ type: 'text', text }],
+          }).then((result) => {
+            /*
+             * 远程调用失败时返回 `{ ok: false, error }`，不会 reject；
+             * 只挂 catch 会漏掉这种失败，消息看起来“点了没反应”。
+             */
+            if (result === undefined || result === null || result.ok !== true) {
+              console.warn('[split-workspaces] 发送普通消息被拒绝:', result?.error ?? result);
+            }
+          }).catch((error) => {
+            console.warn('[split-workspaces] 发送普通消息失败:', error);
+          });
+        };
+        const content = h('div', { className: css.paneViewContent, onContextMenu: openContextMenu },
           props.renderFactorySlot('conversation.content', {
             variant: 'embedded',
             phase: settling ? 'settling' : 'active',
@@ -506,10 +615,60 @@ window.__ModuleLoader__.load({
                         const element = railRef.current;
                         if (element !== null) element.scrollLeft += Math.max(120, element.clientWidth * 0.8);
                       },
-                    }, '›'))
+                    }, '›'),
+                    h('button', {
+                      key: 'latest',
+                      type: 'button',
+                      className: css.turnRailArrow,
+                      title: props.t('pane.turnsLatest'),
+                      'aria-label': props.t('pane.turnsLatest'),
+                      onClick: () => {
+                        /*
+                         * `»` 只做一件事：清掉固定、跟到最新一轮，并把轮次栏滚到最右。
+                         * 不提供 `«`（跳到最旧）：回到开头用左侧翻页按钮就够了。
+                         */
+                        if (typeof bridge.selectTurn === 'function') {
+                          bridge.selectTurn(props.sessionId, undefined);
+                        }
+                        requestAnimationFrame(() => {
+                          const element = railRef.current;
+                          if (element !== null) element.scrollLeft = element.scrollWidth;
+                        });
+                      },
+                    }, '»'))
                   : null)
             : null,
-          content);
+          content,
+          menu !== null ? h('div', {
+            className: css.contextMenu,
+            ref: menuRef,
+            style: { left: String(menu.x) + 'px', top: String(menu.y) + 'px' },
+            onMouseDown: (event) => event.preventDefault(),
+          }, [
+            menu.selected !== '' ? h('button', {
+              key: 'explain',
+              type: 'button',
+              className: css.contextMenuItem,
+              onClick: () => {
+                if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+                  window.dispatchEvent(new CustomEvent('dsh-btw:explain', {
+                    detail: {
+                      sessionId: props.sessionId,
+                      text: props.t('pane.explainPrompt', { text: menu.selected }),
+                    },
+                  }));
+                }
+                setMenu(null);
+              },
+            }, props.t('pane.explainSelection')) : null,
+            h('button', {
+              key: 'plain',
+              type: 'button',
+              className: css.contextMenuItem,
+              onClick: () => { sendPlain(props.t('pane.plainPrompt')); setMenu(null); },
+            }, props.t('pane.plainExplain')),
+          ]) : null,
+        );
       });
       PaneBody.displayName = 'PaneBody';
       return PaneBody;

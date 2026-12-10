@@ -61,7 +61,7 @@ window.__ModuleLoader__.load({
      * @param deps.save - 保存 hook。
      * @param deps.header - 顶部栏组件块。
      */
-    function createView({ css, cx, build, errorText, model, menu, pane, graph, graphRail, graphLive, views, fx, viewTabs, plan, keys, boot, wiring, floating, save, header, board }) {
+    function createView({ ctx, css, cx, build, errorText, model, menu, pane, graph, graphRail, graphLive, views, fx, viewTabs, plan, keys, boot, wiring, floating, save, header, board }) {
       const { Popover, MenuItem } = menu;
       // 设计模式画布：只画卡片和箭头，校验与布局都在 `client.graph.model.js` 里算好。
       // 图标、选择器、弹层由入口分别装载后组装成 `graph` 对象传进来。
@@ -86,7 +86,7 @@ window.__ModuleLoader__.load({
        * 本块只负责把清单源交过去。没有额外视图插件时它不会渲染标签栏，窗格行为
        * 与改造前一致。
        */
-      const PaneBody = views.createPaneBody({ css, cx, viewTabs });
+      const PaneBody = views.createPaneBody({ ctx, css, cx, viewTabs });
 
       /** 整块棋盘。 */
       function SplitPanel(props) {

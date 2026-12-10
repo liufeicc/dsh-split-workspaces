@@ -1303,6 +1303,13 @@ window.__ModuleLoader__.load({
   .dshSplitWs_splitter::before{animation:none !important}
 }
 `,
+      /*
+       * 对话区右键菜单：解释所选内容 / 通俗解释。
+       * fixed 定位，坐标来自触发时的 clientX/clientY，不会被窗格的 overflow 裁掉。
+       */
+      '.dshSplitWs_contextMenu{position:fixed;z-index:1000;min-width:150px;padding:4px;border-radius:8px;background-color:#1b2430;border:1px solid var(--dsw-alias-border-l3);box-shadow:var(--dsw-elevation-panel);display:flex;flex-direction:column;gap:2px}',
+      '.dshSplitWs_contextMenuItem{display:block;width:100%;padding:6px 10px;border:0;border-radius:6px;background:transparent;color:var(--dsw-alias-label-primary);font:var(--dsw-font-xs-13);text-align:left;cursor:pointer}',
+      '.dshSplitWs_contextMenuItem:hover{background:var(--dsw-alias-bg-layer-2)}',
     ].join('');
 
     /** class 名对照表：组件里统一用这里的名字，避免散落的裸字符串。 */
@@ -1359,6 +1366,8 @@ window.__ModuleLoader__.load({
       paneViewTab: 'dshSplitWs_paneViewTab',
       paneViewTabActive: 'dshSplitWs_paneViewTabActive',
       paneViewContent: 'dshSplitWs_paneViewContent',
+      contextMenu: 'dshSplitWs_contextMenu',
+      contextMenuItem: 'dshSplitWs_contextMenuItem',
       paneEmpty: 'dshSplitWs_paneEmpty',
       paneError: 'dshSplitWs_paneError',
       button: 'dshSplitWs_button',

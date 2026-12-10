@@ -26,11 +26,6 @@ window.__ModuleLoader__.load({
     /** 目标窗格/流星的 RGB（金色）。 */
     const TARGET_RGB = '255,210,122';
 
-    /** 把数值限制在闭区间里。 */
-    function clamp(value, min, max) {
-      return Math.max(min, Math.min(max, value));
-    }
-
     /** 元素可见矩形；尺寸太小（隐藏/折叠）时视为不可见。 */
     function rectOf(element) {
       if (element === null || element === undefined || typeof element.getBoundingClientRect !== 'function') return null;

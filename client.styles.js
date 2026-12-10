@@ -159,7 +159,6 @@ window.__ModuleLoader__.load({
       /* 右上折角 */
       '.dshSplitWs_turnRailMark::after{content:"";position:absolute;top:-1px;right:-1px;width:5px;height:5px;background:#1b2128;border-left:1px solid #9fb2bf;border-bottom:1px solid #9fb2bf}',
       '.dshSplitWs_turnRailMark:hover{transform:translateY(-1px);border-color:#5ee7ff}',
-      '.dshSplitWs_turnRailMarkActive{border-color:#5ee7ff;background:#dff6ff;color:#1d3b47;box-shadow:0 0 0 1px #5ee7ff,0 0 10px -1px rgba(94,231,255,.85)}',
       /* 平铺窗格里不需要「加载更早」：轮次方框已经承担跳转与按需加载 */
       '.dshSplitWs_paneViewContent [class*="_older"]{display:none}',
       /* 未加载：灰 */
@@ -649,11 +648,6 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_graphWorkNotePanel{width:min(460px,100%)}',
       '.dshSplitWs_graphWorkNoteInput{min-height:150px;resize:vertical;line-height:19px}',
       '.dshSplitWs_graphWorkNoteCount{font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-secondary);text-align:right;margin-top:-2px}',
-      '.dshSplitWs_graphEdgeDelete{pointer-events:auto;cursor:pointer}',
-      '.dshSplitWs_graphEdgeDelete circle{fill:var(--dsw-alias-bg-layer-2);stroke:var(--dsw-alias-border-l2);stroke-width:1}',
-      '.dshSplitWs_graphEdgeDelete path{stroke:var(--dsw-alias-label-secondary);stroke-width:1.4;stroke-linecap:round}',
-      '.dshSplitWs_graphEdgeDelete:hover circle{fill:var(--dsw-alias-state-error-primary);stroke:var(--dsw-alias-state-error-primary)}',
-      '.dshSplitWs_graphEdgeDelete:hover path{stroke:var(--dsw-static-neutral-00)}',
       '.dshSplitWs_graphCard{position:absolute;display:flex;flex-direction:row;gap:0;box-sizing:border-box;padding:0;border:.5px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);cursor:pointer;overflow:hidden}',
       '.dshSplitWs_graphCardBody{display:flex;flex:1 1 auto;flex-direction:column;gap:4px;min-width:0;padding:10px 12px}',
       // 右上角有动作按钮时，正文右侧让出按钮那一列，标题不会被压住。
@@ -702,8 +696,6 @@ window.__ModuleLoader__.load({
       // 从左侧拖进来、还没连线的卡片：虚线边框，和已经进入树的实线卡片区分开。
       '.dshSplitWs_graphCard[data-staged=true]{border-style:dashed;border-color:var(--dshSplitWs-accent)}',
       '.dshSplitWs_graphCard[data-staged=true] .dshSplitWs_graphCardTitle{padding-right:16px}',
-      '.dshSplitWs_graphCardEmpty{cursor:default;opacity:.62}',
-      '.dshSplitWs_graphCardEmpty:hover{border-color:var(--dsw-alias-border-l1)}',
       '.dshSplitWs_graphCardWorkspace{font-size:11px;line-height:16px;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dshSplitWs_graphCardTitle{font-size:13px;line-height:19px;font-weight:550;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}',
       '.dshSplitWs_graphCardMeta{display:flex;align-items:center;gap:6px;margin-top:auto;font-size:11px;line-height:16px;flex-wrap:wrap}',
@@ -1359,7 +1351,6 @@ window.__ModuleLoader__.load({
       turnRailArrow: 'dshSplitWs_turnRailArrow',
       turnRail: 'dshSplitWs_turnRail',
       turnRailMark: 'dshSplitWs_turnRailMark',
-      turnRailMarkActive: 'dshSplitWs_turnRailMarkActive',
       turnRailMarkLast: 'dshSplitWs_turnRailMarkLast',
       turnRailMarkSelected: 'dshSplitWs_turnRailMarkSelected',
       turnRailMarkUnloaded: 'dshSplitWs_turnRailMarkUnloaded',
@@ -1422,7 +1413,6 @@ window.__ModuleLoader__.load({
       graphEdgeEditorHint: 'dshSplitWs_graphEdgeEditorHint',
       graphEdgeEditorInput: 'dshSplitWs_graphEdgeEditorInput',
       graphEdgeEditorActions: 'dshSplitWs_graphEdgeEditorActions',
-      graphEdgeDelete: 'dshSplitWs_graphEdgeDelete',
       graphBody: 'dshSplitWs_graphBody',
       railWrap: 'dshSplitWs_railWrap',
       railResize: 'dshSplitWs_railResize',
@@ -1455,7 +1445,6 @@ window.__ModuleLoader__.load({
       graphPickerCardHintText: 'dshSplitWs_graphPickerCardHintText',
       graphPickerCardArrow: 'dshSplitWs_graphPickerCardArrow',
       graphCard: 'dshSplitWs_graphCard',
-      graphCardEmpty: 'dshSplitWs_graphCardEmpty',
       graphCardBody: 'dshSplitWs_graphCardBody',
       graphCardAgent: 'dshSplitWs_graphCardAgent',
       mason: 'dshSplitWs_mason',

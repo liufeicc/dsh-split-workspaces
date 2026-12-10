@@ -16,9 +16,9 @@
  * @module @local/dsh-split-workspaces/host-targets
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { readJson, writeJsonAtomic } from './host.persist.js';
 
 /** 目标记录的文件版本；形状变了就升它，旧文件按空表处理。 */
 const TARGETS_VERSION = 1;
@@ -43,12 +43,7 @@ function targetsPath() {
  * @returns `Array<{ id: string, workspaceId: string, createdAt: number }>`。
  */
 export function loadTargets() {
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(targetsPath(), 'utf8'));
-  } catch {
-    return [];
-  }
+  const parsed = readJson(targetsPath(), null);
   if (parsed === null || typeof parsed !== 'object') return [];
   if (parsed.version !== TARGETS_VERSION) return [];
   const targets = [];
@@ -75,11 +70,7 @@ export function loadTargets() {
  * @returns 是否写成功；失败不抛，调用方负责提示。
  */
 export function saveTargets(targets) {
-  const file = targetsPath();
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    const temp = file + '.tmp-' + process.pid;
-    const payload = {
+  const payload = {
       version: TARGETS_VERSION,
       targets: (Array.isArray(targets) ? targets : []).map((target) => ({
         id: target.id,
@@ -87,10 +78,5 @@ export function saveTargets(targets) {
         createdAt: target.createdAt,
       })),
     };
-    writeFileSync(temp, JSON.stringify(payload, null, 2), 'utf8');
-    renameSync(temp, file);
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJsonAtomic(targetsPath(), payload);
 }

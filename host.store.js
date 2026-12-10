@@ -18,9 +18,9 @@
  * @module @local/dsh-split-workspaces/host-store
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { readJson, writeJsonAtomic } from './host.persist.js';
 
 import { EDGE_NOTE_MAX, STORE_VERSION } from './host.constants.js';
 
@@ -68,12 +68,7 @@ function storePath() {
  */
 export function loadStore() {
   const empty = { version: STORE_VERSION, owners: [] };
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(storePath(), 'utf8'));
-  } catch {
-    return empty;
-  }
+  const parsed = readJson(storePath(), null);
   if (parsed === null || typeof parsed !== 'object') return empty;
   if (parsed.version !== STORE_VERSION) return empty;
   const owners = [];
@@ -107,16 +102,7 @@ export function loadStore() {
  * @returns 是否写成功；失败**不抛**（调用方是用户点一下箭头，不该因此报错）。
  */
 export function saveStore(owners) {
-  const file = storePath();
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    const temp = file + '.tmp-' + process.pid;
-    writeFileSync(temp, JSON.stringify({ version: STORE_VERSION, owners }, null, 2), 'utf8');
-    renameSync(temp, file);
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJsonAtomic(storePath(), { version: STORE_VERSION, owners });
 }
 
 /** 「待审核」记录的落盘位置。与绑定表分开：坏了只丢审核账，不会连箭头一起丢。 */
@@ -134,12 +120,7 @@ function reviewStorePath() {
  */
 export function loadReviews() {
   const empty = { version: STORE_VERSION, entries: [] };
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(reviewStorePath(), 'utf8'));
-  } catch {
-    return empty;
-  }
+  const parsed = readJson(reviewStorePath(), null);
   if (parsed === null || typeof parsed !== 'object') return empty;
   if (parsed.version !== STORE_VERSION) return empty;
   const entries = [];
@@ -173,14 +154,5 @@ export function loadReviews() {
  * @returns 是否写成功；失败**不抛**（审核主流程不该因为落盘失败而中断）。
  */
 export function saveReviews(entries) {
-  const file = reviewStorePath();
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    const temp = file + '.tmp-' + process.pid;
-    writeFileSync(temp, JSON.stringify({ version: STORE_VERSION, entries }, null, 2), 'utf8');
-    renameSync(temp, file);
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJsonAtomic(reviewStorePath(), { version: STORE_VERSION, entries });
 }

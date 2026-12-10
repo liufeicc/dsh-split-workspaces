@@ -21,9 +21,9 @@
  * @module @local/dsh-split-workspaces/host-activity
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { readJson, writeJsonAtomic } from './host.persist.js';
 
 /** 落盘保留条数。 */
 export const ACTIVITY_KEEP = 50;
@@ -65,12 +65,7 @@ function storePath() {
  * @returns `{ seq, events }`；`seq` 是最后一条的序号，客户端从这里继续取增量。
  */
 export function loadActivity() {
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(storePath(), 'utf8'));
-  } catch {
-    return { seq: 0, events: [] };
-  }
+  const parsed = readJson(storePath(), null);
   if (parsed === null || typeof parsed !== 'object' || parsed.version !== 1) return { seq: 0, events: [] };
   const events = [];
   for (const row of Array.isArray(parsed.events) ? parsed.events : []) {
@@ -97,17 +92,7 @@ export function loadActivity() {
  * @returns 是否写成功。
  */
 export function saveActivity(events) {
-  const file = storePath();
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    const keep = events.slice(-ACTIVITY_KEEP);
-    const temp = file + '.tmp-' + process.pid;
-    writeFileSync(temp, JSON.stringify({ version: 1, events: keep }, null, 2), 'utf8');
-    renameSync(temp, file);
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJsonAtomic(storePath(), { version: 1, events: events.slice(-ACTIVITY_KEEP) });
 }
 
 /**

@@ -16,10 +16,10 @@
  * @module @local/dsh-split-workspaces/host-notes
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { readJson, writeJsonAtomic } from './host.persist.js';
 
 /** 便签正文上限（与客户端输入框一致）。 */
 export const NOTE_MAX_CHARS = 500;
@@ -60,12 +60,7 @@ function normalizeColor(value) {
  * @returns 便签数组（已校验形状）。
  */
 export function loadNotes() {
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(storePath(), 'utf8'));
-  } catch {
-    return [];
-  }
+  const parsed = readJson(storePath(), null);
   if (parsed === null || typeof parsed !== 'object' || parsed.version !== 1) return [];
   const notes = [];
   const seen = new Set();
@@ -94,16 +89,7 @@ export function loadNotes() {
  * @returns 是否写成功；失败不抛，界面上的改动仍然在内存里。
  */
 export function saveNotes(notes) {
-  const file = storePath();
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    const temp = file + '.tmp-' + process.pid;
-    writeFileSync(temp, JSON.stringify({ version: 1, notes }, null, 2), 'utf8');
-    renameSync(temp, file);
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJsonAtomic(storePath(), { version: 1, notes });
 }
 
 /**

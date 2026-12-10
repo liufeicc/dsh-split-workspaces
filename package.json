@@ -16,6 +16,7 @@
     "index.js",
     "host.goal-access.js",
     "host.constants.js",
+    "host.persist.js",
     "host.store.js",
     "host.targets.js",
     "host.layout.js",

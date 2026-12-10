@@ -21,9 +21,9 @@
  * @module @local/dsh-split-workspaces/host-layout
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { readJson, writeTextAtomic } from './host.persist.js';
 
 /** 一份布局的 JSON 上限；正常布局只有几 KB，1 MB 已经非常宽松。 */
 const MAX_LAYOUT_BYTES = 1024 * 1024;
@@ -48,14 +48,7 @@ function layoutPath() {
  * @returns {object|null} 客户端保存结构。
  */
 export function loadLayoutFile() {
-  let parsed;
-  try {
-    parsed = JSON.parse(readFileSync(layoutPath(), 'utf8'));
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  return parsed;
+  return readJson(layoutPath(), null);
 }
 
 /**
@@ -73,14 +66,5 @@ export function saveLayoutFile(payload) {
     return false;
   }
   if (Buffer.byteLength(text, 'utf8') > MAX_LAYOUT_BYTES) return false;
-  const file = layoutPath();
-  try {
-    mkdirSync(dirname(file), { recursive: true });
-    const temp = file + '.tmp-' + process.pid;
-    writeFileSync(temp, text, 'utf8');
-    renameSync(temp, file);
-    return true;
-  } catch {
-    return false;
-  }
+  return writeTextAtomic(layoutPath(), text);
 }

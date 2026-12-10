@@ -32,7 +32,7 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.pane.js',
   factory(require) {
     const React = require('react');
-    const { useCallback, useEffect, useRef, useState } = React;
+    const { memo, useCallback, useEffect, useRef, useState } = React;
     const h = React.createElement;
 
     /**
@@ -46,7 +46,7 @@ window.__ModuleLoader__.load({
      * @param deps.menu - 菜单块（弹出菜单与图标）。
      * @param deps.paneSlot - 本插件声明的窗格子槽位名（对话本体挂在这里）。
      */
-    function createPane({ css, cx, errorText, model, presets, menu, skill, paneSlot }) {
+    function createPane({ css, cx, errorText, model, presets, menu, skill, header, menus, focus, paneSlot }) {
       const { SplitGlyph, FolderGlyph, ReplaceGlyph, Popover, MenuItem, MenuDeleteButton, McpGlyph } = menu;
       /*
        * 技能勾选列表由 `client.skill.js` 造。依赖从外面递进去（而不是那个块自己去 require
@@ -75,180 +75,16 @@ window.__ModuleLoader__.load({
        * （很多是 `-1`，只为能被程序聚焦），把它们当控件会把「点消息区就把光标送回
        * 输入框」这个主要场景整个废掉 —— 那正是用户报回来的痛点。
        */
-      const CONTROL_SELECTOR = 'button, a[href], input, select, textarea, [contenteditable], '
-        + '[role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], '
-        + '[role="tab"], [role="textbox"], [role="checkbox"], [role="radio"], [role="switch"], '
-        + '[role="combobox"], [role="slider"]';
-
-      /** 这次交互的落点是不是控件；拿不到 `closest` 的怪东西一律当「不是控件」。 */
-      function isControlTarget(target) {
-        if (target === null || target === undefined) return false;
-        if (typeof target.closest !== 'function') return false;
-        return target.closest(CONTROL_SELECTOR) !== null;
-      }
-
-      /**
-       * 标题栏上「按下也不拖动窗格」的落点：控件（按钮 / 下拉 / 菜单行 / 输入框），
-       * 外加**展开的菜单面板本身** —— 点在菜单的留白上（例如那句提示文字）是想读它，
-       * 不是想把窗格拖走。
+      /*
+       * 焦点与指针工具在 client.pane.focus.js；解构回原名，下面的调用点不变。
        */
-      const DRAG_EXCLUDE_SELECTOR = CONTROL_SELECTOR + ', [role="menu"], [role="dialog"]';
+      const {
+        isControlTarget, isDragExcluded, paneKeyAtPoint, setDragChrome,
+        currentDocument, isSelectingText, focusPaneInput, afterFrame,
+        focusAfterCommit, useSessionReference,
+      } = focus;
 
-      /** 这个落点是不是「不参与拖动」的位置；拿不到 `closest` 时按不参与处理。 */
-      function isDragExcluded(target) {
-        if (target === null || target === undefined) return true;
-        if (typeof target.closest !== 'function') return true;
-        return target.closest(DRAG_EXCLUDE_SELECTOR) !== null;
-      }
-
-      /**
-       * 指针底下是哪个窗格 —— 拖动中的落点判定。
-       *
-       * 为什么用命中测试而不是 `pointerover`：拖动期间指针被 `setPointerCapture` 抓在
-       * 起始窗格的标题栏上，别的窗格根本收不到指针事件（这正是捕获要解决的问题：
-       * 指针跑到哪儿事件都还在我们手里）。命中测试不受捕获影响，`elementFromPoint`
-       * 回答的始终是「指针底下真实的那个元素」。
-       *
-       * 不在任何窗格上（分隔条、棋盘留白、面板之外）时返回 null。
-       */
-      function paneKeyAtPoint(doc, x, y) {
-        if (doc === null || doc === undefined || typeof doc.elementFromPoint !== 'function') return null;
-        const hit = doc.elementFromPoint(x, y);
-        if (hit === null || hit === undefined || typeof hit.closest !== 'function') return null;
-        const host = hit.closest('[data-pane]');
-        if (host === null || host === undefined || typeof host.getAttribute !== 'function') return null;
-        return host.getAttribute('data-pane');
-      }
-
-      /**
-       * 拖动期间给整个文档加的临时约束：不选中文字、光标是「抓住」。
-       *
-       * 选中文字这一条不是洁癖：拖动时指针会扫过对话正文，不拦住的话整段消息会被
-       * 拖成一片蓝色选区，松手后还留在那儿。光标那条是为了让指针移出标题栏之后
-       * （此时它在别的窗格上）仍然看得出「还在拖」。
-       */
-      function setDragChrome(on) {
-        if (typeof document === 'undefined' || document === null || document.body === undefined || document.body === null) return;
-        document.body.style.userSelect = on === true ? 'none' : '';
-        document.body.style.cursor = on === true ? 'grabbing' : '';
-      }
-
-      /** 当前文档；没有 DOM 的环境（离线契约测试、精简宿主）返回 undefined，聚焦自然成为空操作。 */
-      function currentDocument() {
-        return typeof document === 'undefined' ? undefined : document;
-      }
-
-      /**
-       * 用户是不是正在用鼠标选文字。
-       *
-       * 这一条是**实测**出来的硬约束（真实 Chrome + CDP 可信鼠标输入）：在 `click` 里
-       * 对一个 contenteditable 调 `focus()`，会把刚拖出来的选区整段抹掉 —— 选区从
-       * `ectable text here` 直接变成空、折叠。所以「点哪都送光标」必须给这一种交互让路：
-       * 只要选区不是折叠的，就说明用户刚拖选（或双击选词）了一段文字要复制，这时一个字
-       * 都不碰；单击（选区折叠）照旧送光标。
-       *
-       * 不会因为「页面上某处留着一个陈年选区」而永久失效：单击时先到的那一次 mousedown
-       * 已经把旧选区清掉了（同一探针里验证过）。拿不到选区 API 的环境（离线测试的假文档、
-       * 精简宿主）当作「没有在选文字」。
-       */
-      function isSelectingText(doc) {
-        if (doc === null || doc === undefined || typeof doc.getSelection !== 'function') return false;
-        const selection = doc.getSelection();
-        if (selection === null || selection === undefined) return false;
-        return selection.isCollapsed !== true;
-      }
-
-      /**
-       * 把键盘光标送进目标窗格的输入框。
-       *
-       * 为什么走 DOM 而不调接口：DSH 没有「聚焦某个会话的输入框」的公开服务
-       * （对话插件自己也只在内部 `editor.focus()`），而输入框宿主带一个稳定的
-       * `data-composer-input` 标记，找它比猜类名可靠。
-       *
-       * 目标窗格还没有会话时，它里面要么没有输入框，要么那层 DOM 虽然存在但
-       * `contenteditable` 是 `false`（inert 的宿主）—— 两种情况都只切高亮、
-       * 不动当前的键盘焦点：没有可打字的地方，就不该把光标从别人手里抢走。
-       *
-       * @param doc - 文档对象（浏览器里就是 `document`）。
-       * @param paneKey - 目标窗格的 key。
-       */
-      function focusPaneInput(doc, paneKey) {
-        if (doc === null || doc === undefined || typeof doc.querySelector !== 'function') return;
-        const host = doc.querySelector('[data-pane=' + JSON.stringify(paneKey) + ']');
-        if (host === null || host === undefined) return;
-        const input = host.querySelector('[data-composer-input]');
-        if (input === null || input === undefined || typeof input.focus !== 'function') return;
-        if (input.getAttribute('contenteditable') === 'false') return;
-        input.focus({ preventScroll: true });
-      }
-
-      /**
-       * 把一件事推到「当前这一轮同步工作做完之后」再执行。
-       *
-       * 有 `requestAnimationFrame` 就用它；没有的环境（jsdom、精简宿主）退回 `setTimeout`，
-       * 语义相同：两者都在当前这一轮渲染与事件处理收尾之后才跑。
-       *
-       * @param callback - 要延后执行的事。
-       */
-      function afterFrame(callback) {
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(callback);
-        else setTimeout(callback, 0);
-      }
-
-      /**
-       * 等一帧再聚焦。
-       *
-       * 关掉一个窗格时，接手焦点的窗格会**重新挂载**：它原来嵌在被折叠掉的那层分屏里，
-       * 布局树塌陷后 React 按 key 找不到原来那棵子树，只能重建。此刻立刻 `focus()`
-       * 只会聚焦到一个马上就要被丢掉的旧输入框上，重排一结束光标就没了。等一帧，
-       * React 已经提交完新的 DOM，聚焦才落在真实存在、且会继续存在的输入框上。
-       *
-       * @param doc - 文档对象；在**这一刻**取好，回调里不再依赖全局。
-       * @param paneKey - 要聚焦的窗格 key。
-       */
-      function focusAfterCommit(doc, paneKey) {
-        afterFrame(() => focusPaneInput(doc, paneKey));
-      }
-
-      /** 每个窗格持有的会话引用，只在窗格显示这个会话期间存在。 */
-      function useSessionReference(sessions, sessionId) {
-        const [reference, setReference] = useState(null);
-        useEffect(() => {
-          if (sessionId === undefined) {
-            setReference(null);
-            return undefined;
-          }
-          let owned;
-          try {
-            owned = sessions.retain(sessionId, { source: model.SESSION_SOURCE });
-          } catch (error) {
-            console.error('[split-workspaces] 无法持有会话引用:', error);
-            setReference(null);
-            return undefined;
-          }
-          if (owned.ready !== undefined && typeof owned.ready.catch === 'function') {
-            owned.ready.catch((error) => {
-              console.error('[split-workspaces] 打开会话失败:', error);
-            });
-          }
-          setReference(owned);
-          return () => {
-            setReference(null);
-            owned.release();
-          };
-        }, [sessions, sessionId]);
-        return reference;
-      }
-
-      /**
-       * 一个窗格：标题栏 + 共享的 Conversation Factory。
-       *
-       * `tint` 是这个窗格内容区的背景色（`{ id, value }`，由棋盘层按会话分配）。
-       * 它只写成窗格根节点上的 CSS 变量，**不直接画在任何东西上**：标题栏保持原样，
-       * 只有 `.dshSplitWs_paneBody` 用它和深色底混出内容区底色。这样「换背景色」
-       * 和「换标题栏样式」是两件互不牵连的事，将来改任何一边都不会互相打脸。
-       */
-      function PaneFrame({ pane, grow, tint, workspace, workspaceChoices = [], replaceChoices = [], workspaceSessions = new Map(), reusableBlankByWorkspace = new Map(), rows, sessionId, summary, reusableBlankId, active, dragging = false, dropTarget = false, floating = false, t, paneActions, sessions, uiWorkspace, createWorkspaceFromDirectory, describeAddError, openWorkspaceDirectory, requestSessionDelete, agentPresets, presetOptions, presetDefaultId, mcpServers = [], mcpStatus, mcpError, mcpByWorkspace, skillStatus, skills = [], skillDir, skillErrors = [], skillError, skillByWorkspace, SessionProvider, renderSlot, onPaneDragStart, onPaneDragOver, onPaneDragEnd }) {
+      const PaneFrame = memo(function PaneFrame({ pane, grow, tint, workspace, workspaceChoices = [], replaceChoices = [], workspaceSessions = new Map(), reusableBlankByWorkspace = new Map(), rows, sessionId, summary, reusableBlankId, active, dragging = false, dropTarget = false, floating = false, t, paneActions, sessions, uiWorkspace, createWorkspaceFromDirectory, describeAddError, openWorkspaceDirectory, requestSessionDelete, agentPresets, presetOptions, presetDefaultId, mcpServers = [], mcpStatus, mcpError, mcpByWorkspace, skillStatus, skills = [], skillDir, skillErrors = [], skillError, skillByWorkspace, SessionProvider, renderSlot, onPaneDragStart, onPaneDragOver, onPaneDragEnd }) {
         const [busy, setBusy] = useState(false);
         const [error, setError] = useState(null);
         /**
@@ -281,7 +117,7 @@ window.__ModuleLoader__.load({
          */
         const [replaceOpen, setReplaceOpen] = useState(false);
         const [replaceTarget, setReplaceTarget] = useState(null);
-        const reference = useSessionReference(sessions, sessionId);
+        const reference = useSessionReference(sessions, sessionId, model.SESSION_SOURCE);
         const current = summary;
         /**
          * 正在进行的标题栏拖动；`null` 表示没在拖。字段含义：
@@ -661,136 +497,20 @@ window.__ModuleLoader__.load({
          *
          * @param close - Popover 给的关闭函数；选中后先关菜单再替换。
          */
-        const renderReplaceMenu = (close) => {
-          const createNew = h(MenuItem, {
-            key: 'new-workspace',
-            label: replaceBusy ? t('pane.replacing') : t('panel.newWorkspace'),
-            hint: t('panel.newWorkspaceHint'),
-            onClick: () => {
-              close();
-              replaceWithNewWorkspace();
-            },
-          });
-
-          /* 第一级：选工作区。 */
-          if (replaceTarget === null) {
-            if (replaceChoices.length === 0) {
-              return [createNew, h('div', { key: 'none', className: css.menuNote }, t('panel.noWorkspace'))];
-            }
-            return [
-              createNew,
-              h('div', { key: 'note', className: css.menuNote }, t('pane.replacePickWorkspace')),
-              ...replaceChoices.map((choice) => h(MenuItem, {
-                key: choice.workspaceId,
-                label: choice.title,
-                hint: choice.open ? t('pane.workspaceOpen') : choice.path,
-                onClick: () => setReplaceTarget(choice.workspaceId),
-              })),
-            ];
-          }
-
-          /* 第二级：选这个工作区的会话。 */
-          const target = replaceChoices.find((choice) => choice.workspaceId === replaceTarget);
-          const targetTitle = target === undefined ? replaceTarget : target.title;
-          const sameWorkspace = workspace !== undefined && workspace.workspaceId === replaceTarget;
-          const sessions = workspaceSessions.get(replaceTarget) ?? [];
-          const back = h(MenuItem, {
-            key: 'back',
-            label: t('pane.replaceBack'),
-            hint: targetTitle,
-            onClick: () => setReplaceTarget(null),
-          });
-          const newSession = h(MenuItem, {
-            key: 'new-session',
-            label: replaceBusy ? t('pane.creating') : t('pane.createSession'),
-            hint: targetTitle,
-            onClick: () => {
-              const workspaceId = replaceTarget;
-              close();
-              setReplaceTarget(null);
-              chooseNewSession(workspaceId, 'replace');
-            },
-          });
-          const rows = sessions.map((row) => {
-            const label = row.blank === true && row.target === true
-              ? t('pane.untitledTarget')
-              : (row.displayTitle === undefined || row.displayTitle === '' ? t('pane.untitled') : row.displayTitle);
-            return h(MenuItem, {
-              key: row.id,
-              label,
-              hint: row.running === true ? t('pane.running') : undefined,
-              active: sameWorkspace && row.id === sessionId,
-              onClick: () => {
-                const workspaceId = replaceTarget;
-                close();
-                setReplaceTarget(null);
-                replaceWithSession(workspaceId, row.id);
-              },
-            });
-          });
-          return [
-            h('div', { key: 'note', className: css.menuNote }, t('pane.replacePickSession')),
-            back,
-            newSession,
-            ...rows,
-            ...(sessions.length === 0
-              ? [h('div', { key: 'no-session', className: css.menuNote }, t('pane.noSession'))]
-              : []),
-          ];
-        };
-
-        /**
-         * 分屏菜单的两段内容。
-         *
-         * 第一步只有四个方向；点方向**不立刻分屏**（那等于默认把当前工作区再开一
-         * 格），而是切到第二步去选工作区。真正的分屏发生在选中某个工作区那一刻。
-         * 关掉菜单时方向由 `onOpenChange` 复位，所以下次打开总是干净的四个方向。
-         *
-         * @param close - Popover 给的关闭函数；选中工作区后先关菜单再分屏。
+        /*
+         * 两个两段式菜单的渲染在 client.pane.menus.js；状态与动作仍在这里。
          */
-        const renderSplitMenu = (close) => {
-          if (splitDirection === null) {
-            return model.SPLIT_DIRECTIONS.map((direction) => h(MenuItem, {
-              key: direction,
-              label: t(SPLIT_LABEL_KEYS[direction]),
-              onClick: () => setSplitDirection(direction),
-            }));
-          }
-          // 「返回」把方向当提示挂在右边，于是第二步里也看得见自己选的是哪个方向。
-          const back = h(MenuItem, {
-            key: 'back',
-            label: t('pane.splitBack'),
-            hint: t(SPLIT_LABEL_KEYS[splitDirection]),
-            onClick: () => setSplitDirection(null),
-          });
-          // 「新建工作区…」刻意排在返回之后、工作区列表之前：它是一条动作，
-          // 其余行是数据。一个工作区都没注册过时它照样在，于是棋盘仍能长出第一格。
-          const createNew = h(MenuItem, {
-            key: 'new-workspace',
-            label: workspaceBusy ? t('panel.adding') : t('panel.newWorkspace'),
-            hint: t('panel.newWorkspaceHint'),
-            onClick: () => {
-              close();
-              splitIntoNewWorkspace();
-            },
-          });
-          const note = h('div', { key: 'note', className: css.menuNote }, t('pane.splitPickWorkspace'));
-          if (workspaceChoices.length === 0) {
-            return [note, back, createNew, h('div', { key: 'none', className: css.menuNote }, t('panel.noWorkspace'))];
-          }
-          return [note, back, createNew, ...workspaceChoices.map((choice) => h(MenuItem, {
-            key: choice.workspaceId,
-            label: choice.title,
-            hint: choice.open ? t('pane.workspaceOpen') : choice.path,
-            onClick: () => {
-              // 先关菜单、再复位到第一步，最后才分屏：复位不依赖 Popover 的内部约定，
-              // 读这段代码的人一眼就能看出「选完工作区，菜单回到第一步」。
-              close();
-              setSplitDirection(null);
-              paneActions.splitPane(pane.key, splitDirection, choice.workspaceId);
-            },
-          }))];
-        };
+        const renderReplaceMenu = (close) => menus.renderReplaceMenu({
+          close, t, css, MenuItem, replaceBusy, replaceTarget, replaceChoices,
+          setReplaceTarget, workspace, workspaceSessions, sessionId,
+          chooseNewSession, replaceWithSession, replaceWithNewWorkspace,
+        });
+        const renderSplitMenu = (close) => menus.renderSplitMenu({
+          close, t, css, MenuItem, splitDirection, setSplitDirection, model,
+          SPLIT_LABEL_KEYS, workspaceBusy, workspaceChoices, splitIntoNewWorkspace,
+          paneActions, pane,
+        });
+
 
         /*
          * ## 拖动标题栏交换窗格位置
@@ -966,284 +686,23 @@ window.__ModuleLoader__.load({
          * 刚按下鼠标的那个按钮复用成别的控件，`click` 于是落到错误的处理函数上。
          * 之前的症状就是「点『向下分屏』却变成向右分屏、点『向右分屏』没反应」。
          */
-        const headChildren = [
-          h('div', { key: 'heading', className: css.paneHeading },
-            h('span', { key: 'name', className: css.wsName, title: workspace === undefined ? undefined : workspace.title },
-              workspace === undefined ? t('pane.unknownWorkspace') : workspace.title),
-            h('span', { key: 'path', className: css.wsPath, title: workspace === undefined ? undefined : workspace.path },
-              workspace === undefined ? '' : workspace.path)),
-          /*
-           * 打开工作区目录：紧跟工作区名 / 路径的一个图标按钮，把这一格显示的目录
-           * 交给系统文件管理器（`remote.session.openWorkspacePath`）。
-           *
-           * 工作区还不知道是哪个（`workspace === undefined`）时禁用：没有路径可开，
-           * 报一句「路径无效」还不如按钮直接是灰的。远端命名空间没挂上时不禁用 ——
-           * 那种情况下点一下会明确说出「功能没准备好」，比一个永远点不动的按钮好。
-           */
-          h('button', {
-            key: 'open',
-            type: 'button',
-            className: css.iconButton,
-            title: openBusy ? t('pane.openingWorkspace') : t('pane.openWorkspace'),
-            'aria-label': t('pane.openWorkspace'),
-            disabled: workspace === undefined || openBusy,
-            onClick: openWorkspace,
-          }, h(FolderGlyph, null)),
-          /*
-           * 替换工作区：两级菜单（先选工作区，再选这个工作区的会话）。
-           *
-           * 为什么做成「每格一个图标」而不是面板顶部的一个按钮：替换是一格自己的事，
-           * 按钮就在那一格身上，于是永远不必再回答「替哪一格」——省掉一层
-           * 「先选窗格」的菜单，也不会点错格子。位置语义见 renderReplaceMenu。
-           *
-           * 浮窗里不提供：浮窗对应的是「点开的这张卡片」，换工作区会让它与卡片对不上。
-           */
-          ...(floating ? [] : [h(Popover, {
-            key: 'replace',
-            icon: h(ReplaceGlyph, null),
-            title: t('pane.replaceHint'),
-            align: 'end',
-            /*
-             * 新建会话/新建工作区是异步的：在它跑完之前不能再开这个菜单，否则用户
-             * 可能先选了别的会话，等旧请求回来又把这一格覆盖回旧目标。
-             */
-            disabled: replaceBusy || busy,
-            open: replaceOpen,
-            onOpenChange: (next) => {
-              setReplaceOpen(next);
-              // 关闭时回到第一级；下次打开不会停在上次那个工作区的会话列表里。
-              if (next !== true) setReplaceTarget(null);
-            },
-          }, renderReplaceMenu)]),
-          /*
-           * 分屏：一个图标按钮弹出两段菜单（方向 → 工作区）。
-           *
-           * 触发器上的图标跟着已选方向走，第二步里一眼能看出这次是往哪边切。
-           *
-           * 浮窗里不提供分屏：浮窗没有棋盘位置，分出来的格子只会进平铺布局，
-           * 用户会以为它应该在浮窗内部。
-           */
-          ...(floating ? [] : [h(Popover, {
-            key: 'split',
-            icon: h(SplitGlyph, { direction: splitDirection ?? 'right' }),
-            title: t('pane.splitHint'),
-            align: 'end',
-            open: splitOpen,
-            onOpenChange: (next) => {
-              setSplitOpen(next);
-              if (next !== true) setSplitDirection(null);
-            },
-          }, renderSplitMenu)]),
-        ];
-        if (presetOptions.length > 0) {
-          headChildren.push(h(Popover, {
-            key: 'preset',
-            label: presetLabel,
-            title: t('pane.presetHint'),
-            align: 'end',
-          }, (close) => [
-            ...(presetLocked
-              ? [h('div', { key: 'locked', className: css.menuNote }, t('pane.presetLocked'))]
-              : []),
-            ...presetOptions.map((option) => h(MenuItem, {
-              key: option.id,
-              label: presets.presetName(option, t),
-              hint: option.id === sessionPreset
-                ? t('pane.presetCurrent')
-                : (option.id === stagedPresetId ? t('pane.presetStaged') : undefined),
-              active: option.id === shownPresetId,
-              onClick: () => {
-                close();
-                pickPreset(option.id);
-              },
-            })),
-          ]));
-        }
         /*
-         * MCP 工具开关：**按工作区**共享。
-         *
-         * 与上面那个「模式」控件的区别是本质的：模式是每窗格暂存、每会话生效；
-         * MCP 可见性是宿主按会话 cwd 施加的策略，所以同一工作区的所有窗格读的是
-         * 同一份选择 —— 在这里勾一下，别的工作区窗格不受影响、同工作区的立刻跟着变。
-         *
-         * 点击**不关闭**菜单：多选要能连着勾几项。
+         * 标题栏渲染在 client.pane.header.js：状态与回调仍在本组件，
+         * 只把「画一排按钮和菜单」这一段交出去。
          */
-        if (mcpStatus === 'ready' || mcpStatus === 'empty' || mcpStatus === 'error') {
-          const workspacePath = workspace === undefined ? undefined : workspace.path;
-          const mcpMap = mcpByWorkspace === undefined || mcpByWorkspace === null ? {} : mcpByWorkspace;
-          const selectedMcp = workspacePath === undefined || !Array.isArray(mcpMap[workspacePath]) ? [] : mcpMap[workspacePath];
-          headChildren.push(h(Popover, {
-            key: 'mcp',
-            /*
-             * 纯图标：标题栏里已经排了「分屏 / 模式 / 会话」几个控件，MCP 再占一段文字就把
-             * 窗格标题挤没了。选中数量放 `title`（悬停提示）里，不丢信息。
-             */
-            icon: h(McpGlyph, null),
-            title: selectedMcp.length === 0
-              ? t('pane.mcpHint')
-              : t('pane.mcpHint') + '（' + t('pane.mcpSelected') + ' ' + selectedMcp.length + '）',
-            align: 'end',
-            onOpenChange: (next) => {
-              /*
-               * 打开时若状态不健康就重读一次：让「面板启动那一刻策略服务还没挂上」
-               * 或一次瞬时失败能够自愈。否则这块面板会一直挂着错误，用户只能刷新页面。
-               * 已经 ready/empty 时不重读，免得每次开菜单都打一次远端。
-               */
-              if (next === true && mcpStatus !== 'ready' && mcpStatus !== 'empty') paneActions.loadMcp();
-            },
-          }, () => [
-            h('div', { key: 'note', className: css.menuNote }, t('pane.mcpNote')),
-            ...(mcpStatus === 'error' && mcpError !== null && mcpError !== undefined
-              ? [h('div', { key: 'err', className: css.menuNote }, t('pane.mcpFailed') + ': ' + mcpError)]
-              : []),
-            ...(mcpServers.length === 0
-              ? [h('div', { key: 'empty', className: css.menuNote }, t('pane.mcpEmpty'))]
-              : mcpServers.map((server) => {
-                  const on = selectedMcp.includes(server.name);
-                  return h(MenuItem, {
-                    key: server.name,
-                    label: server.name,
-                    /*
-                     * 与全局 server 一样只显示工具数。会话级 server 的工具数由宿主从
-                     * 挂载了它的活会话里数出来；如果一个都没有（刚重启、还没勾选过），
-                     * 宿主报 null —— 这时**不显示**这一个数，而不是显示 "null"。
-                     */
-                    hint: server.tools === null || server.tools === undefined ? undefined : String(server.tools),
-                    checked: on,
-                    onClick: () => {
-                      if (workspacePath === undefined) return;
-                      const next = on
-                        ? selectedMcp.filter((name) => name !== server.name)
-                        : [...selectedMcp, server.name];
-                      setError(null);
-                      Promise.resolve(paneActions.setMcpSelection(workspacePath, next)).then((result) => {
-                        if (result !== undefined && result !== null && result.ok === false) {
-                          setError(t('pane.mcpFailed') + ': ' + result.reason);
-                        }
-                      });
-                    },
-                  });
-                })),
-          ]));
-        }
-        /*
-         * SKILL 开关：与 MCP 完全同构 —— **按工作区**共享的一份宿主策略。
-         *
-         * 两个入口分工要记清楚（用户容易问「为什么设置里没有勾选」）：
-         *   - 「设置 → 技能」管**目录**：技能文件放在哪儿；
-         *   - 这里管**本工作区用哪些**：目录里勾上的才进模型目录，没勾的连上下文都不占。
-         *
-         * 只有技能库插件的客户端半边挂上来了（`skillStatus` 有值）才渲染这个按钮：
-         * 没装那个插件时，窗格标题栏看起来与从前完全一样，不会多出一个点不动的图标。
-         *
-         * 按钮与弹层本身在 `client.skill.js`（`skillPopover`），这里只负责接线。
-         */
-        if (skillStatus !== undefined && skillStatus !== 'idle' && skillStatus !== 'unavailable') {
-          const workspacePath = workspace === undefined ? undefined : workspace.path;
-          const skillMap = skillByWorkspace === undefined || skillByWorkspace === null ? {} : skillByWorkspace;
-          headChildren.push(skillControl.skillPopover({
-            workspacePath,
-            skills,
-            byWorkspace: skillMap,
-            status: skillStatus,
-            error: skillError,
-            dir: skillDir,
-            fileErrors: skillErrors,
-            t,
-            onToggle: (path, next) => {
-              setError(null);
-              Promise.resolve(paneActions.setSkillSelection(path, next)).then((result) => {
-                if (result !== undefined && result !== null && result.ok === false) {
-                  setError(t('pane.skillFailed') + ': ' + result.reason);
-                }
-              });
-            },
-            onReload: () => paneActions.loadSkills(),
-          }));
-        }
-        if (floating === true) {
-          /*
-           * 浮窗固定显示打开时那个会话，不给切换入口：只用一段静态文字标出是哪段对话。
-           */
-          headChildren.push(h('span', {
-            key: 'session',
-            className: css.sessionLabel,
-            title: sessionLabel,
-          }, sessionLabel));
-        } else {
-          headChildren.push(h(Popover, {
-            key: 'session',
-            label: sessionLabel,
-            title: t('pane.switchSession'),
-            align: 'end',
-            disabled: rows.length === 0 && sessionId === undefined,
-          }, (close) => [
-            h(MenuItem, {
-              key: 'new',
-              label: busy ? t('pane.creating') : t('pane.createSession'),
-              onClick: () => {
-                close();
-                chooseNewSession(pane.workspaceId, 'pane');
-              },
-            }),
-            ...rows.map((row) => {
-              const label = row.blank === true && row.target === true
-                ? t('pane.untitledTarget')
-                : (row.displayTitle === undefined || row.displayTitle === '' ? t('pane.untitled') : row.displayTitle);
-              /*
-               * 每个会话一行，行尾一个垃圾桶按钮：左边那半还是「切到这个会话」，
-               * 右边那半是「永久删掉它」。
-               *
-               * 为什么删除做在**每一行**上，而不是菜单底部一个「删除会话」：菜单里摆的就是
-               * 一列会话，「删哪一个」在那一行上问最直接。底部放一个按钮，用户得先自己
-               * 推出「它删的是我正看着的那一个」—— 而他想清的往往正是**别的**那一行。
-               *
-               * 两个按钮必须平级：`MenuItem` 自己就是 <button>，把图标按钮塞进去是无效
-               * HTML（浏览器会把内层拆到外面），点击落到谁身上就说不准了。
-               */
-              return h('div', { key: row.id, className: css.menuRow },
-                h(MenuItem, {
-                  label,
-                  // 列表里只会有真实对话（空白会话被 selectableSessions 过滤掉了），
-                  // 因此行尾只提示「运行中」这一种状态。
-                  hint: row.running === true ? t('pane.running') : undefined,
-                  active: row.id === sessionId,
-                  onClick: () => {
-                    close();
-                    paneActions.setSession(pane.key, row.id);
-                  },
-                }),
-                // 会话名进按钮的提示语：一列里好几个垃圾桶，只靠位置分不清删的是哪一个。
-                h(MenuDeleteButton, {
-                  label: t('pane.deleteSessionNamed', { title: label }),
-                  onClick: () => {
-                    close();
-                    requestDeleteSession(row.id, row.displayTitle);
-                  },
-                }));
-            }),
-          ]));
-        }
-        if (floating !== true) {
-          headChildren.push(h('button', {
-            key: 'close',
-            type: 'button',
-            className: css.iconButton,
-            title: t('pane.close'),
-            'aria-label': t('pane.close'),
-            onClick: () => {
-              /*
-               * 关掉的是当前窗格时，焦点会交给顶替它位置的窗格（存储算好并返回），
-               * 光标也要跟过去 —— 但必须等一帧，理由见 `focusAfterCommit`。
-               * 关掉的不是当前窗格时没有接手者，光标原地不动。
-               */
-              const survivor = paneActions.removePane(pane.key);
-              if (survivor === undefined || survivor === null) return;
-              focusAfterCommit(currentDocument(), survivor);
-            },
-          }, h('svg', { width: 14, height: 14, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-            h('path', { d: 'M4 4l8 8M12 4l-8 8', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round' }))));
-        }
+        const headChildren = header.renderPaneHeader({
+          t, css, cx, Popover, MenuItem, MenuDeleteButton,
+          SplitGlyph, FolderGlyph, ReplaceGlyph, McpGlyph,
+          pane, workspace, floating, openBusy, openWorkspace,
+          replaceBusy, busy, replaceOpen, setReplaceOpen, setReplaceTarget, renderReplaceMenu,
+          splitOpen, setSplitOpen, splitDirection, setSplitDirection, renderSplitMenu,
+          presetOptions, presetLabel, presetLocked, sessionPreset, stagedPresetId,
+          shownPresetId, pickPreset, presets, mcpStatus, mcpByWorkspace, mcpServers,
+          mcpError, setError, paneActions, skillStatus, skillByWorkspace, skills,
+          skillError, skillDir, skillErrors, skillControl, sessionLabel, rows, sessionId,
+          chooseNewSession, requestDeleteSession, focusAfterCommit, currentDocument,
+        });
+
 
         /*
          * 出错提示与对话本体同样带 key，出错提示出现/消失也不会挪动对话本体的位置。
@@ -1274,42 +733,10 @@ window.__ModuleLoader__.load({
         if (notice !== null) {
           paneChildren.push(h('div', { key: 'notice', className: css.paneNotice, role: 'status' }, notice));
         }
-        if (newSessionChoice !== null) {
-          paneChildren.push(h('div', {
-            key: 'new-session-choice',
-            className: css.newSessionOverlay,
-            onPointerDown: () => setNewSessionChoice(null),
-          },
-            h('div', {
-              className: css.newSessionBox,
-              role: 'dialog',
-              'aria-label': t('pane.newSessionTitle'),
-              onPointerDown: (event) => event.stopPropagation(),
-            },
-              h('div', { key: 'title', className: css.newSessionTitle }, t('pane.newSessionTitle')),
-              h('button', {
-                key: 'session',
-                type: 'button',
-                className: css.newSessionOption,
-                onClick: () => confirmNewSession('session'),
-              },
-                h('span', { key: 'label', className: css.newSessionOptionLabel }, t('pane.createSession')),
-                h('span', { key: 'hint', className: css.newSessionOptionHint }, t('pane.createSessionHint'))),
-              h('button', {
-                key: 'target',
-                type: 'button',
-                className: css.newSessionOption,
-                onClick: () => confirmNewSession('target'),
-              },
-                h('span', { key: 'label', className: css.newSessionOptionLabel }, t('pane.createTarget')),
-                h('span', { key: 'hint', className: css.newSessionOptionHint }, t('pane.createTargetHint'))),
-              h('button', {
-                key: 'cancel',
-                type: 'button',
-                className: css.newSessionCancel,
-                onClick: () => setNewSessionChoice(null),
-              }, t('pane.cancel')))));
-        }
+        const choiceNode = header.renderNewSessionChoice({
+          css, t, newSessionChoice, confirmNewSession, setNewSessionChoice,
+        });
+        if (choiceNode !== null) paneChildren.push(choiceNode);
         if (error !== null) paneChildren.push(h('div', { key: 'error', className: css.paneError }, error));
         paneChildren.push(h('div', { key: 'body', className: css.paneBody },
           h(SessionProvider, {
@@ -1356,7 +783,7 @@ window.__ModuleLoader__.load({
           onClickCapture: activate,
           onFocusCapture: floating === true ? undefined : () => paneActions.setActive(pane.key),
         }, paneChildren);
-      }
+      });
       PaneFrame.displayName = 'PaneFrame';
 
       return { PaneFrame, focusPaneInput };

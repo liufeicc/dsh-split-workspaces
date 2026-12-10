@@ -23,33 +23,9 @@
 import { randomUUID } from 'node:crypto';
 
 import { REDIRECT_CANCEL_REASON, REDIRECT_STOP_TIMEOUT_MS, STATUS_REDIRECTED } from './host.constants.js';
+import { goalRefOf, readGoal } from './host.goal-access.js';
 import { errorText, wrapRedirect } from './host.message.js';
 import { goalSupport, resolveTargetAgent } from './host.wait.js';
-
-/**
- * 读一次目标状态；读不到就当作「不知道」。
- *
- * @param support - `goalSupport()` 的返回值。
- * @param agent - 目标会话的活 agent。
- * @returns `GoalView` 或 `undefined`。
- */
-function readGoal(support, agent) {
-  try {
-    return support.goals.get(agent);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * 把目标视图压成 CAS 需要的 `{ id, revision }`。
- *
- * @param view - `goals.get()` 的返回值。
- * @returns 目标引用。
- */
-function goalRefOf(view) {
-  return { id: view.id, revision: view.revision };
-}
 
 /**
  * 重新启动目标的自动推进。

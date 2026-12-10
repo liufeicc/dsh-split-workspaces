@@ -22,7 +22,8 @@
 - **保存布局 / 自动恢复**：右上角的保存图标按当前面板模式**分部分保存** ——
   平铺模式只写棋盘（分屏方向、比例、窗格顺序、焦点）与每格的会话/Agent 模式；
   任务分派模式只写**分派图（边 + 说明 + 已拖入但还没连线的节点）**。另一部分保留**上一次保存的内容**，
-  不会被这次保存清空。保存结构不记录面板模式：刷新后固定从平铺模式开始。
+  不会被这次保存清空。保存结构不记录面板模式：刷新后默认进入**任务分派**模式
+  （入口注册完面板后会主动切一次；切回平铺是用户的下一步操作）。
   **已经拖进画布的空白会话**不受「每个工作区只显示最新一条」的限制，保存时也不会被筛掉
   —— 即使用户之后又新建了一张空白会话，画布上原有的待连线卡片仍然保留。
   保存记录落在 Host 的 `$DSH_HOME/storages/pane_layout.json`；页面重新加载后
@@ -827,6 +828,8 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
   给窗格的「打开目录」按钮，以及 `requestSessionDelete(sessionId, displayTitle)` ——
   惰性解析 `dsh-session-delete` 的 `sessionDeleteUi` 服务，把「删除这一行」转交给它的确认弹窗，
   并在删成功后用 `paneStore.forgetSession` 松开所有钉着这个会话的窗格。
+- `client.shared.js` —— 客户端公共工具：`errorText`、`sleep`、`retryRemote`（有界重试）、
+  `waitForService`（等远端命名空间挂上）。入口注入给需要的块，避免每个块各写一套重试语义。
 - `client.fx.js` —— 派单光效：主/目标窗格闪烁、贝塞尔光点与拖尾、多目标依次发射；
   窗格没铺开时用棋盘边缘取点，整块面板不在屏幕上时直接不播。
 - `client.view.js` —— 棋盘层：`Splitter`（分隔条）、
@@ -838,7 +841,7 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
 - `client.targets.js` —— 派单目标记录 store：从 Host 读回、乐观添加/删除。目标空会话
   因此能在任务分派、平铺会话菜单与替换菜单里显示为「未命名目标」，普通空白会话仍不显示。
 - `client.layout.js` —— 布局保存/恢复的纯逻辑：按当前面板模式只序列化棋盘或分派图
-  （另一部分沿用上一次保存的记录；不记录面板模式，刷新后固定从平铺开始）；恢复时按当前
+  （另一部分沿用上一次保存的记录；不记录面板模式，刷新后默认进入任务分派模式）；恢复时按当前
   工作区（id → 路径回退）、会话、模式逐项校验，剪掉无效布局分支和失效分派边，
   坏 JSON/坏版本静默当“没有保存过”。
 - `client.pane.js` —— 窗格层：`PaneFrame`（工作区标题、**打开目录按钮**、**替换工作区图标**
@@ -872,6 +875,8 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
   实现按职责放在同目录的 `host.*.js`：
   - `host.constants.js` —— 服务键、远端方法清单、超时与长度上限；
   - `host.store.js` —— 绑定表的落盘与读回（唯一的目标形状构造点）；
+  - `host.goal-access.js` —— 目标视图的两个纯换算：`readGoal`（读不到当作未知）
+    与 `goalRefOf`（压成 CAS 需要的 `{ id, revision }`），纠正与停止共用；
   - `host.targets.js` —— 派单目标记录的独立落盘（`pane_dispatch_targets.json`）：
     目标创建即存在，不跟画布布局一起保存；
   - `host.service.js` —— `PaneDispatchService`（绑定表、派单状态、诊断计数）；
@@ -1133,7 +1138,18 @@ touch client.js
 `index.js` 或任何 `host.*.js` 都会**热重载宿主插件**（同一个进程，不重启）。所以改完 Host
 代码不用重启 `dsh web`；只有改了 `package.json` 的依赖关系、或新增一个包时才需要。
 
-改动行为时请一并跑全部离线测试（零依赖，秒级）：
+改动行为时请一并跑全部离线测试（零依赖，秒级）。推荐一条命令跑完，并顺带做结构检查：
+
+```bash
+node scripts/test-all.mjs        # 全部离线契约测试（跳过需要真实 Host 的 dispatch-restart）
+node scripts/check-structure.mjs # 代码块清单、package.json files、构建标记、行数上限
+```
+
+`scripts/test-all.mjs` 会自动发现 `test/*-contract.mjs`，包括拆分出来的
+`graph-render`、`layout-render`、`layout-pane`、`dispatch-batch-blocked`、
+`dispatch-batch-review` 五份。
+
+也可以单独跑某一条：
 
 ```bash
 node test/layout-contract.mjs

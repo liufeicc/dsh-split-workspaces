@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.graph.live.js',
   factory(require) {
     const React = require('react');
-    const { useCallback, useEffect, useMemo, useRef, useState } = React;
+    const { memo, useCallback, useEffect, useMemo, useRef, useState } = React;
     const h = React.createElement;
 
     /** 状态轮询间隔（毫秒）。 */
@@ -312,7 +312,7 @@ window.__ModuleLoader__.load({
      * @param props - `{ actions, cards, t }`。
      * @returns 元素。
      */
-    function GraphLive(props) {
+    const GraphLive = memo(function GraphLive(props) {
       const { actions, cards, t } = props;
       const [states, setStates] = useState(null);
       const [selected, setSelected] = useState('');
@@ -426,6 +426,14 @@ window.__ModuleLoader__.load({
         let timer = null;
         if (!supported || closed) return undefined;
         const pull = () => {
+          /*
+           * 页面隐藏时暂停实时轮询：这段时间没有观看者，恢复可见后下一次 tick
+           * 会立即拉取最新状态，不会错过最终结果。
+           */
+          if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            timer = setTimeout(pull, 3000);
+            return;
+          }
           void Promise.resolve(actions.readCardStates(ids))
             .then((result) => {
               if (!alive) return;
@@ -656,7 +664,7 @@ window.__ModuleLoader__.load({
                 h('span', { key: 'rule', className: 'dshSplitWs_coverRule', 'aria-hidden': 'true' }),
                 h('span', { key: 'hint', className: 'dshSplitWs_liveCoverHint' }, t('graph.live.coverHint')))))),
         closed ? null : h('div', { key: 'rings', className: 'dshSplitWs_liveRings', 'aria-hidden': 'true' }));
-    }
+    });
 
     return { GraphLive, stripCards, latestChange, phaseText, agoText, renderMarkdown, unescapeNewlines, POLL_MS };
   },

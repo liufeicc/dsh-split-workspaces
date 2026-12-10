@@ -5,12 +5,8 @@
  * 这一块是纯逻辑，不依赖 React，也不碰 DOM，因此可以在 Node 里直接测。
  *
  * ## 布局树
- * 整块棋盘用一棵二叉树描述：
- *   - `leaf`：放一个窗格（`paneKey`）；
- *   - `split`：由一条分隔条分成两块，`dir` 为 `row` 时两块左右并排、分隔条左右拖，
- *     为 `col` 时两块上下叠放、分隔条上下拖；`ratio` 是 A 块占的比例。
- * 每次修改都返回新树，且未改动的子树保持同一个对象（结构共享），这样 React
- * 重新渲染时不必要的分支不会变化。
+ * 二叉树：`leaf` 放一个窗格；`split` 用 `dir`（row/col）与 `ratio` 描述两块。
+ * 每次修改返回新树，未改动的子树保持同一对象（结构共享）。
  *
  * 加载方式：入口 `client.js` 通过 `require.async('./client.model.js')` 取得本块。
  */
@@ -39,155 +35,8 @@ window.__ModuleLoader__.load({
      * 色板里刻意没有橙色：活动窗格的标题栏用橙色高亮，内容区再出现一片橙会让人
      * 误以为两格都是当前窗格。
      */
-    const PANE_TINTS = [
-      { id: 'cyan', value: '#5ee7ff' },
-      { id: 'azure', value: '#4d93f8' },
-      { id: 'violet', value: '#a78bfa' },
-      { id: 'magenta', value: '#ff7ad9' },
-      { id: 'green', value: '#4ed17e' },
-      { id: 'teal', value: '#2dd4bf' },
-      { id: 'amber', value: '#f7ad31' },
-      { id: 'slate', value: '#8fa8bd' },
-    ];
-
-    /**
-     * 32 位 FNV-1a：只用来把「会话」稳定地映射到色板下标。
-     *
-     * 不需要抗碰撞 —— 真的要撞色时，`assignPaneTints` 还会在同一屏内往后找空位；
-     * 这里只需要「同一段文本每次都得到同一个数」。
-     *
-     * @param text - 会话 id / 工作区 id 拼出来的种子。
-     */
-    function tintHash(text) {
-      let hash = 0x811c9dc5;
-      for (let index = 0; index < text.length; index += 1) {
-        hash ^= text.charCodeAt(index);
-        hash = Math.imul(hash, 0x01000193);
-      }
-      return hash >>> 0;
-    }
-
-    /**
-     * 给每个窗格分一个内容区背景色。
-     *
-     * 三条约定：
-     *   1. **颜色跟会话走**：同一段对话换到哪个窗格、刷新页面、拖动交换窗格，颜色
-     *      都不变 —— 种子优先取 `sessionId`，还没选会话的空窗格退回 `workspaceId`，
-     *      两者都没有时退回窗格 key；
-     *   2. **同一屏不重复**：首选下标被别的窗格占了，就顺着色板往后找第一个空位；
-     *      只有窗格数超过色板大小时才允许复用（这时重复无法避免）；
-     *   3. **冲突消解不看布局顺序**：先按 `pane.key` 排序再分配。`key` 属于窗格本身，
-     *      拖动交换的是布局树里的位置，不会改 key —— 所以交换两个窗格之后，同一段
-     *      对话的颜色不会突然变成另一个。
-     *
-     * @param panes - 窗格记录数组（`{ key, workspaceId, sessionId }`）。
-     * @returns 每个 `pane.key` 对应的色板项；没有窗格时是空 Map。
-     */
-    function assignPaneTints(panes) {
-      const tints = new Map();
-      const ordered = [...panes].sort((left, right) => (left.key < right.key ? -1 : left.key > right.key ? 1 : 0));
-      const used = new Set();
-      for (const pane of ordered) {
-        const seed = pane.sessionId === null || pane.sessionId === undefined
-          ? 'workspace:' + String(pane.workspaceId)
-          : 'session:' + String(pane.sessionId);
-        let index = tintHash(seed) % PANE_TINTS.length;
-        let probe = 0;
-        while (used.has(index) && probe < PANE_TINTS.length) {
-          index = (index + 1) % PANE_TINTS.length;
-          probe += 1;
-        }
-        used.add(index);
-        tints.set(pane.key, PANE_TINTS[index]);
-      }
-      return tints;
-    }
 
     /** 四个分屏方向，菜单按这个顺序排列。 */
-    const SPLIT_DIRECTIONS = ['left', 'right', 'up', 'down'];
-
-    /**
-     * 方向 → 「分割轴 + 新窗格放哪一侧」。
-     *
-     * 布局树只能把一个**叶子**切成两半，新的一半永远是一个新叶子。因此只支持
-     * 「向右 / 向下」时，像「上面两个并排、下面一个」这种「复合块在上、叶子在下」
-     * 的结构是造不出来的（复合块只能出现在后一侧）。补上 left / up 之后，
-     * 任意二分树排列都能拼出来，例如 [A|B] 在上、C 在下：
-     * 先把 A 向下分成 [A/C]，再把 A 向右分成 [[A|B]/C]。
-     *
-     * `row` / `col` 是只给轴的旧写法，等价于 `right` / `down`，保留兼容。
-     */
-    const SPLIT_PLACEMENTS = {
-      left: { dir: 'row', newFirst: true },
-      right: { dir: 'row', newFirst: false },
-      up: { dir: 'col', newFirst: true },
-      down: { dir: 'col', newFirst: false },
-      row: { dir: 'row', newFirst: false },
-      col: { dir: 'col', newFirst: false },
-    };
-
-    /** 把任意方向收敛成一个合法布置；不认识的方向按「向右」处理。 */
-    function splitPlacement(direction) {
-      return SPLIT_PLACEMENTS[direction] ?? SPLIT_PLACEMENTS.right;
-    }
-
-    /**
-     * 工作区候选：按 Host 给的顺序（与侧边栏一致）列出全部工作区，并标出哪些已经
-     * 铺在棋盘上。
-     *
-     * 「替换工作区」用它：同一个工作区开两格看两个会话是合理用法，因此已经铺开的
-     * 工作区也必须在候选里（选中后到第二级选会话）。分屏菜单也复用这份数据，只是
-     * 额外把未铺开的排在前面。
-     *
-     * @param items - 工作区列表（`workspaces.list` 快照的 `items`）。
-     * @param openWorkspaceIds - 已经铺在棋盘上的工作区 id。
-     */
-    function workspaceCandidates(items, openWorkspaceIds) {
-      const open = new Set(openWorkspaceIds ?? []);
-      return items.map((item) => ({
-        workspaceId: item.workspaceId,
-        title: item.title,
-        path: item.path,
-        open: open.has(item.workspaceId),
-      }));
-    }
-
-    /**
-     * 分屏菜单第二步的候选工作区 —— 「先选方向，再选往新窗格里放哪个工作区」。
-     *
-     * 返回**全部**工作区，但把「还没铺开」的排在前面（分屏的第一意图就是再摊开
-     * 一个工作区），已经铺在别的窗格里的排在后面并把 `open` 标出来，菜单据此显示
-     * 「已打开」。保留已铺开的工作区是有意的：同一个工作区开两格看两个会话是合理
-     * 用法，而且所有工作区都铺开之后，分屏菜单仍然有别的工作区可选。
-     *
-     * `Array.prototype.sort` 是稳定的，因此两组内部都保持 Host 给的工作区顺序。
-     *
-     * @param items - 工作区列表（`workspaces.list` 快照的 `items`）。
-     * @param openWorkspaceIds - 已经铺在棋盘上的工作区 id。
-     */
-    function splitCandidates(items, openWorkspaceIds) {
-      return workspaceCandidates(items, openWorkspaceIds)
-        .sort((left, right) => Number(left.open) - Number(right.open));
-    }
-
-    /**
-     * 「还没铺在棋盘上」的工作区 —— 面板顶部「添加工作区」的候选。
-     *
-     * 这个动作的意图是「往棋盘上**加**一个工作区」，已经铺开的没有必要再加一次
-     * （加了也只会落到同一个工作区上），所以这里只返回未铺开的部分。
-     * 窗格标题栏的「替换工作区」不走这条 —— 它要支持「同一个工作区换一个会话」，
-     * 候选是 `workspaceCandidates`（全量，带 `open` 标记）。
-     *
-     * 保持 Host 给的顺序（`filter` 是稳定的），于是菜单里的排列与侧边栏一致。
-     *
-     * @param items - 工作区列表（`workspaces.list` 快照的 `items`）。
-     * @param openWorkspaceIds - 已经铺在棋盘上的工作区 id。
-     */
-    function unopenedWorkspaces(items, openWorkspaceIds) {
-      const open = new Set(openWorkspaceIds ?? []);
-      return items.filter((item) => !open.has(item.workspaceId));
-    }
-
     /** 造一个叶子节点。 */
     function leafNode(paneKey) {
       return { type: 'leaf', paneKey };
@@ -471,6 +320,21 @@ window.__ModuleLoader__.load({
      * 它由插件自己持有（而不是 React），所以切换主面板、组件重新挂载都不会丢；
      * 对外只暴露不可变快照 + 订阅，配合 `useSyncExternalStore` 使用。
      */
+    /**
+     * 方向 → 「分割轴 + 新窗格放哪一侧」。
+     *
+     * 补上 left / up 之后，任意二分树排列都能拼出来。
+     *
+     * `row` / `col` 是只给轴的旧写法，等价于 `right` / `down`，保留兼容。
+     */
+    const SPLIT_PLACEMENTS = {
+      left: { dir: 'row', newFirst: true },
+      right: { dir: 'row', newFirst: false },
+      up: { dir: 'col', newFirst: true },
+      down: { dir: 'col', newFirst: false },
+      row: { dir: 'row', newFirst: false },
+      col: { dir: 'col', newFirst: false },
+    };
     function createPaneStore() {
       let snapshot = { panes: [], layout: null, activeKey: null, initialized: false, nextKey: 1, nextSplit: 1 };
       const listeners = new Set();
@@ -585,7 +449,7 @@ window.__ModuleLoader__.load({
           const newKey = 'pane-' + String(snapshot.nextKey);
           const target = workspaceId === undefined || workspaceId === null ? source.workspaceId : workspaceId;
           const pane = createPane(newKey, target, null, false);
-          const placement = splitPlacement(dir);
+          const placement = SPLIT_PLACEMENTS[dir] ?? SPLIT_PLACEMENTS.right;
           const layout = replaceLeaf(snapshot.layout, key, {
             type: 'split',
             id: 'split-' + String(snapshot.nextSplit),
@@ -904,155 +768,6 @@ window.__ModuleLoader__.load({
      * @param archivedSessionIds - 归档会话 id。
      * @param options - 可选：`{ includeBlank: true }` 时也返回空白会话（任务分派用）。
      */
-    function selectableSessions(workspace, sessionState, archivedSessionIds, options) {
-      if (workspace === undefined) return [];
-      const includeBlank = options?.includeBlank === true;
-      /*
-       * 目标会话是「有用途的空白会话」：普通空白会话默认不显示（避免空壳刷屏），
-       * 但带目标记录的空白会话必须显示，名字由视图层写成「未命名目标」。
-       * 传 Set 而不是布尔值，因为这里要逐条判断哪个 id 是目标。
-       */
-      const includeTargets = options?.includeTargets instanceof Set ? options.includeTargets : new Set();
-      const rows = [];
-      for (const id of workspace.sessionIds) {
-        const summary = sessionState.byId[id];
-        if (summary === undefined || summary.origin === 'subagent') continue;
-        const target = includeTargets.has(id);
-        if (includeBlank !== true && summary.blank === true && !target) continue;
-        if (archivedSessionIds.includes(id)) continue;
-        // target 标记留在行上：窗格菜单与任务分派都靠它决定「未命名目标」/是否显示。
-        rows.push(target ? { ...summary, target: true } : summary);
-      }
-      rows.sort((left, right) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0));
-      return rows;
-    }
-
-    /**
-     * 本工作区里「可以复用的空白会话」—— 点「新建会话」时优先切到它，而不是再让
-     * Host 新建一条。
-     *
-     * 为什么需要它：`uiWorkspace.connectWorkspace` 每次调用都走 `sessions.create`，
-     * 即使工作区里已经躺着一个没人用过的空白会话。于是「点新建 → 不输入 → 再点新建」
-     * 会一条条堆出永远不用的空会话（它们不再出现在会话菜单里，但确实占着 Host 的
-     * 会话表与磁盘）。复用之后，反复点「新建会话」最多只回到同一个空白会话。
-     *
-     * 判定条件（全部满足才算候选）：
-     *   1. 是空白会话、没归档、不是子代理会话；
-     *   2. **没有被别的窗格钉住** —— 正在某一格里显示的空白会话不能被抢走，
-     *      否则那一格会被悄悄换成别的对话；
-     *   3. 最近更新的优先（与 `selectableSessions` 同一套排序，行为可预期）。
-     *
-     * 当前窗格自己钉着的空白会话**算**候选：那一格本来就是一个新会话，再建一条
-     * 没有意义；调用方据返回值与自己当前的 `sessionId` 相等就能直接收手。
-     *
-     * @param workspace - 工作区行。
-     * @param sessionState - 会话快照。
-     * @param archivedSessionIds - 归档会话 id。
-     * @param occupiedSessionIds - 其它窗格钉住的会话 id（可以包含当前窗格自己）。
-     * @returns 可复用的空白会话 id；没有时返回 undefined。
-     */
-    function reusableBlankSession(workspace, sessionState, archivedSessionIds, occupiedSessionIds, excludedSessionIds) {
-      if (workspace === undefined) return undefined;
-      const occupied = new Set(occupiedSessionIds ?? []);
-      /*
-       * 目标不能被普通「新建会话」复用：目标已经有明确用途（等连线/等派单），
-       * 被切走会让用户在任务分派里画的节点悄悄换了会话。
-       */
-      const excluded = new Set(excludedSessionIds ?? []);
-      let best;
-      for (const id of workspace.sessionIds) {
-        const summary = sessionState.byId[id];
-        if (summary === undefined || summary.origin === 'subagent') continue;
-        if (summary.blank !== true) continue;
-        if (archivedSessionIds.includes(id)) continue;
-        if (occupied.has(id) || excluded.has(id)) continue;
-        if (best === undefined || (summary.updatedAt ?? 0) > (best.updatedAt ?? 0)) best = summary;
-      }
-      return best === undefined ? undefined : best.id;
-    }
-
-    /**
-     * 一个窗格该显示哪个会话：
-     *   1. 它自己钉住的会话（只要那个会话还在；刚建的会话可能还没进 Workspace 行）；
-     *   2. 只有「跟随型」窗格才退回到该工作区最新的会话；
-     *   3. 分屏新开的窗格什么都不显示，等用户自己选。
-     */
-    function resolvePaneSessionId(pane, rows, sessionState, archivedSessionIds) {
-      const explicit = pane.sessionId;
-      if (explicit !== null && explicit !== undefined && !archivedSessionIds.includes(explicit)) {
-        const summary = sessionState.byId[explicit];
-        if (summary === undefined || summary.origin !== 'subagent') return explicit;
-      }
-      if (pane.follow === false) return undefined;
-      return rows.length === 0 ? undefined : rows[0].id;
-    }
-
-    /** 浮窗缩放的最小尺寸与离面板边缘的安全距离。 */
-    const FLOATING_MIN_WIDTH = 360;
-    const FLOATING_MIN_HEIGHT = 260;
-    const FLOATING_EDGE_MARGIN = 12;
-
-    /**
-     * 按拖动方向缩放一个浮窗盒子。
-     *
-     * 支持八个方向：n / e / s / w 四条边 + ne / nw / se / sw 四个角。
-     * 顶部条本身是「拖动移动」，它的最上面 5px 才用于向上缩放（见样式），
-     * 剩下的条体仍是移动手势。
-     *
-     * 约束：
-     *   - 宽高不小于 `FLOATING_MIN_WIDTH` / `FLOATING_MIN_HEIGHT`；
-     *   - 盒子始终留在面板内（离四边至少 `FLOATING_EDGE_MARGIN`）；
-     *   - 拖左边缘时右边界固定，拖上边缘时下边界固定。
-     *
-     * 纯函数，视图只负责把指针位移换算成 dx/dy 再喂进来，离线测试可直接断言。
-     *
-     * @param box - `{ x, y, width, height }`。
-     * @param dir - `n` / `e` / `s` / `w` / `ne` / `nw` / `se` / `sw`。
-     * @param dx - 指针相对起点的水平位移。
-     * @param dy - 指针相对起点的垂直位移。
-     * @param bounds - 面板尺寸 `{ width, height }`。
-     * @returns 新的 `{ x, y, width, height }`。
-     */
-    function resizeFloatingBox(box, dir, dx, dy, bounds) {
-      const panelWidth = bounds !== undefined && bounds !== null && Number.isFinite(bounds.width) ? bounds.width : 1200;
-      const panelHeight = bounds !== undefined && bounds !== null && Number.isFinite(bounds.height) ? bounds.height : 800;
-      const originX = box !== undefined && box !== null && Number.isFinite(box.x) ? box.x : FLOATING_EDGE_MARGIN;
-      const originY = box !== undefined && box !== null && Number.isFinite(box.y) ? box.y : FLOATING_EDGE_MARGIN;
-      const originWidth = box !== undefined && box !== null && Number.isFinite(box.width) ? box.width : 640;
-      const originHeight = box !== undefined && box !== null && Number.isFinite(box.height) ? box.height : 480;
-      const moveX = Number.isFinite(dx) ? dx : 0;
-      const moveY = Number.isFinite(dy) ? dy : 0;
-      const direction = typeof dir === 'string' ? dir : 'se';
-      let x = originX;
-      let y = originY;
-      let width = originWidth;
-      let height = originHeight;
-      const right = originX + originWidth;
-      const bottom = originY + originHeight;
-      if (direction.includes('e')) {
-        const maxWidth = Math.max(FLOATING_MIN_WIDTH, panelWidth - FLOATING_EDGE_MARGIN - originX);
-        width = Math.round(Math.min(Math.max(originWidth + moveX, FLOATING_MIN_WIDTH), maxWidth));
-      }
-      if (direction.includes('w')) {
-        const maxWidth = Math.max(FLOATING_MIN_WIDTH, right - FLOATING_EDGE_MARGIN);
-        width = Math.round(Math.min(Math.max(originWidth - moveX, FLOATING_MIN_WIDTH), maxWidth));
-        x = Math.round(right - width);
-      }
-      if (direction.includes('s')) {
-        const maxHeight = Math.max(FLOATING_MIN_HEIGHT, panelHeight - FLOATING_EDGE_MARGIN - originY);
-        height = Math.round(Math.min(Math.max(originHeight + moveY, FLOATING_MIN_HEIGHT), maxHeight));
-      }
-      if (direction.includes('n')) {
-        /*
-         * 向上缩放时底边固定：高度减小多少，y 就往上挪多少。
-         * 上限是「底边减去安全边距」，保证 y 不会跑出面板顶部。
-         */
-        const maxHeight = Math.max(FLOATING_MIN_HEIGHT, bottom - FLOATING_EDGE_MARGIN);
-        height = Math.round(Math.min(Math.max(originHeight - moveY, FLOATING_MIN_HEIGHT), maxHeight));
-        y = Math.round(bottom - height);
-      }
-      return { x, y, width, height };
-    }
 
     return {
       SESSION_SOURCE,
@@ -1060,14 +775,6 @@ window.__ModuleLoader__.load({
       SPLIT_MIN_RATIO,
       SPLIT_MAX_RATIO,
       SPLIT_EVEN_RATIO,
-      PANE_TINTS,
-      assignPaneTints,
-      SPLIT_DIRECTIONS,
-      SPLIT_PLACEMENTS,
-      splitPlacement,
-      workspaceCandidates,
-      splitCandidates,
-      unopenedWorkspaces,
       leafNode,
       collectLeaves,
       countLeaves,
@@ -1086,11 +793,8 @@ window.__ModuleLoader__.load({
       PANE_DIRECTIONS,
       layoutRects,
       neighborPane,
+      SPLIT_PLACEMENTS,
       createPaneStore,
-      resizeFloatingBox,
-      selectableSessions,
-      reusableBlankSession,
-      resolvePaneSessionId,
     };
   },
 });

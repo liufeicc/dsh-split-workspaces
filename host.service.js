@@ -6,9 +6,6 @@
  * 不混进这张表。客户端是选择的唯一权威，每次把完整集合推上来；
  * 这里只负责「原样存住、落盘、通知订阅者」。
  *
- * 服务本身不投递、不等待 —— 那是 `host.wait.js` 与 `host.tool.js` 的事。这样
- * 「表怎么存」与「任务怎么送」可以分别测。
- *
  * @module @local/dsh-split-workspaces/host-service
  */
 
@@ -28,6 +25,13 @@ import { addNote, loadNotes, removeNote, saveNotes, updateNote } from './host.no
 import { readCardStates, readSessionContent } from './host.states.js';
 import { WORK_NOTE_MAX_CHARS, loadWorkNotes, saveWorkNotes } from './host.worknotes.js';
 import { classifyGoal } from './host.goal-state.js';
+import * as relationState from './host.service.relations.js';
+import * as layoutState from './host.service.layout.js';
+import * as targetState from './host.service.targets.js';
+import * as activityState from './host.service.activity.js';
+import * as notesState from './host.service.notes.js';
+import * as reviewState from './host.service.reviews.js';
+import * as workNoteState from './host.service.worknotes.js';
 
 /**
  * 绑定关系与工具执行的全部状态。
@@ -203,42 +207,17 @@ export class PaneDispatchService {
    * @returns 取消订阅。
    */
   onChange(listener) {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return relationState.onChange(this, listener);
   }
 
   /** 把当前内存里的绑定表原样写成落盘格式。 */
   snapshotOwners() {
-    const owners = [];
-    for (const [id, targets] of this.bindings) {
-      owners.push({
-        id,
-        label: this.labels.get(id) ?? id,
-        targets: targets.map((item) => (item.note === undefined
-          ? { id: item.id, label: item.label }
-          : { id: item.id, label: item.label, note: item.note })),
-      });
-    }
-    return owners;
+    return relationState.snapshotOwners(this);
   }
 
   /** 把当前内存里的待审核记录原样写成落盘格式。 */
   snapshotReviews() {
-    const entries = [];
-    for (const [key, entry] of this.reviews) {
-      const [owner, target] = key.split('\u0000');
-      entries.push({
-        owner,
-        target,
-        label: entry.target,
-        status: entry.status,
-        excerpt: entry.excerpt,
-        at: entry.at,
-      });
-    }
-    return entries;
+    return reviewState.snapshotReviews(this);
   }
 
   /**
@@ -250,7 +229,7 @@ export class PaneDispatchService {
    * @returns 是否写成功。
    */
   persistReviews() {
-    return saveReviews(this.snapshotReviews());
+    return reviewState.persistReviews(this);
   }
 
   /**
@@ -263,12 +242,7 @@ export class PaneDispatchService {
    * @returns 每项 `{ from, to: string[] }`。
    */
   relations() {
-    const list = [];
-    for (const [owner, targets] of this.bindings) {
-      const from = this.labels.get(owner) ?? owner;
-      list.push({ from, to: targets.map((item) => item.label) });
-    }
-    return list;
+    return relationState.relations(this);
   }
 
   /**
@@ -374,9 +348,7 @@ export class PaneDispatchService {
    * @param detail - 可选的一句补充。
    */
   recordActivity(kind, source, target, detail) {
-    if (typeof target !== 'string' || target === '') return;
-    appendActivity(this.activity, kind, source, target, detail);
-    saveActivity(this.activity.events);
+    return activityState.recordActivity(this, kind, source, target, detail);
   }
 
   /**
@@ -386,12 +358,7 @@ export class PaneDispatchService {
    * @returns `{ events, latest }`。
    */
   readActivity(request) {
-    const raw = Number(request?.since);
-    const since = Number.isFinite(raw) ? raw : 0;
-    return {
-      events: this.activity.events.filter((event) => event.seq > since),
-      latest: this.activity.seq,
-    };
+    return activityState.readActivity(this, request);
   }
 
   /**
@@ -420,7 +387,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true, notes }`。
    */
   listNotes() {
-    return { ok: true, notes: this.notes.map((note) => ({ ...note })) };
+    return notesState.listNotes(this);
   }
 
   /**
@@ -430,9 +397,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true, note }`。
    */
   addNote(request) {
-    const note = addNote(this.notes, request);
-    saveNotes(this.notes);
-    return { ok: true, note: { ...note } };
+    return notesState.createNote(this, request);
   }
 
   /**
@@ -442,9 +407,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true, note }`。
    */
   updateNote(request) {
-    const note = updateNote(this.notes, request);
-    saveNotes(this.notes);
-    return { ok: true, note: { ...note } };
+    return notesState.patchNote(this, request);
   }
 
   /**
@@ -454,9 +417,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true }`。
    */
   removeNote(request) {
-    removeNote(this.notes, request);
-    saveNotes(this.notes);
-    return { ok: true };
+    return notesState.deleteNote(this, request);
   }
 
   /**
@@ -469,12 +430,7 @@ export class PaneDispatchService {
    * @returns `{ events: Array, latest: number }`。
    */
   pullVisual(request) {
-    const raw = Number(request?.since);
-    const since = Number.isFinite(raw) ? raw : 0;
-    return {
-      events: this.visualEvents.filter((event) => event.seq > since),
-      latest: this.visualSeq,
-    };
+    return activityState.pullVisual(this, request);
   }
 
   /**
@@ -623,8 +579,7 @@ export class PaneDispatchService {
    * @returns `{ targets: [{ id, workspaceId, createdAt }] }`。
    */
   listTargets(request) {
-    void request;
-    return { targets: [...this.targets.values()] };
+    return targetState.listTargets(this, request);
   }
 
   /**
@@ -637,24 +592,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true, target }`。
    */
   addTarget(request) {
-    const id = typeof request?.sessionId === 'string' ? request.sessionId.trim() : '';
-    const workspaceId = typeof request?.workspaceId === 'string' ? request.workspaceId.trim() : '';
-    if (id === '' || workspaceId === '') {
-      throw new Error('paneDispatch.addTarget: sessionId and workspaceId are required');
-    }
-    const existing = this.targets.get(id);
-    const target = {
-      id,
-      workspaceId,
-      createdAt: existing === undefined ? Date.now() : existing.createdAt,
-    };
-    this.targets.set(id, target);
-    if (!saveTargets([...this.targets.values()])) {
-      if (existing === undefined) this.targets.delete(id);
-      else this.targets.set(id, existing);
-      throw new Error('paneDispatch.addTarget: targets could not be saved');
-    }
-    return { ok: true, target };
+    return targetState.addTarget(this, request);
   }
 
   /**
@@ -667,16 +605,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true, removed: boolean }`。
    */
   removeTarget(request) {
-    const id = typeof request?.sessionId === 'string' ? request.sessionId.trim() : '';
-    if (id === '') return { ok: true, removed: false };
-    const existing = this.targets.get(id);
-    if (existing === undefined) return { ok: true, removed: false };
-    this.targets.delete(id);
-    if (!saveTargets([...this.targets.values()])) {
-      this.targets.set(id, existing);
-      throw new Error('paneDispatch.removeTarget: targets could not be saved');
-    }
-    return { ok: true, removed: true };
+    return targetState.removeTarget(this, request);
   }
 
   /**
@@ -690,8 +619,7 @@ export class PaneDispatchService {
    * @returns 保存结构；没有保存过时返回 null。
    */
   readLayout(request) {
-    void request;
-    return loadLayoutFile();
+    return layoutState.readLayout(this, request);
   }
 
   /**
@@ -701,12 +629,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true }`；写盘失败时抛错，让远程调用返回明确错误。
    */
   writeLayout(request) {
-    if (!saveLayoutFile(request?.layout)) {
-      throw new Error('paneDispatch.writeLayout: layout could not be saved');
-    }
-    // 返回对象而不是裸 true：Typert 的 src-json 结果路径对原始布尔值不保证
-    // 能原样回传，客户端会拿不到“写入成功”的确认。
-    return { ok: true };
+    return layoutState.writeLayout(this, request);
   }
 
   /**
@@ -766,15 +689,7 @@ export class PaneDispatchService {
    * @param outcome - 交付结果 `{ status, reply }`。
    */
   markReviewNeeded(ownerId, binding, outcome) {
-    const reply = typeof outcome?.reply === 'string' ? outcome.reply : '';
-    this.reviews.set(ownerId + '\u0000' + binding.id, {
-      target: binding.label,
-      status: typeof outcome?.status === 'string' ? outcome.status : 'complete',
-      excerpt: reply.length > 240 ? reply.slice(0, 240) + '…' : reply,
-      at: Date.now(),
-    });
-    this.persistReviews();
-    this.recordActivity('review', ownerId, binding.id);
+    return reviewState.markReviewNeeded(this, ownerId, binding, outcome);
   }
 
   /**
@@ -785,7 +700,7 @@ export class PaneDispatchService {
    * @returns 记录；没有时 undefined。
    */
   reviewOf(ownerId, targetId) {
-    return this.reviews.get(ownerId + '\u0000' + targetId);
+    return reviewState.reviewOf(this, ownerId, targetId);
   }
 
   /**
@@ -798,13 +713,7 @@ export class PaneDispatchService {
    * @returns `[{ targetId, target, status, excerpt, at }]`。
    */
   reviewEntries(ownerId) {
-    const list = [];
-    for (const [key, entry] of this.reviews) {
-      const [owner, targetId] = key.split('\u0000');
-      if (owner !== ownerId) continue;
-      list.push({ targetId, ...entry });
-    }
-    return list;
+    return reviewState.reviewEntries(this, ownerId);
   }
 
   /**
@@ -815,13 +724,7 @@ export class PaneDispatchService {
    * @returns 被取走的记录；没有时 undefined。
    */
   takeReview(ownerId, targetId) {
-    const key = ownerId + '\u0000' + targetId;
-    const entry = this.reviews.get(key);
-    if (entry !== undefined) {
-      this.reviews.delete(key);
-      this.persistReviews();
-    }
-    return entry;
+    return reviewState.takeReview(this, ownerId, targetId);
   }
 
   /**
@@ -831,9 +734,7 @@ export class PaneDispatchService {
    * @returns `{ text, messageId, updatedAt }` 或 undefined。
    */
   workNoteOf(sessionId) {
-    return typeof sessionId === 'string' && sessionId !== ''
-      ? this.workNotes.get(sessionId)
-      : undefined;
+    return workNoteState.workNoteOf(this, sessionId);
   }
 
   /**
@@ -843,17 +744,7 @@ export class PaneDispatchService {
    * @param messageId - 新写入的 developer/message id。
    */
   recordWorkNoteMessage(sessionId, patch) {
-    const record = this.workNoteOf(sessionId);
-    if (record === undefined || patch === undefined || patch === null || typeof patch !== 'object') return;
-    let changed = false;
-    for (const key of ['messageId', 'reminderId']) {
-      const value = patch[key];
-      if (typeof value !== 'string') continue;
-      if (record[key] === value) continue;
-      record[key] = value;
-      changed = true;
-    }
-    if (changed) saveWorkNotes(this.workNotes);
+    return workNoteState.recordWorkNoteMessage(this, sessionId, patch);
   }
 
   /**
@@ -863,15 +754,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true, notes: { [sessionId]: text } }`。
    */
   readWorkNotes(request) {
-    const requested = Array.isArray(request?.sessionIds)
-      ? new Set(request.sessionIds.filter((id) => typeof id === 'string' && id !== ''))
-      : null;
-    const notes = {};
-    for (const [sessionId, record] of this.workNotes) {
-      if (requested !== null && !requested.has(sessionId)) continue;
-      notes[sessionId] = record.text;
-    }
-    return { ok: true, notes };
+    return workNoteState.readWorkNotes(this, request);
   }
 
   /**
@@ -884,22 +767,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true, text }`（text 已按上限截断）。
    */
   setWorkNote(request) {
-    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : '';
-    if (sessionId === '') throw new Error('paneDispatch.setWorkNote 需要 sessionId');
-    const raw = typeof request.text === 'string' ? request.text.trim() : '';
-    const text = raw.slice(0, WORK_NOTE_MAX_CHARS);
-    const existing = this.workNotes.get(sessionId);
-    this.workNotes.set(sessionId, {
-      text,
-      messageId: existing === undefined ? '' : existing.messageId,
-      /* 保留短提醒的 id：说明变更时要能找到旧提醒并清掉它。 */
-      reminderId: existing === undefined || typeof existing.reminderId !== 'string'
-        ? ''
-        : existing.reminderId,
-      updatedAt: Date.now(),
-    });
-    saveWorkNotes(this.workNotes);
-    return { ok: true, text };
+    return workNoteState.setWorkNote(this, request);
   }
 
   /**
@@ -912,18 +780,7 @@ export class PaneDispatchService {
    * @returns `{ ok: true }`。
    */
   removeWorkNote(request) {
-    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : '';
-    if (sessionId === '') throw new Error('paneDispatch.removeWorkNote 需要 sessionId');
-    const existing = this.workNotes.get(sessionId);
-    if (existing !== undefined) {
-      this.workNotes.set(sessionId, {
-        text: '',
-        messageId: existing.messageId,
-        updatedAt: Date.now(),
-      });
-      saveWorkNotes(this.workNotes);
-    }
-    return { ok: true };
+    return workNoteState.removeWorkNote(this, request);
   }
 
   /** 插件卸载时清空，避免热重载留下上一份绑定。 */

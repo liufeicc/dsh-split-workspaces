@@ -19,6 +19,8 @@ export const ReactStub = {
   /** 是否真的执行 `useEffect`。默认 false，见下面那段的说明。 */
   effectsEnabled: false,
   createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+  /** `React.memo` 的替身：返回原组件，保持 `byName` 能按函数名找到它。 */
+  memo: (component) => component,
   useCallback: (callback) => callback,
   /**
    * `useEffect` 的替身：**真的会跑**。

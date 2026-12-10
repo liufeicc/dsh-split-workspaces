@@ -75,11 +75,15 @@ const board = { left: 0, top: 0, right: 400, bottom: 200, width: 400, height: 20
 check('棋盘边缘取最近的右边', Math.abs(boardEdge(board, { x: 500, y: 100 }).x - 400) < 0.01);
 check('棋盘边缘取最近的下边', Math.abs(boardEdge(board, { x: 200, y: 500 }).y - 200) < 0.01);
 
-const viewSource = readFileSync(join(here, '..', 'client.view.js'), 'utf8');
-check('棋盘挂载时轮询派单事件', viewSource.includes('pullDispatchVisual(since)'));
-check('Host 重载后水位能回退（否则新事件会被旧 since 过滤）', viewSource.includes('serverLatest < since'));
-check('轮询失败只降频，不永久停止', viewSource.includes('failures >= 5 ? 1000 : 300'));
-check('窗格缺失时把会话映射成 null（飞向/飞入棋盘边缘）', viewSource.includes('elementForSession'));
+/*
+ * 光效轮询已从 client.view.js 拆到 client.view.dispatch.js（派单接线 hook）。
+ * 断言读新位置，仍然钉住「棋盘挂载时轮询、水位可回退、失败降频、缺窗格映射 null」。
+ */
+const wiringSource = readFileSync(join(here, '..', 'client.view.dispatch.js'), 'utf8');
+check('棋盘挂载时轮询派单事件', wiringSource.includes('pullDispatchVisual(since)'));
+check('Host 重载后水位能回退（否则新事件会被旧 since 过滤）', wiringSource.includes('serverLatest < since'));
+check('轮询失败只降频，不永久停止', wiringSource.includes('failures >= 5 ? 1000 : 300'));
+check('窗格缺失时把会话映射成 null（飞向/飞入棋盘边缘）', wiringSource.includes('elementForSession'));
 check('fx 样式包含 120px 光晕、头部、双层尾迹与边框高亮框',
   mods.styles.CSS.includes('.dshSplitWs_fxGlow')
   && mods.styles.CSS.includes('width:120px;height:120px')

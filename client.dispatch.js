@@ -36,86 +36,6 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.dispatch.js',
   factory() {
     /** 远端命名空间键（也是 Host 服务键）。 */
-    const DISPATCH_REMOTE_KEY = 'remote.paneDispatch';
-
-    /** 包身份，用于构造远端描述符的 id。 */
-    const PLUGIN_ID = '@local/dsh-split-workspaces';
-
-    /** 服务键，与 Host 半边的 `SERVICE_KEY` 必须逐字相同。 */
-    const SERVICE_KEY = 'paneDispatch';
-
-    /**
-     * 造一条方法描述符。
-     * @param method - 宿主服务上的方法名。
-     * @param typeSymbol - 该输入类型的标识串（只用于标识，不做校验）。
-     * @returns 一条远端描述符。
-     */
-    function descriptorFor(method, typeSymbol) {
-      return {
-        id: PLUGIN_ID + '#' + SERVICE_KEY + '/' + method,
-        service: SERVICE_KEY,
-        namespace: SERVICE_KEY,
-        method,
-        invocation: { kind: 'direct' },
-        parameters: [{
-          name: 'request',
-          wire: 'request',
-          source: 'json',
-          codec: {
-            mode: 'strict',
-            typeSymbol: PLUGIN_ID + '#' + typeSymbol,
-            create: () => ({ parse: (value) => value }),
-          },
-        }],
-        result: { mode: 'src-json' },
-      };
-    }
-
-    /** 本包暴露的方法：绑定 list/set/pullVisual、卡片状态 readStates、目标记录，以及布局 read/write。 */
-    const REMOTE_DESCRIPTORS = [
-      descriptorFor('list', 'PaneDispatchListRequest'),
-      descriptorFor('set', 'PaneDispatchSetRequest'),
-      descriptorFor('pullVisual', 'PaneDispatchVisualRequest'),
-      descriptorFor('readStates', 'PaneDispatchStatesRequest'),
-      descriptorFor('listTargets', 'PaneTargetsListRequest'),
-      descriptorFor('addTarget', 'PaneTargetAddRequest'),
-      descriptorFor('removeTarget', 'PaneTargetRemoveRequest'),
-      descriptorFor('readWorkNotes', 'PaneWorkNotesReadRequest'),
-      descriptorFor('setWorkNote', 'PaneWorkNoteSetRequest'),
-      descriptorFor('removeWorkNote', 'PaneWorkNoteRemoveRequest'),
-      descriptorFor('readCardStates', 'PaneCardStatesReadRequest'),
-      descriptorFor('readSessionContent', 'PaneSessionContentReadRequest'),
-      descriptorNoArgs('listNotes'),
-      descriptorFor('addNote', 'PaneNoteAddRequest'),
-      descriptorFor('updateNote', 'PaneNoteUpdateRequest'),
-      descriptorFor('removeNote', 'PaneNoteRemoveRequest'),
-      descriptorFor('readActivity', 'PaneActivityReadRequest'),
-      descriptorFor('readLayout', 'PaneLayoutReadRequest'),
-      descriptorFor('writeLayout', 'PaneLayoutWriteRequest'),
-    ];
-
-    /**
-     * 造一条**无参数**方法描述符。
-     *
-     * 网关按描述符校验 `args`：Host 方法 `listNotes()` 没有形参，描述符就必须声明
-     * 零参数；照抄「一个 request」会让每次调用都报
-     * `unexpected "request"`。
-     *
-     * @param method - 宿主服务上的方法名。
-     * @returns 一条远端描述符。
-     */
-    function descriptorNoArgs(method) {
-      return {
-        id: PLUGIN_ID + '#' + SERVICE_KEY + '/' + method,
-        service: SERVICE_KEY,
-        namespace: SERVICE_KEY,
-        method,
-        invocation: { kind: 'direct' },
-        parameters: [],
-        result: { mode: 'src-json' },
-      };
-    }
-
     /** 把任意抛出物转成一句人能读的话。 */
     function errorText(reason) {
       return reason instanceof Error ? reason.message : String(reason);
@@ -170,35 +90,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 等远端命名空间挂上来。
-     *
-     * 为什么需要它：`ctx.remote.$mount` 是异步的（在入口的 effect 里发起），而主面板挂载
-     * 时就会读一次绑定。两者赛跑，读早了会拿到 `notMounted` —— 第一版就是在这里直接放弃，
-     * 于是**刷新页面后箭头全没了**（Host 磁盘上明明存着）。
-     *
-     * 有界等待：等不到就如实返回 undefined，交给调用方决定重试还是降级，绝不死循环。
-     *
-     * @param getService - 惰性解析远端命名空间的函数。
-     * @param attempts - 最多尝试次数（默认 16 次 × 120ms ≈ 2 秒）。
-     * @param delayMs - 每次间隔。
-     * @returns 命名空间，或 undefined。
-     */
-    async function waitForService(getService, attempts = 16, delayMs = 120) {
-      for (let index = 0; index < attempts; index += 1) {
-        let service;
-        try {
-          service = getService();
-        } catch {
-          service = undefined;
-        }
-        if (service !== undefined && service !== null) return service;
-        if (index === attempts - 1) return undefined;
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
-      }
-      return undefined;
-    }
-
-    /**
      * 把某个发起方的绑定集合整体写给宿主。
      * @param service - 远端命名空间。
      * @param owner - 发起方会话 id。
@@ -231,11 +122,13 @@ window.__ModuleLoader__.load({
      * @param since - 上次拿到的水位（`latest`）；首次传 null。
      * @returns `{ ok, events, latest }`。
      */
-    async function pullDispatchVisual(getService, since) {
+    async function pullDispatchVisual(getService, since, waitForService) {
       const from = Number.isFinite(Number(since)) ? Number(since) : 0;
       let service;
       try {
-        service = await waitForService(getService, 3, 80);
+        service = typeof waitForService === 'function'
+          ? await waitForService(getService)
+          : getService();
       } catch {
         service = undefined;
       }
@@ -262,25 +155,48 @@ window.__ModuleLoader__.load({
      * @param sessionIds - 要查询的会话 id 数组（会上限截断）。
      * @returns `{ [sessionId]: { goal, terminal, reviewOwned, reviewWaiting } }`。
      */
-    async function readDispatchStates(getService, sessionIds) {
+    async function readDispatchStates(getService, sessionIds, waitForService) {
       const ids = Array.isArray(sessionIds)
         ? sessionIds.filter((id) => typeof id === 'string' && id !== '').slice(0, 200)
         : [];
       if (ids.length === 0) return {};
       let service;
       try {
-        service = await waitForService(getService, 2, 80);
+        /*
+         * `waitForService` 由入口注入：拆出 client.shared.js 后这里曾经直接引用
+         * 一个不存在的标识符，异常被 catch 吞掉，卡片状态就一直「未就绪」。
+         * 没传时退化为一次同步取值，至少让测试替身/旧调用能工作。
+         */
+        service = typeof waitForService === 'function'
+          ? await waitForService(getService)
+          : getService();
       } catch {
         service = undefined;
       }
-      if (service === undefined || service === null) return {};
+      if (service === undefined || service === null) {
+        console.warn('[split-workspaces] readStates 跳过：远端命名空间未就绪');
+        return {};
+      }
       try {
         const result = await service.readStates({ sessionIds: ids });
-        if (result === undefined || result === null || !result.ok) return {};
+        if (result === undefined || result === null || !result.ok) {
+          /*
+           * 这里以前静默返回空对象，真机上卡片状态整块消失时没有留下任何线索。
+           * 只打印原因、不打印 sessionIds（可能有几十条，且属于用户数据）。
+           */
+          const reason = result?.error?.message ?? result?.reason ?? 'unknown';
+          console.warn('[split-workspaces] readStates 失败：', reason, '（' + String(ids.length) + ' 个会话）');
+          return {};
+        }
         const value = result.value === undefined || result.value === null ? {} : result.value;
         const states = value.states;
-        return states !== null && typeof states === 'object' && !Array.isArray(states) ? states : {};
-      } catch {
+        if (states === null || typeof states !== 'object' || Array.isArray(states)) {
+          console.warn('[split-workspaces] readStates 返回了非对象 states');
+          return {};
+        }
+        return states;
+      } catch (reason) {
+        console.warn('[split-workspaces] readStates 抛错：', reason);
         return {};
       }
     }
@@ -293,9 +209,12 @@ window.__ModuleLoader__.load({
      * 「Host 挂掉后疯狂重试」不会把连接打满。
      *
      * @param getService - 惰性解析远端命名空间的函数。
+     * @param waitForService - 「等远端挂载」的共享实现（来自 `client.shared.js`）。
+     *   由入口注入而不是在本块里再写一份：绑定、便签、活动流、卡片状态四条路
+     *   用的是同一套等待语义，超时长度不一致会制造很难复现的竞态。
      * @returns `{ getSnapshot, subscribe, load, sync }`。
      */
-    function createDispatchSync(getService) {
+    function createDispatchSync(getService, waitForService) {
       /**
        * 便签三个写操作共用一段「等挂载 → 调用 → 拆结果」的流程。
        *
@@ -835,12 +754,9 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      DISPATCH_REMOTE_KEY,
-      REMOTE_DESCRIPTORS,
       errorText,
       readBindings,
       writeBindings,
-      waitForService,
       pullDispatchVisual,
       readDispatchStates,
       createDispatchSync,

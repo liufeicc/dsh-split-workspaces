@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.views.js',
   factory(require) {
     const React = require('react');
-    const { useEffect, useMemo, useRef, useState, useSyncExternalStore } = React;
+    const { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } = React;
     const h = React.createElement;
 
     /**
@@ -251,7 +251,7 @@ window.__ModuleLoader__.load({
        * 标签栏只在“有会话、会话不空白、至少两个视图”时出现；其余情况只是把
        * 原来的 Factory 内容包在一个布局壳里，壳本身不改变任何视觉。
        */
-      function PaneBody(props) {
+      const PaneBody = memo(function PaneBody(props) {
         // 订阅视图清单：注册表 / 语言 / 开发者工具变化时本组件重渲染。
         useSyncExternalStore(viewTabs.subscribe, viewTabs.getVersion, viewTabs.getVersion);
         const tabs = viewTabs.read();
@@ -308,6 +308,8 @@ window.__ModuleLoader__.load({
         /* 上一次看到的最后一轮/轮次数：用来发现「又开了一轮新的问答」。 */
         const lastRailTurnRef = useRef(undefined);
         const lastRailCountRef = useRef(0);
+        /* 点击轮次方框期间抑制自动滚动：navigate 会重载 items，容易被误判成新消息。 */
+        const suppressRailScrollRef = useRef(false);
         /* 每次桥通知都递增：选区变了但 rail 对象没变时，也要让 ChatView 重渲染。 */
         const [, setRailTick] = useState(0);
         useEffect(() => {
@@ -331,13 +333,40 @@ window.__ModuleLoader__.load({
              */
             const items = api !== null && Array.isArray(api.items) ? api.items : [];
             const lastTurn = items.length === 0 ? undefined : items[items.length - 1].turn;
-            const grew = items.length > lastRailCountRef.current
-              || (typeof lastTurn === 'number' && typeof lastRailTurnRef.current === 'number' && lastTurn > lastRailTurnRef.current);
+            /*
+             * 只有「最后一轮的 turn 变大」才算新消息。
+             *
+             * 不能用 `items.length` 增长：点击某个轮次方框会触发 navigate 加载历史，
+             * 数组变长但最新一轮没变，旧逻辑会把它误判成新消息 —— 清掉用户的固定
+             * 选择、再把视野拉回最右。这就是「点一下就被拽回去」的来源。
+             */
+            const grew = typeof lastTurn === 'number'
+              && (typeof lastRailTurnRef.current !== 'number' || lastTurn > lastRailTurnRef.current);
             lastRailCountRef.current = items.length;
-            lastRailTurnRef.current = lastTurn;
-            if (grew && typeof bridge.getSelected === 'function' && bridge.getSelected(props.sessionId) !== undefined
-              && typeof bridge.selectTurn === 'function') {
-              bridge.selectTurn(props.sessionId, undefined);
+            /*
+             * 只记录「见过的最大轮次」，不要直接赋 lastTurn。
+             *
+             * 滚到中间/加载历史时 items 的最后一项会变成较旧的轮次，直接赋值会让
+             * 记录值变小；之后再滚回最新，`lastTurn > 记录值` 就被误判成新消息，
+             * 于是自动跳到最新。保持只增不减，滚动来回都不会触发 grew。
+             */
+            if (typeof lastTurn === 'number') {
+              lastRailTurnRef.current = typeof lastRailTurnRef.current === 'number'
+                ? Math.max(lastRailTurnRef.current, lastTurn)
+                : lastTurn;
+            }
+            if (grew && suppressRailScrollRef.current !== true) {
+              /*
+               * grew 只表示「最后一轮的 turn 变大」，也就是用户刚发了新消息；
+               * 点击轮次改的是 selected，不会让 lastTurn 变大，且点击期间
+               * suppressRailScrollRef 会挡住 navigate 触发的重载。
+               *
+               * 所以这里必须无条件清掉固定并跟到最新：发送消息后用户期望看到
+               * 刚发出的这一轮，哪怕之前固定过某一轮。
+               */
+              if (typeof bridge.selectTurn === 'function') {
+                bridge.selectTurn(props.sessionId, undefined);
+              }
               requestAnimationFrame(() => {
                 const element = railRef.current;
                 if (element !== null) element.scrollLeft = element.scrollWidth;
@@ -354,8 +383,12 @@ window.__ModuleLoader__.load({
           };
         }, [bridge, props.sessionId]);
         /*
-         * 轮次多时默认滚到最右（最新一轮）：不这样做，最新那个方框要手动翻过去。
-         * 用户固定了某一轮时不打扰他的视野。
+         * 切换会话时把轮次栏滚到最新一轮；**不要依赖 `rail`**。
+         *
+         * `read()` 每次订阅回调都会 setRail(api)，rail 引用一变这个 effect 就重跑，
+         * 于是用户点某个轮次方框（只是想固定看那一轮）也会被拉回最右。
+         * 「发送新消息后滚到最右」由 read() 里的 grew 分支负责，这里只处理
+         * 会话切换/首次挂载。
          */
         useEffect(() => {
           const element = railRef.current;
@@ -365,7 +398,7 @@ window.__ModuleLoader__.load({
             element.scrollLeft = element.scrollWidth;
           });
           return () => cancelAnimationFrame(frame);
-        }, [rail, bridge, props.sessionId]);
+        }, [bridge, props.sessionId]);
         const content = h('div', { className: css.paneViewContent },
           props.renderFactorySlot('conversation.content', {
             variant: 'embedded',
@@ -427,6 +460,26 @@ window.__ModuleLoader__.load({
                           isSelected && css.turnRailMarkSelected,
                         ),
                         onClick: () => {
+                          /*
+                           * 点击轮次只做「固定到这一轮」，不把视野拉回最右。
+                           *
+                           * navigate 会重载 items，read() 可能把它当成新消息而清掉
+                           * 固定并滚到最右；这里先记下当前横向位置、抑制自动滚动，
+                           * 下一帧再恢复，用户点哪个就停在哪个。
+                           */
+                          const element = railRef.current;
+                          const keepLeft = element === null ? undefined : element.scrollLeft;
+                          suppressRailScrollRef.current = true;
+                          /*
+                           * navigate 可能在异步加载完历史轮次后再滚一次，晚于一个
+                           * requestAnimationFrame。恢复窗口拉到 400ms，期间持续
+                           * 压住自动滚动，用户点哪个就停在哪个。
+                           */
+                          const restore = () => {
+                            if (keepLeft !== undefined && railRef.current !== null) {
+                              railRef.current.scrollLeft = keepLeft;
+                            }
+                          };
                           /* 再点一次当前轮：取消固定，回到「自动跟随最新轮」。 */
                           const already = typeof bridge.getSelected === 'function'
                             && bridge.getSelected(props.sessionId) === item.turn;
@@ -434,6 +487,13 @@ window.__ModuleLoader__.load({
                             bridge.selectTurn(props.sessionId, already ? undefined : item.turn);
                           }
                           if (!already && typeof rail.navigate === 'function') rail.navigate(item);
+                          restore();
+                          requestAnimationFrame(restore);
+                          setTimeout(restore, 80);
+                          setTimeout(restore, 240);
+                          setTimeout(() => {
+                            suppressRailScrollRef.current = false;
+                          }, 400);
                         },
                       });
                     })),
@@ -450,7 +510,7 @@ window.__ModuleLoader__.load({
                   : null)
             : null,
           content);
-      }
+      });
       PaneBody.displayName = 'PaneBody';
       return PaneBody;
     }

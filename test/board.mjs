@@ -145,10 +145,12 @@ export async function renderBoard(mod, { pickedPath = '/tmp/new', pickerThrows =
   let pickCount = 0;
   let connectCount = 0;
   const connectCalls = [];
+  /** 记录 sessions.retain 的调用参数：会话引用必须带 source。 */
+  const retainCalls = [];
   const render = () => mount(main.component, {
     ...injected,
     t: stub.ctx.locale.bind('split-workspaces'),
-    sessions: { retain: () => ({ release: () => {} }) },
+    sessions: { retain: (sessionId, options) => { retainCalls.push({ sessionId, options }); return { release: () => {} }; } },
     sessionList: sessions,
     workspaces: {
       ...injected.workspaces,
@@ -174,7 +176,7 @@ export async function renderBoard(mod, { pickedPath = '/tmp/new', pickerThrows =
     // 这样「窗格空白时提示先选会话」这类断言检查的就是真实渲染结果。
     SessionProvider: function SessionProvider(props) { return props.session === undefined ? props.empty() : null; },
   });
-  return { stub, paneStore: injected.paneStore, injected, render, createdWith, pickCount: () => pickCount, connectCount: () => connectCount, connectCalls: () => connectCalls };
+  return { stub, paneStore: injected.paneStore, injected, render, createdWith, pickCount: () => pickCount, connectCount: () => connectCount, connectCalls: () => connectCalls, retainCalls: () => retainCalls };
 }
 
 /** 打开某个窗格的分屏菜单并点掉第一步的方向，返回停在第二步的窗格挂载。 */

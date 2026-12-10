@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.graph.rail.js',
   factory(require) {
     const React = require('react');
-    const { useCallback, useEffect, useRef, useState } = React;
+    const { memo, useCallback, useEffect, useRef, useState } = React;
     const h = React.createElement;
 
     /** 便签可选颜色；与 Host 的 `NOTE_COLORS` 保持一致。 */
@@ -222,7 +222,7 @@ window.__ModuleLoader__.load({
      * @param props - `{ actions, t, collapsed, onToggle }`。
      * @returns 元素。
      */
-    function GraphRail(props) {
+    const GraphRail = memo(function GraphRail(props) {
       const { actions, t, collapsed, onToggle, cards, live } = props;
       const [notes, setNotes] = useState(null);
       const [failure, setFailure] = useState('');
@@ -473,7 +473,7 @@ window.__ModuleLoader__.load({
         typeof live === 'function'
           ? h(live, { key: 'live', actions, cards: cards ?? [], t })
           : h('div', { key: 'live-missing', className: 'dshSplitWs_railEmpty' }, t('graph.live.empty')));
-    }
+    });
 
     return { GraphRail, filterNotes, NOTE_COLORS, NOTE_MAX_CHARS };
   },

@@ -45,37 +45,13 @@ import {
   STOP_CANCEL_REASON,
   STOP_TIMEOUT_MS,
 } from './host.constants.js';
+import { goalRefOf, readGoal } from './host.goal-access.js';
 import { errorText } from './host.message.js';
 import { goalSupport, resolveTargetAgent } from './host.wait.js';
 import { isOurGoal, watchDetached } from './host.watch.js';
 
 /** 等 agent 状态变化的轮询间隔。只用于兜底，正常路径靠事件立刻醒来。 */
 const IDLE_POLL_MS = 25;
-
-/**
- * 读一次目标状态；读不到就当作「不知道」。
- *
- * @param support - `goalSupport()` 的返回值。
- * @param agent - 目标会话的活 agent。
- * @returns `GoalView` 或 `undefined`。
- */
-function readGoal(support, agent) {
-  try {
-    return support.goals.get(agent);
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * 把目标视图压成 CAS 需要的 `{ id, revision }`。
- *
- * @param view - `goals.get()` 的返回值。
- * @returns 目标引用。
- */
-function goalRefOf(view) {
-  return { id: view.id, revision: view.revision };
-}
 
 /**
  * 确认目标服务具备控制所需的方法。

@@ -221,9 +221,14 @@ function fakeCtx(registry, goals) {
     && entrySource.includes('selectPanel(PANEL_ID)')
     && entrySource.includes('const attempts = [60, 200, 500, 1000]')
     && entrySource.includes('setMode(mods.graphModel.MODE_GRAPH)'));
+  /*
+   * graphActions 已从入口拆到 client.ops.js（入口只负责装配）。断言改为读
+   * ops 块，仍然钉住「实时面板依赖的两个动作确实在动作层里定义」。
+   */
+  const opsSource = readFileSync(join(here, '..', 'client.ops.js'), 'utf8');
   check('graphActions 里确实定义了这两个方法',
-    /readCardStates:\s*\(sessionIds\)\s*=>/.test(entrySource)
-    && /readSessionContent:\s*\(sessionId\)\s*=>/.test(entrySource));
+    /readCardStates:\s*\(sessionIds\)\s*=>/.test(opsSource)
+    && /readSessionContent:\s*\(sessionId\)\s*=>/.test(opsSource));
 }
 
 // ── 3. 客户端纯函数 ─────────────────────────────────────────────────────────

@@ -28,6 +28,42 @@ function graphBoardOf(tree) {
 }
 
 const tree = board.render().tree;
+
+/*
+ * 右侧栏（便签墙 + 活动流）必须被识别。
+ *
+ * 这条断言是为一个真实事故补的：`GraphRail` 加上 `React.memo()` 之后，组件类型
+ * 从函数变成带 `$$typeof` 的对象，而 `renderRailFrame` 当时只判断
+ * `typeof rail === 'function'`，于是一路返回 null —— 整条右侧栏在真机上消失。
+ *
+ * 这里**手工构造** memo 形态的对象，不依赖测试替身：替身的 memo 返回原函数，
+ * 永远复现不了这个问题。
+ */
+{
+  const mods = await mod.test.chunks;
+  const memoComponent = {
+    $$typeof: Symbol.for('react.memo'),
+    type: function RailProbe() { return null; },
+  };
+  const deps = {
+    railResizing: false,
+    railCollapsed: false,
+    railWidth: 620,
+    beginRailResize: () => {},
+    actions: {},
+    t: (key) => key,
+    cards: [],
+    live: function LiveProbe() { return null; },
+    setRailCollapsed: () => {},
+    css: mods.styles.css,
+    cx: mods.styles.cx,
+  };
+  const frame = mods.graphRailState.renderRailFrame({ ...deps, rail: memoComponent });
+  check('memo 包过的右侧栏组件仍被识别（组件类型可以是对象）', frame !== null && frame !== undefined, String(frame));
+  const emptyFrame = mods.graphRailState.renderRailFrame({ ...deps, rail: undefined });
+  check('没有右侧栏组件时不渲染空外壳', emptyFrame === null, String(emptyFrame));
+}
+
 const modeButtons = findAll(tree, (node) => node.props?.['aria-pressed'] !== undefined && typeof node.props.className === 'string' && node.props.className.includes('dshSplitWs_mode'));
 check('顶部有两个模式按钮', modeButtons.length === 2, String(modeButtons.length));
 check('默认高亮的是平铺', modeButtons[0].props['aria-pressed'] === true && modeButtons[1].props['aria-pressed'] === false);

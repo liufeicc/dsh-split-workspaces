@@ -73,7 +73,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道。视图块通过 `createView({ build })` 拿到它，
      * 不自己再存一份 —— 两处手写正是版本号漂移的来源。
      */
-    const CLIENT_BUILD = '2026-12-11b';
+    const CLIENT_BUILD = '2026-12-11c';
 
     /*
      * 「用文件管理器打开目录」用的是 dsh 自带的 Session 远端命名空间

@@ -101,7 +101,16 @@ window.__ModuleLoader__.load({
         rail, railResizing, railCollapsed, railWidth, beginRailResize,
         actions, t, cards, live, setRailCollapsed, css, cx,
       } = deps;
-      return typeof rail === 'function'
+      /*
+       * 组件类型判断要同时接受「函数」和「React 组件对象」。
+       *
+       * `React.memo()` 返回的不是函数，而是一个带 `$$typeof` 的对象；只判断
+       * `typeof rail === 'function'` 会让加了 `memo` 的 GraphRail 被当成缺失，
+       * 整条右侧栏（便签墙 + 活动流）直接不渲染。
+       */
+      const hasRail = typeof rail === 'function'
+        || (rail !== null && typeof rail === 'object' && rail.$$typeof !== undefined);
+      return hasRail
         ? h('div', {
             key: 'rail-wrap',
             className: cx(css.railWrap, railResizing ? css.railResizing : null),

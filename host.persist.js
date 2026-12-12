@@ -10,7 +10,7 @@
  *
  * @module @local/dsh-split-workspaces/host-persist
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /**
@@ -64,6 +64,35 @@ export function writeTextAtomic(path, text) {
     const temp = path + '.tmp-' + process.pid;
     writeFileSync(temp, text, 'utf8');
     renameSync(temp, path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 列出目录里的文件名；目录不存在时给空数组。
+ *
+ * @param dir - 目录绝对路径。
+ * @returns 文件名数组（不含路径）。
+ */
+export function listFiles(dir) {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 删除一个文件；不存在时静默成功。
+ *
+ * @param path - 文件绝对路径。
+ * @returns 是否真的删掉了。
+ */
+export function removeFile(path) {
+  try {
+    rmSync(path, { force: true });
     return true;
   } catch {
     return false;

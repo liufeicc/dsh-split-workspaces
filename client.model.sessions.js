@@ -160,7 +160,29 @@ window.__ModuleLoader__.load({
       return { x, y, width, height };
     }
 
+    /**
+     * 目标墙的工作区下拉选项。
+     *
+     * 工作区对象只有 `workspaceId` 与 `path`，没有单独的显示名；用路径末段
+     * 当显示名，重名时补序号区分。
+     *
+     * @param items - 工作区清单。
+     * @returns `[{ id, label }]`。
+     */
+    function workspaceOptions(items) {
+      const seen = new Map();
+      return (Array.isArray(items) ? items : []).map((item) => {
+        const path = typeof item.path === 'string' ? item.path : '';
+        const parts = path.split(/[\\/]/).filter((part) => part !== '');
+        const base = parts.length === 0 ? item.workspaceId : parts[parts.length - 1];
+        const count = (seen.get(base) ?? 0) + 1;
+        seen.set(base, count);
+        return { id: item.workspaceId, label: count === 1 ? base : base + ' (' + String(count) + ')' };
+      });
+    }
+
     return {
+      workspaceOptions,
       selectableSessions,
       reusableBlankSession,
       resolvePaneSessionId,

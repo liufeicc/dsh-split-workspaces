@@ -1,0 +1,258 @@
+/**
+ * 目标墙工具（`goal_wall`）的契约测试。
+ *
+ * 覆盖：
+ *   1. list：读回三级树的文本形态，序号可直接用于后续定位；
+ *   2. add：批量加阶段、批量加执行目标；
+ *   3. remove：批量删阶段、删执行目标；
+ *   4. update：改正文，且拒绝批量；
+ *   5. status：改状态，且拒绝批量、拒绝非法状态；
+ *   6. 定位失败与空 items 的错误处理。
+ */
+
+import { check, freshHome, report } from './dispatch-harness.mjs';
+import { PaneDispatchService } from '../host.service.js';
+import { createGoalWallTool, GOAL_WALL_TOOL_NAME } from '../host.tool.goalwall.js';
+import { saveGoalWall } from '../host.goalwall.js';
+
+freshHome();
+
+/** 造一个带工作区的服务，workspaces 服务只回一个固定工作区。 */
+function makeService() {
+  const workspaces = {
+    list: () => [
+      { id: 'ws-a', name: '项目 A', path: '/tmp/proj-a' },
+      { id: 'ws-b', name: '项目 B', path: '/tmp/proj-b' },
+    ],
+  };
+  /*
+   * 每个用例都从干净盘开始：`PaneDispatchService` 构造时会读回
+   * `pane_goalwall.json`，不清的话上一段的阶段会串到下一段。
+   */
+  saveGoalWall({});
+  const service = new PaneDispatchService({
+    get: (key) => (key === 'workspaces' ? workspaces : undefined),
+  });
+  const tool = createGoalWallTool(service);
+  /** 模拟工具调用；`exec.agent.session.header.cwd` 对得上工作区根目录。 */
+  const call = (args) => tool.execute(args, { agent: { id: 's-1', session: { header: { cwd: '/tmp/proj-a' } } } });
+  return { service, tool, call };
+}
+
+check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_TOOL_NAME);
+
+{
+  const { tool, call } = makeService();
+  check('工具描述提到三级结构', tool.description.includes('总目标') && tool.description.includes('阶段目标'));
+  check('action 枚举覆盖六种操作',
+    tool.parameters.properties.action.enum.join(',') === 'list,read,add,remove,update,status');
+
+  const listed = await call({ action: 'list' });
+  check('空目标墙也能 list', listed.applied === 1 && listed.text.includes('还没有阶段目标'), listed.text);
+  check('list 明确标出工作区', listed.workspace === 'ws-a', listed.workspace);
+}
+
+{
+  const { call } = makeService();
+
+  const added = await call({
+    action: 'add',
+    items: [
+      { text: '阶段一：拆分大文件' },
+      { text: '阶段二：补齐测试' },
+    ],
+  });
+  check('批量新增两个阶段', added.applied === 2 && added.failed === 0, JSON.stringify(added));
+  check('新增后回执带序号',
+    added.text.includes('1. 阶段一：拆分大文件') && added.text.includes('2. 阶段二：补齐测试'),
+    added.text);
+
+  const tasks = await call({
+    action: 'add',
+    items: [
+      { phase: 1, text: '拆 client.view' },
+      { phase: 1, text: '拆 host.service' },
+      { phase: 2, text: '写契约测试' },
+    ],
+  });
+  check('批量往指定阶段加执行目标', tasks.applied === 3, JSON.stringify(tasks));
+  check('执行目标默认未开始', tasks.text.includes('[未开始] 拆 client.view'), tasks.text);
+
+  const missingPhase = await call({ action: 'add', items: [{ phase: 9, text: 'x' }] }).catch((error) => error);
+  check('定位不到阶段时整批报错', missingPhase instanceof Error, String(missingPhase));
+}
+
+{
+  const { call } = makeService();
+  await call({
+    action: 'add',
+    items: [{ text: '# 阶段一\n\n- 要求甲\n- 要求乙' }],
+  });
+  await call({
+    action: 'add',
+    items: [{ phase: 1, text: '# 任务甲\n\n## 验收\n- 跑通测试' }],
+  });
+
+  const summary = await call({ action: 'list' });
+  check('list 只给首行摘要', summary.text.includes('# 阶段一') && !summary.text.includes('要求甲'), summary.text);
+
+  const noTarget = await call({ action: 'read' }).catch((error) => error);
+  check('read 不带定位时拒绝（必须指定 phase）',
+    noTarget instanceof Error && noTarget.message.includes('必须指定 phase'), String(noTarget));
+
+  check('list 标注正文行数', /\[\d+ 行\]/.test(summary.text), summary.text);
+
+  const phaseOnly = await call({ action: 'read', items: [{ phase: 1 }] });
+  check('read 指定阶段返回该阶段完整正文',
+    phaseOnly.text.includes('要求甲') && phaseOnly.text.includes('要求乙'),
+    phaseOnly.text);
+
+  const taskOnly = await call({ action: 'read', items: [{ phase: 1, task: 1 }] });
+  check('read 指定执行目标返回其完整正文',
+    taskOnly.text.includes('验收') && taskOnly.text.includes('跑通测试'),
+    taskOnly.text);
+
+  const missing = await call({ action: 'read', items: [{ phase: 9 }] }).catch((error) => error);
+  check('read 定位不到时报错', missing instanceof Error, String(missing));
+}
+
+{
+  const { call } = makeService();
+  await call({ action: 'add', items: [{ text: '阶段一' }, { text: '阶段二' }] });
+  await call({ action: 'add', items: [{ phase: 1, text: '任务甲' }, { phase: 1, text: '任务乙' }] });
+
+  const updated = await call({ action: 'update', items: [{ phase: 1, task: 1, text: '任务甲（改）' }] });
+  check('update 改单条正文', updated.applied === 1 && updated.text.includes('任务甲（改）'), updated.text);
+
+  const rejected = await call({
+    action: 'update',
+    items: [{ phase: 1, task: 1, text: 'a' }, { phase: 1, task: 2, text: 'b' }],
+  }).catch((error) => error);
+  check('update 拒绝批量', rejected instanceof Error && rejected.message.includes('逐条'), String(rejected));
+
+  const phaseUpdate = await call({ action: 'update', items: [{ phase: 2, text: '阶段二（改）' }] });
+  check('update 也能改阶段正文', phaseUpdate.applied === 1 && phaseUpdate.text.includes('阶段二（改）'));
+}
+
+{
+  const { call } = makeService();
+  await call({ action: 'add', items: [{ text: '阶段一' }] });
+  await call({ action: 'add', items: [{ phase: 1, text: '任务甲' }] });
+
+  const doing = await call({ action: 'status', items: [{ phase: 1, task: 1, status: 'doing' }] });
+  check('status 改成执行中', doing.text.includes('[执行中] 任务甲'), doing.text);
+
+  const settled = await call({ action: 'status', items: [{ phase: 1, task: 1, status: 'settled' }] });
+  check('status 改成已裁决', settled.text.includes('[已裁决] 任务甲'), settled.text);
+
+  const closed = await call({ action: 'status', items: [{ phase: 1, task: 1, status: 'closed' }] });
+  check('status 改成已关闭', closed.text.includes('[已关闭] 任务甲'), closed.text);
+
+  const bad = await call({ action: 'status', items: [{ phase: 1, task: 1, status: 'weird' }] }).catch((error) => error);
+  check('非法状态被拒绝', bad instanceof Error && bad.message.includes('status 必须是'), String(bad));
+
+  const bulk = await call({
+    action: 'status',
+    items: [{ phase: 1, task: 1, status: 'done' }, { phase: 1, task: 1, status: 'done' }],
+  }).catch((error) => error);
+  check('status 拒绝批量', bulk instanceof Error && bulk.message.includes('逐条'), String(bulk));
+}
+
+{
+  const { call } = makeService();
+  await call({ action: 'add', items: [{ text: '阶段一' }, { text: '阶段二' }] });
+  await call({ action: 'add', items: [{ phase: 1, text: '任务甲' }, { phase: 1, text: '任务乙' }] });
+
+  const removed = await call({ action: 'remove', items: [{ phase: 1, task: 2 }] });
+  check('删单条执行目标', removed.applied === 1 && !removed.text.includes('任务乙'), removed.text);
+
+  const removedPhase = await call({ action: 'remove', items: [{ phase: 2 }] });
+  check('删阶段', removedPhase.applied === 1 && !removedPhase.text.includes('阶段二'), removedPhase.text);
+
+  const badRemove = await call({ action: 'remove', items: [{ phase: 9 }] }).catch((error) => error);
+  check('删不存在的阶段报错', badRemove instanceof Error, String(badRemove));
+}
+
+{
+  const { call } = makeService();
+  const empty = await call({ action: 'add', items: [] }).catch((error) => error);
+  check('空 items 被拒绝', empty instanceof Error && empty.message.includes('需要 items'), String(empty));
+
+  const unknown = await call({ action: 'explode', items: [{ text: 'x' }] }).catch((error) => error);
+  check('未知 action 被拒绝', unknown instanceof Error, String(unknown));
+}
+
+{
+  /* 负责人权限：有负责人时只有该会话能往阶段里加执行目标。 */
+  const { service, call } = makeService();
+  const written = service.writeGoalWall({
+    workspaceId: 'ws-a',
+    total: { text: '总目标' },
+    phases: [{ text: '阶段甲', ownerId: 's-1', ownerLabel: '负责人甲' }],
+  });
+  check('写入带负责人的阶段', written.ok === true && written.tree.phases[0].ownerId === 's-1',
+    JSON.stringify(written));
+
+  const byOwner = await call({ action: 'add', items: [{ phase: 1, text: '负责人加的任务' }] });
+  check('负责人可以往自己的阶段加执行目标', byOwner.applied === 1, JSON.stringify(byOwner));
+
+  /* 换一个会话来加：应当被拒。 */
+  const outsider = createGoalWallTool(service);
+  const denied = await outsider.execute(
+    { action: 'add', items: [{ phase: 1, text: '别人的任务' }] },
+    { agent: { id: 's-2', session: { header: { cwd: '/tmp/proj-a' } } } },
+  ).catch((error) => error);
+  check('非负责人不能往该阶段加执行目标', denied instanceof Error && denied.message.includes('负责人'),
+    String(denied));
+
+  const snapshot = await call({ action: 'list' });
+  check('被拒的条目没有落进树里', !snapshot.text.includes('别人的任务'), snapshot.text);
+
+  /* 没有负责人的阶段：任何会话都能加。 */
+  const open = await outsider.execute(
+    { action: 'add', items: [{ text: '无负责人的阶段' }] },
+    { agent: { id: 's-2', session: { header: { cwd: '/tmp/proj-a' } } } },
+  );
+  const openId = open.text.includes('2. 无负责人的阶段');
+  check('没有负责人的阶段任何会话都能加', openId, open.text);
+}
+
+{
+  /* 工作区隔离：会话只能访问自己工作区的目标墙。 */
+  const { call } = makeService();
+
+  const mine = await call({ action: 'list' });
+  check('能读自己工作区', mine.workspace === 'ws-a', mine.workspace);
+
+  const cross = await call({ action: 'list', items: [{ workspace: 'ws-b' }] }).catch((error) => error);
+  check('跨工作区读取被拒绝', cross instanceof Error && cross.message.includes('不能跨工作区'), String(cross));
+
+  const crossWrite = await call({ action: 'add', workspace: 'ws-b', items: [{ text: 'x' }] }).catch((error) => error);
+  check('跨工作区写入被拒绝', crossWrite instanceof Error, String(crossWrite));
+
+  /* 没有 cwd：无法确定归属，直接拒绝而不是猜。 */
+  const noCwdService = new PaneDispatchService({
+    get: (key) => (key === 'workspaces' ? { list: () => [{ id: 'ws-a', path: '/tmp/proj-a' }] } : undefined),
+  });
+  const noCwdTool = createGoalWallTool(noCwdService);
+  const noCwd = await noCwdTool.execute({ action: 'list' }, { agent: { id: 's-x', session: { header: {} } } })
+    .catch((error) => error);
+  check('没有 cwd 时拒绝而不是猜工作区', noCwd instanceof Error && noCwd.message.includes('无法确定'), String(noCwd));
+}
+
+{
+  /* 工作区记录字段名兼容：id / workspaceId 两种都要认。 */
+  const altService = new PaneDispatchService({
+    get: (key) => (key === 'workspaces'
+      ? { list: () => [{ workspaceId: 'ws-alt', path: '/tmp/proj-alt' }] }
+      : undefined),
+  });
+  const altTool = createGoalWallTool(altService);
+  const alt = await altTool.execute(
+    { action: 'list' },
+    { agent: { id: 's-alt', session: { header: { cwd: '/tmp/proj-alt' } } } },
+  );
+  check('workspaceId 字段也能识别', alt.workspace === 'ws-alt', alt.workspace);
+}
+
+report();

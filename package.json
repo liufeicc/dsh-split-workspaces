@@ -40,7 +40,6 @@
     "host.notes.js",
     "host.activity.js",
     "host.activity.watch.js",
-    "host.states.js",
     "host.wait.js",
     "host.batch.js",
     "host.batch.text.js",
@@ -60,7 +59,6 @@
     "client.graph.geometry.js",
     "client.graph.view.js",
     "client.graph.rail.js",
-    "client.graph.live.js",
     "client.graph.model.js",
     "client.dispatch.js",
     "client.dispatch.remote.js",
@@ -96,7 +94,15 @@
     "client.view.js",
     "cordis.patch.yml",
     "icon.svg",
-    "locale/*.json"
+    "locale/*.json",
+    "client.goals.js",
+    "host.goalwall.js",
+    "host.service.goalwall.js",
+    "client.graph.goalwall.js",
+    "test/goalwall-contract.mjs",
+    "client.graph.markdown.js",
+    "host.tool.goalwall.js",
+    "test/goalwall-tool-contract.mjs"
   ],
   "dsh": {
     "bundle": {

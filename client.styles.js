@@ -301,9 +301,9 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_railResize::after{content:"";position:absolute;left:3px;top:0;bottom:0;width:1px;background:var(--sw-line,rgba(94,231,255,.18));transition:background .12s ease,box-shadow .12s ease}',
       '.dshSplitWs_railResize:hover::after,.dshSplitWs_railResizing .dshSplitWs_railResize::after{background:var(--sw-neon,#5ee7ff);box-shadow:0 0 6px rgba(94,231,255,.7)}',
       '.dshSplitWs_railResizing{cursor:col-resize}',
-      '.dshSplitWs_rail{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px;padding:8px;box-sizing:border-box;border-left:.5px solid var(--sw-line,var(--dsw-alias-border-l1));background:linear-gradient(180deg,rgba(10,18,32,.72),rgba(6,10,18,.6));overflow:hidden}',
-      '.dshSplitWs_railSection{display:flex;flex-direction:column;min-height:0;gap:4px}',
-      '.dshSplitWs_railNotes{flex:0 0 50%;min-height:64px;overflow:hidden}',
+      '.dshSplitWs_rail{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:row-reverse;box-sizing:border-box;border-left:.5px solid var(--sw-line,var(--dsw-alias-border-l1));background:linear-gradient(180deg,rgba(10,18,32,.72),rgba(6,10,18,.6));overflow:hidden}',
+      '.dshSplitWs_railSection{display:flex;flex-direction:column;min-height:0;gap:4px;padding:8px;box-sizing:border-box}',
+      '.dshSplitWs_railNotes{flex:1 1 auto;min-height:0;overflow:hidden}',
       /*
        * 实时面板：做成一张**真实的档案卡片**。
        *
@@ -489,9 +489,6 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_md .dshSplitWs_mdHr{border:0;border-top:1px solid var(--rule);margin:10px 0}',
       '.dshSplitWs_md a{color:#7d5a24;text-decoration:underline}',
       '.dshSplitWs_md a:hover{color:#5f3c10}',
-      '.dshSplitWs_railSplit{flex:none;height:7px;margin:-2px 0;position:relative;cursor:row-resize}',
-      '.dshSplitWs_railSplit::after{content:"";position:absolute;left:12px;right:12px;top:3px;height:1px;background:var(--sw-line,rgba(94,231,255,.18));transition:background .12s ease,box-shadow .12s ease}',
-      '.dshSplitWs_railSplit:hover::after,.dshSplitWs_railSplitActive::after{background:var(--sw-neon,#5ee7ff);box-shadow:0 0 6px rgba(94,231,255,.7)}',
       '.dshSplitWs_railFeed{flex:1 1 0;min-height:64px}',
       '.dshSplitWs_railHead{flex:none;display:flex;align-items:center;gap:6px;padding:2px 2px 4px}',
       '.dshSplitWs_railTitle{font-size:11.5px;letter-spacing:.1em;color:var(--sw-muted,#7c98b3);flex:1 1 auto}',
@@ -509,13 +506,183 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_railFilterDot[data-color=all]{background:conic-gradient(#ffd83d 0 25%,#ff9ec4 0 50%,#7cc4ff 0 75%,#8fe07a 0 100%);border-color:rgba(0,0,0,.35)}',
       '.dshSplitWs_railAdd{flex:none;height:20px;padding:0 8px;border:.5px solid rgba(94,231,255,.35);border-radius:999px;background:rgba(94,231,255,.1);color:#bdefff;font:inherit;font-size:10.5px;cursor:pointer}',
       '.dshSplitWs_railAdd:hover:not(:disabled){background:rgba(94,231,255,.2)}',
-      '.dshSplitWs_railFoldBtn,.dshSplitWs_railExpand{flex:none;width:20px;height:20px;padding:0;border:.5px solid var(--sw-line,rgba(94,231,255,.2));border-radius:6px;background:transparent;color:var(--sw-muted,#7c98b3);font:inherit;font-size:12px;line-height:1;cursor:pointer}',
-      '.dshSplitWs_railFoldBtn:hover,.dshSplitWs_railExpand:hover{color:#dff4ff}',
-      '.dshSplitWs_railCollapsed{flex:none;width:24px;display:flex;align-items:flex-start;justify-content:center;padding-top:8px;border-left:.5px solid var(--sw-line,rgba(94,231,255,.2));background:rgba(8,14,24,.5)}',
-      '.dshSplitWs_railExpand{width:18px;height:34px;border-radius:6px}',
+      /*
+       * 图标栏常驻右栏最左侧：展开时在内容左边，收起时就是整条右栏。
+       * 宽度 48px 是「图标 32px + 两侧留白」的量出来的，窄了 emoji 会被裁切。
+       */
+      '.dshSplitWs_railIcons{flex:none;width:42px;align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;border-left:.5px solid var(--sw-line,rgba(94,231,255,.14))}',
+      '.dshSplitWs_railIcon{flex:none;width:30px;height:30px;padding:0;display:flex;align-items:center;justify-content:center;border:.5px solid transparent;border-radius:8px;background:transparent;color:var(--sw-muted,#7c98b3);font-size:16px;line-height:1;cursor:pointer;transition:background .12s ease,color .12s ease,border-color .12s ease}',
+      '.dshSplitWs_railIcon:hover{color:#dff4ff;background:rgba(94,231,255,.10)}',
+      '.dshSplitWs_railIcon[data-active="true"]{color:var(--sw-neon,#5ee7ff);border-color:rgba(94,231,255,.35);background:rgba(94,231,255,.12)}',
+      /* 内容区：占满图标栏右侧的剩余宽度，自己管滚动。 */
+      '.dshSplitWs_railPanel{flex:1 1 auto;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}',
+      /* 收起态：整条右栏就是图标栏，去掉内边距让图标居中对齐。 */
+      '.dshSplitWs_railCollapsed{flex:none;width:42px}',
+      /* ── 目标墙：总目标卡片 + 树形阶段/执行目标 ───────────────────── */
+      '.dshSplitWs_goalWall{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:10px;padding:10px;overflow:hidden;box-sizing:border-box}',
+      '.dshSplitWs_goalHead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px}',
+      /*
+       * 工作区下拉：`color-scheme: dark` 让浏览器用深色渲染原生下拉面板，
+       * 再显式给 option 指定底色 —— 不然展开的列表是一整片刺眼的浅灰。
+       */
+      '.dshSplitWs_goalWsSelect{flex:1 1 auto;min-width:0;padding:4px 8px;border:.5px solid rgba(94,231,255,.26);border-radius:7px;background:rgba(10,18,30,.9);color:#cfe4f5;font:inherit;font-size:11.5px;line-height:1.4;cursor:pointer;outline:none;color-scheme:dark;transition:border-color .12s ease,background .12s ease}',
+      '.dshSplitWs_goalWsSelect:hover{border-color:rgba(94,231,255,.5);background:rgba(14,24,38,.95)}',
+      '.dshSplitWs_goalWsSelect:focus{border-color:rgba(94,231,255,.65);box-shadow:0 0 0 2px rgba(94,231,255,.12)}',
+      '.dshSplitWs_goalWsSelect option{background:#101923;color:#cfe4f5;padding:4px 8px}',
+      '.dshSplitWs_goalWsSelect option:checked{background:#1b3a4d;color:#eaf6ff}',
+      '.dshSplitWs_goalTitle{flex:none;font-size:15px;font-weight:700;letter-spacing:.3px;color:#dff4ff}',
+      '.dshSplitWs_goalError{flex:none;font-size:11px;line-height:1.4;color:#ff8f8f;overflow-wrap:anywhere}',
+      '.dshSplitWs_goalEmpty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--sw-muted,#7c98b3)}',
+
+      /* 总目标：左侧一条强调竖线，和下面的树区分开。 */
+      '.dshSplitWs_goalTotal{flex:none;display:flex;flex-direction:column;gap:5px;padding:8px 10px 10px 12px;border-radius:9px;border:.5px solid rgba(94,231,255,.22);border-left:2px solid var(--sw-neon,#5ee7ff);background:linear-gradient(180deg,rgba(94,231,255,.08),rgba(94,231,255,.02))}',
+      /* 卡片头：标签在左、操作在右，正文另起一行。 */
+      '.dshSplitWs_goalCardHead{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}',
+      '.dshSplitWs_goalActionSlot{flex:none;width:24px;height:24px}',
+      '.dshSplitWs_goalCardLabel{flex:1 1 auto;min-width:0;font-size:12px;font-weight:600;line-height:18px;letter-spacing:.4px}',
+      '.dshSplitWs_goalPhaseLabel{color:rgba(255,184,119,.9)}',
+      '.dshSplitWs_goalTotalLabel{flex:1 1 auto;min-width:0;font-size:12px;font-weight:600;line-height:18px;letter-spacing:.4px;color:rgba(94,231,255,.9)}',
+      '.dshSplitWs_goalTotalRow{display:flex;align-items:center;gap:7px}',
+      /* 总目标正文：比另外两级大一档，作为整棵树的标题。 */
+      '.dshSplitWs_goalTotalText{text-align:left;padding:0;border:0;background:transparent;color:#eaf6ff;font:inherit;font-size:17px;font-weight:500;line-height:1.55;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.dshSplitWs_goalPlaceholder{color:var(--sw-muted,#7c98b3)}',
+      /* 卡片正文统一单行：完整内容在编辑弹框里看。 */
+      '.dshSplitWs_goalOneLine{flex:1 1 auto;min-width:0;display:block;text-align:left;padding:0;border:0;background:transparent;color:inherit;font:inherit;line-height:1.5;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      /* 卡片右侧的「+」：增加一个下级。 */
+      /*
+       * 「+」用两条绝对定位的线画，不用字形：不同字体的 `+` 在字面框里偏移不同，
+       * 靠 line-height 微调永远只能对一种字体。两线交叉则天然居中。
+       */
+      '.dshSplitWs_goalAddInline{position:relative;flex:none;width:24px;height:24px;padding:0;box-sizing:border-box;border:.5px solid rgba(94,231,255,.34);border-radius:6px;background:transparent;cursor:pointer;transition:border-color .12s ease,background .12s ease}',
+      '.dshSplitWs_goalAddInline::before,.dshSplitWs_goalAddInline::after{content:"";position:absolute;left:50%;top:50%;background:var(--sw-muted,#7c98b3);border-radius:1px;transform:translate(-50%,-50%);transition:background .12s ease}',
+      '.dshSplitWs_goalAddInline::before{width:12px;height:1.5px}',
+      '.dshSplitWs_goalAddInline::after{width:1.5px;height:12px}',
+      '.dshSplitWs_goalAddInline:hover{border-color:rgba(94,231,255,.65);background:rgba(94,231,255,.12)}',
+      '.dshSplitWs_goalAddInline:hover::before,.dshSplitWs_goalAddInline:hover::after{background:#dff4ff}',
+      '.dshSplitWs_goalAddWarm{border-color:rgba(255,184,119,.4)}',
+      '.dshSplitWs_goalAddWarm::before,.dshSplitWs_goalAddWarm::after{background:rgba(255,184,119,.85)}',
+      '.dshSplitWs_goalAddWarm:hover{border-color:rgba(255,184,119,.75);background:rgba(255,184,119,.14)}',
+      '.dshSplitWs_goalAddWarm:hover::before,.dshSplitWs_goalAddWarm:hover::after{background:#ffe8cc}',
+      '.dshSplitWs_goalAddInline:hover{color:#dff4ff;border-color:rgba(94,231,255,.6);background:rgba(94,231,255,.12)}',
+
+      /* 树：阶段是枝干，执行目标是叶子。 */
+      '.dshSplitWs_goalTree{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;overflow-y:auto;padding-right:2px}',
+      '.dshSplitWs_goalTreeEmpty{font-size:11.5px;color:var(--sw-muted,#7c98b3);padding:6px 2px}',
+      '.dshSplitWs_goalNode{flex:none;display:flex;flex-direction:column}',
+      '.dshSplitWs_goalTwisty{flex:none;width:22px;height:22px;padding:0;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:#ffb877;font-size:14px;line-height:1;cursor:pointer;transition:color .12s ease,background .12s ease}',
+      '.dshSplitWs_goalTwisty:hover{color:#ffd9b0;background:rgba(255,184,119,.12)}',
+      '.dshSplitWs_goalNodeDot{flex:none;width:11px;height:11px;padding:0;border:1.5px solid var(--sw-muted,#7c98b3);border-radius:50%;background:transparent;cursor:pointer;transition:background .12s ease,border-color .12s ease}',
+      '.dshSplitWs_goalNodeDot[data-status="doing"]{border-color:#ffd27a;background:linear-gradient(90deg,rgba(255,210,122,.85) 50%,transparent 50%)}',
+      '.dshSplitWs_goalNodeDot[data-status="done"]{border-color:#6ee7a8;background:#6ee7a8}',
+      '.dshSplitWs_goalNodeText{flex:1 1 auto;min-width:0;text-align:left;padding:0;border:0;background:transparent;color:#e4f2ff;font:inherit;font-size:12.5px;line-height:1.45;cursor:text;overflow-wrap:anywhere}',
+      '.dshSplitWs_goalNodeCount{flex:none;font-size:10.5px;font-variant-numeric:tabular-nums;color:var(--sw-muted,#7c98b3)}',
+      /* 删除按钮常显但很淡：之前用 `父:hover` 才显示，父类一改名就永远看不见了。 */
+      /*
+       * 叉用两条线画，不用字形：`×` 在不同字体里字面偏移不同，
+       * `place-items:center` 只能居中盒子，居不中字形。
+       */
+      '.dshSplitWs_goalDelete{position:relative;flex:none;width:24px;height:24px;padding:0;box-sizing:border-box;border:0;border-radius:6px;background:transparent;color:var(--sw-muted,#7c98b3);cursor:pointer;opacity:.45;transition:opacity .12s ease,color .12s ease,background .12s ease}',
+      '.dshSplitWs_goalDelete::before,.dshSplitWs_goalDelete::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:1.5px;border-radius:1px;background:currentColor}',
+      '.dshSplitWs_goalDelete::before{transform:translate(-50%,-50%) rotate(45deg)}',
+      '.dshSplitWs_goalDelete::after{transform:translate(-50%,-50%) rotate(-45deg)}',
+      '.dshSplitWs_goalDelete:hover,.dshSplitWs_goalDelete:focus-visible{opacity:1;color:#ff8f8f;background:rgba(255,120,120,.14)}',
+      '.dshSplitWs_goalDelete:hover{color:#ff8f8f;background:rgba(255,120,120,.14)}',
+
+      /* 子节点：左侧竖线 + 每个叶子的短横线，构成树的分支。 */
+      '.dshSplitWs_goalChildren{display:flex;flex-direction:column;margin-left:16px;padding-left:14px;border-left:1px solid rgba(255,184,119,.24)}',
+      '.dshSplitWs_goalLeaf{position:relative;display:flex;align-items:flex-start;gap:6px;padding:4px 2px;border-radius:5px}',
+      '.dshSplitWs_goalLeaf:hover{background:rgba(94,231,255,.05)}',
+      '.dshSplitWs_goalLeaf::before{content:"";position:absolute;left:-14px;top:12px;width:9px;height:1px;background:rgba(255,184,119,.3)}',
+      '.dshSplitWs_goalLeafText{flex:1 1 auto;min-width:0;text-align:left;padding:0;border:0;background:transparent;color:#cfe4f5;font:inherit;font-size:13.5px;line-height:1.55;cursor:text;overflow-wrap:anywhere}',
+      /* 序号：阶段用 `1.`，执行目标用 `1.1`，等宽数字对齐。 */
+      '.dshSplitWs_goalSeq{flex:none;min-width:12px;text-align:right;font-size:12.5px;line-height:1.55;font-variant-numeric:tabular-nums;color:var(--sw-muted,#7c98b3);letter-spacing:.2px}',
+
+      /*
+       * 执行目标状态图标：方形色块，四种状态靠「形状 + 颜色」双通道区分。
+       * 刻意不用圆形 —— 圆形在这个界面里已经代表过「任务节点」，会造成误读。
+       *   未开始 = 空心方框
+       *   执行中 = 方框 + 内部斜纹
+       *   已完成 = 实心方 + 白勾
+       *   已裁决 = 实心方 + 白横杠
+       */
+      '.dshSplitWs_goalStatus{position:relative;flex:none;width:13px;height:13px;margin-top:3px;padding:0;box-sizing:border-box;border:1.5px solid var(--sw-muted,#7c98b3);border-radius:3px;background:transparent;cursor:pointer;transition:border-color .12s ease,background .12s ease}',
+      '.dshSplitWs_goalStatus[data-status="doing"]{border-color:#ffd27a}',
+      '.dshSplitWs_goalStatus[data-status="doing"]::before{content:"";position:absolute;left:1.5px;top:1.5px;right:1.5px;bottom:1.5px;border-radius:1px;background:linear-gradient(135deg,#ffd27a 0 50%,transparent 50% 100%)}',
+      '.dshSplitWs_goalStatus[data-status="done"]{border-color:#6ee7a8;background:#6ee7a8}',
+      '.dshSplitWs_goalStatus[data-status="done"]::before,.dshSplitWs_goalStatus[data-status="done"]::after{content:"";position:absolute;background:#0d1b16;border-radius:1px}',
+      '.dshSplitWs_goalStatus[data-status="done"]::before{width:4px;height:1.4px;left:2px;top:5.8px;transform:rotate(45deg)}',
+      '.dshSplitWs_goalStatus[data-status="done"]::after{width:6px;height:1.4px;left:4.2px;top:4.8px;transform:rotate(-48deg)}',
+      '.dshSplitWs_goalStatus[data-status="settled"]{border-color:#b28dff;background:#b28dff}',
+      '.dshSplitWs_goalStatus[data-status="closed"]{border-color:#6b7684;background:#6b7684}',
+      '.dshSplitWs_goalStatus[data-status="closed"]::before{content:"";position:absolute;left:50%;top:50%;width:7px;height:1.5px;border-radius:1px;background:#0d1218;transform:translate(-50%,-50%) rotate(-45deg)}',
+      /* 已关闭的正文置灰：它不再是待办，也不该抢注意力。 */
+      '.dshSplitWs_goalLeaf[data-status="closed"] .dshSplitWs_goalLeafText{color:#7c8a99}',
+      '.dshSplitWs_goalStatus[data-status="settled"]::before{content:"";position:absolute;left:50%;top:50%;width:5.5px;height:1.4px;border-radius:1px;background:#1a1426;transform:translate(-50%,-50%)}',
+      '.dshSplitWs_goalLeaf[data-status="settled"] .dshSplitWs_goalLeafText{color:#d9c9ff}',
+      '.dshSplitWs_goalLeafDone{color:var(--sw-muted,#7c98b3);text-decoration:line-through;text-decoration-color:rgba(124,152,179,.5)}',
+
+      /* 新增入口：虚线，和真实节点区分。 */
+      '.dshSplitWs_goalAddLeaf{margin:3px 0 2px;padding:3px 7px;border:.5px dashed var(--sw-line,rgba(94,231,255,.22));border-radius:5px;background:transparent;color:var(--sw-muted,#7c98b3);font:inherit;font-size:11px;line-height:1.4;cursor:pointer;text-align:left}',
+      '.dshSplitWs_goalAddLeaf:hover{color:#dff4ff;border-color:rgba(94,231,255,.45)}',
+      '.dshSplitWs_goalAddPhase{flex:none;margin-top:4px;padding:5px 8px;border:.5px dashed var(--sw-line,rgba(94,231,255,.25));border-radius:7px;background:transparent;color:var(--sw-muted,#7c98b3);font:inherit;font-size:11.5px;cursor:pointer;text-align:center}',
+      '.dshSplitWs_goalAddPhase:hover{color:#dff4ff;border-color:rgba(94,231,255,.5)}',
+
+      /* 删除确认：贴在待删项下方，不弹系统框。 */
+      '.dshSplitWs_goalConfirm{display:flex;flex-direction:column;gap:5px;margin:2px 0 4px 20px;padding:6px 8px;border:.5px solid rgba(255,140,140,.4);border-radius:7px;background:rgba(60,20,24,.5)}',
+      '.dshSplitWs_goalConfirmText{font-size:11px;line-height:1.4;color:#ffd9d9;overflow-wrap:anywhere}',
+      '.dshSplitWs_goalConfirmActions{display:flex;gap:6px}',
+      '.dshSplitWs_goalConfirmYes,.dshSplitWs_goalConfirmNo{flex:1 1 auto;padding:3px 8px;border-radius:5px;font:inherit;font-size:11px;cursor:pointer}',
+      '.dshSplitWs_goalConfirmYes{border:.5px solid rgba(255,140,140,.5);background:rgba(255,120,120,.16);color:#ffd9d9}',
+      '.dshSplitWs_goalConfirmNo{border:.5px solid var(--sw-line,rgba(94,231,255,.22));background:transparent;color:var(--sw-muted,#7c98b3)}',
+      /* 阶段卡片：和总目标同一套卡片语言，但强调色更弱，避免抢走总目标。 */
+      /*
+       * 阶段卡片左右和总目标同宽（这样右侧「+」能对齐），层级感靠
+       * `padding-left` 加一条内缩的暖色竖线表达。
+       */
+      '.dshSplitWs_goalPhaseCard{position:relative;margin-left:12px;border:.5px solid rgba(255,184,119,.22);border-radius:9px;background:rgba(255,184,119,.05);padding:7px 8px 7px 12px;gap:5px}',
+      '.dshSplitWs_goalPhaseCard[data-open="true"]::before{background:#ffb877}',
+      '.dshSplitWs_goalPhaseCardOpen{border-color:rgba(255,184,119,.42);background:rgba(255,184,119,.10)}',
+      '.dshSplitWs_goalPhaseHead{display:flex;align-items:center;gap:5px}',
+      '.dshSplitWs_goalPhaseTitle{color:#ffd9b0;font-size:15px;font-weight:500}',
+      '.dshSplitWs_goalPhaseTitle:hover{color:#ffe8cc}',
+      /* 负责人行：一行小字 + 紧凑下拉，和正文同缩进。 */
+      '.dshSplitWs_goalOwnerRow{display:flex;align-items:center;gap:6px;min-width:0;margin-top:1px}',
+      '.dshSplitWs_goalOwnerLabel{flex:none;font-size:10.5px;line-height:16px;color:var(--sw-muted,#7c98b3)}',
+      '.dshSplitWs_goalOwnerSelect{flex:1 1 auto;min-width:0;padding:2px 6px;border:.5px solid rgba(255,184,119,.22);border-radius:5px;background:rgba(10,18,30,.7);color:#e0cbb4;font:inherit;font-size:10.5px;line-height:1.4;cursor:pointer;outline:none;color-scheme:dark;transition:border-color .12s ease}',
+      '.dshSplitWs_goalOwnerSelect:hover{border-color:rgba(255,184,119,.5)}',
+      '.dshSplitWs_goalOwnerSelect option{background:#101923;color:#e0cbb4}',
+
+      /* 大编辑弹框：居中、半透明遮罩，内容区用多行 textarea。 */
+      '.dshSplitWs_goalEditorMask{position:fixed;z-index:2147483100;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(4,8,14,.62);backdrop-filter:blur(2px)}',
+      '.dshSplitWs_goalEditor{display:flex;flex-direction:column;gap:12px;width:min(1180px,calc(100vw - 48px));height:min(86vh,860px);padding:18px;border-radius:12px;border:1px solid rgba(94,231,255,.28);background:#101923;box-shadow:0 24px 64px rgba(0,0,0,.5)}',
+      '.dshSplitWs_goalEditorTitle{flex:none;font-size:13px;font-weight:600;color:#dff4ff}',
+      '.dshSplitWs_goalEditorInput{flex:1 1 auto;min-height:320px;font-size:13.5px;width:100%;box-sizing:border-box;resize:vertical;padding:10px 12px;border:1px solid var(--sw-line,rgba(94,231,255,.25));border-radius:8px;background:rgba(6,12,20,.75);color:#eaf6ff;font:inherit;font-size:13px;line-height:1.6;outline:none}',
+      '.dshSplitWs_goalEditorInput:focus{border-color:rgba(94,231,255,.55);box-shadow:0 0 0 2px rgba(94,231,255,.12)}',
+      '.dshSplitWs_goalEditorActions{flex:none;display:flex;align-items:center;gap:8px}',
+      '.dshSplitWs_goalEditorHint{flex:1 1 auto;min-width:0;font-size:10.5px;color:var(--sw-muted,#7c98b3)}',
+      '.dshSplitWs_goalEditorCancel,.dshSplitWs_goalEditorSave{padding:5px 14px;border-radius:7px;font:inherit;font-size:12px;cursor:pointer}',
+      '.dshSplitWs_goalEditorCancel{border:.5px solid var(--sw-line,rgba(94,231,255,.28));background:transparent;color:var(--sw-muted,#7c98b3)}',
+      '.dshSplitWs_goalEditorCancel:hover{color:#dff4ff}',
+      '.dshSplitWs_goalEditorSave{border:.5px solid rgba(94,231,255,.55);background:rgba(94,231,255,.16);color:#dff4ff}',
+      '.dshSplitWs_goalEditorSave:hover{background:rgba(94,231,255,.26)}',
+      /* 目标正文的 Markdown 渲染：紧凑排版，不引入文档级留白。 */
+      '.dshSplitWs_goalMd{display:flex;flex-direction:column;gap:5px}',
+      '.dshSplitWs_mdParagraph{margin:0;line-height:1.6;overflow-wrap:anywhere}',
+      '.dshSplitWs_mdHeading{font-weight:600;line-height:1.4;color:#eaf6ff;overflow-wrap:anywhere}',
+      '.dshSplitWs_mdHeading[data-level="1"]{font-size:14px}',
+      '.dshSplitWs_mdHeading[data-level="2"]{font-size:13.5px}',
+      '.dshSplitWs_mdHeading[data-level="3"],.dshSplitWs_mdHeading[data-level="4"]{font-size:13px}',
+      '.dshSplitWs_mdList{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px;line-height:1.55}',
+      '.dshSplitWs_mdQuote{margin:0;padding:2px 0 2px 10px;border-left:2px solid rgba(94,231,255,.35);color:#c3d6e6}',
+      '.dshSplitWs_mdPre{margin:0;padding:8px 10px;border-radius:6px;background:rgba(6,12,20,.7);border:.5px solid var(--sw-line,rgba(94,231,255,.18));overflow-x:auto;font-size:11.5px;line-height:1.5}',
+      '.dshSplitWs_mdCode{padding:1px 4px;border-radius:4px;background:rgba(94,231,255,.12);color:#bfe9ff;font-size:.94em}',
+      '.dshSplitWs_mdLink{color:var(--sw-neon,#5ee7ff);text-decoration:none}',
+      '.dshSplitWs_mdLink:hover{text-decoration:underline}',
+      '.dshSplitWs_mdHr{margin:2px 0;border:0;border-top:.5px solid var(--sw-line,rgba(94,231,255,.18))}',
+      '.dshSplitWs_goalPhaseBody{padding:4px 2px 6px;font-size:12px;line-height:1.55;color:#cfe4f5;border-bottom:.5px dashed rgba(94,231,255,.14);margin-bottom:4px}',
       '.dshSplitWs_railError{font-size:10.5px;line-height:1.5;color:var(--dsw-alias-state-error-primary);padding:0 2px 4px}',
       '.dshSplitWs_railEmpty{font-size:11px;line-height:1.6;color:var(--sw-muted,#7c98b3);padding:6px 4px}',
-      '.dshSplitWs_railList{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));align-content:start;gap:12px 8px;overflow-y:auto;padding:4px 4px 8px}',
+      '.dshSplitWs_railList{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));align-content:start;gap:12px 8px;overflow-y:auto;padding:4px 4px 8px}',
       /*
        * 便签本体：纸色渐变 + 胶带 + 折角 + 轻微旋转。
        * 旋转角由 --tilt 提供（每个索引一个固定角度），悬停时扶正并抬起。
@@ -1488,6 +1655,74 @@ window.__ModuleLoader__.load({
       graphCardDelete: 'dshSplitWs_graphCardDelete',
       graphPort: 'dshSplitWs_graphPort',
       graphEmpty: 'dshSplitWs_graphEmpty',
+      goalAddLeaf: 'dshSplitWs_goalAddLeaf',
+      goalAddPhase: 'dshSplitWs_goalAddPhase',
+      goalChildren: 'dshSplitWs_goalChildren',
+      goalConfirm: 'dshSplitWs_goalConfirm',
+      goalConfirmActions: 'dshSplitWs_goalConfirmActions',
+      goalConfirmNo: 'dshSplitWs_goalConfirmNo',
+      goalPhaseCard: 'dshSplitWs_goalPhaseCard',
+      goalPhaseCardOpen: 'dshSplitWs_goalPhaseCardOpen',
+      goalPhaseHead: 'dshSplitWs_goalPhaseHead',
+      goalPhaseTitle: 'dshSplitWs_goalPhaseTitle',
+      goalOwnerRow: 'dshSplitWs_goalOwnerRow',
+      goalOwnerLabel: 'dshSplitWs_goalOwnerLabel',
+      goalOwnerSelect: 'dshSplitWs_goalOwnerSelect',
+      goalEditorMask: 'dshSplitWs_goalEditorMask',
+      goalEditor: 'dshSplitWs_goalEditor',
+      goalEditorTitle: 'dshSplitWs_goalEditorTitle',
+      goalEditorInput: 'dshSplitWs_goalEditorInput',
+      goalEditorBody: 'dshSplitWs_goalEditorBody',
+      goalEditorPreview: 'dshSplitWs_goalEditorPreview',
+      goalEditorActions: 'dshSplitWs_goalEditorActions',
+      goalEditorHint: 'dshSplitWs_goalEditorHint',
+      goalEditorCancel: 'dshSplitWs_goalEditorCancel',
+      goalEditorSave: 'dshSplitWs_goalEditorSave',
+      goalMd: 'dshSplitWs_goalMd',
+      mdParagraph: 'dshSplitWs_mdParagraph',
+      mdHeading: 'dshSplitWs_mdHeading',
+      mdList: 'dshSplitWs_mdList',
+      mdQuote: 'dshSplitWs_mdQuote',
+      mdPre: 'dshSplitWs_mdPre',
+      mdCode: 'dshSplitWs_mdCode',
+      mdLink: 'dshSplitWs_mdLink',
+      mdHr: 'dshSplitWs_mdHr',
+      goalPhaseBody: 'dshSplitWs_goalPhaseBody',
+      goalOneLine: 'dshSplitWs_goalOneLine',
+      goalConfirmText: 'dshSplitWs_goalConfirmText',
+      goalConfirmYes: 'dshSplitWs_goalConfirmYes',
+      goalDelete: 'dshSplitWs_goalDelete',
+      goalEmpty: 'dshSplitWs_goalEmpty',
+      goalError: 'dshSplitWs_goalError',
+      goalHead: 'dshSplitWs_goalHead',
+      goalLeaf: 'dshSplitWs_goalLeaf',
+      goalLeafDone: 'dshSplitWs_goalLeafDone',
+      goalLeafDot: 'dshSplitWs_goalLeafDot',
+      goalLeafText: 'dshSplitWs_goalLeafText',
+      goalSeq: 'dshSplitWs_goalSeq',
+      goalStatus: 'dshSplitWs_goalStatus',
+      goalNode: 'dshSplitWs_goalNode',
+      goalNodeCount: 'dshSplitWs_goalNodeCount',
+      goalNodeDot: 'dshSplitWs_goalNodeDot',
+      goalNodeText: 'dshSplitWs_goalNodeText',
+      goalPlaceholder: 'dshSplitWs_goalPlaceholder',
+      goalTitle: 'dshSplitWs_goalTitle',
+      goalWsSelect: 'dshSplitWs_goalWsSelect',
+      goalTotal: 'dshSplitWs_goalTotal',
+      goalTotalLabel: 'dshSplitWs_goalTotalLabel',
+      goalTotalRow: 'dshSplitWs_goalTotalRow',
+      goalAddInline: 'dshSplitWs_goalAddInline',
+      goalCardHead: 'dshSplitWs_goalCardHead',
+      goalActionSlot: 'dshSplitWs_goalActionSlot',
+      goalCardLabel: 'dshSplitWs_goalCardLabel',
+      goalPhaseLabel: 'dshSplitWs_goalPhaseLabel',
+      goalAddWarm: 'dshSplitWs_goalAddWarm',
+      goalTotalText: 'dshSplitWs_goalTotalText',
+      goalTree: 'dshSplitWs_goalTree',
+      goalTreeEmpty: 'dshSplitWs_goalTreeEmpty',
+      goalTwisty: 'dshSplitWs_goalTwisty',
+      goalWall: 'dshSplitWs_goalWall',
+
     };
 
     /** 把若干 class 名拼成一个字符串，自动丢掉空值。 */

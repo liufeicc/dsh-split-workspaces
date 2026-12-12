@@ -23,8 +23,10 @@ window.__ModuleLoader__.load({
     function useRailResize() {
       /**
        * 右侧栏是否折叠。只活在客户端：它和浮窗一样是临时视图偏好，不写进布局文件。
+       *
+       * 默认收起：右栏占 620px，一进来就展开会把画布挤窄；用户点图标才展开。
        */
-      const [railCollapsed, setRailCollapsed] = useState(false);
+      const [railCollapsed, setRailCollapsed] = useState(true);
       /**
        * 右侧栏宽度（像素）。用户可以拖动左边缘调整；范围夹在 240~620 之间，
        * 记在 localStorage 里，刷新后保持。
@@ -92,14 +94,14 @@ window.__ModuleLoader__.load({
      * @param deps.railResizing / deps.railCollapsed / deps.railWidth - 当前视图状态。
      * @param deps.beginRailResize - 开始拖动宽度。
      * @param deps.setRailCollapsed - 折叠开关。
-     * @param deps.actions / deps.t / deps.cards / deps.live - 传给 GraphRail 的数据。
+     * @param deps.actions / deps.t / deps.workspaceId / deps.goalWall - 传给 GraphRail 的数据。
      * @param deps.css / deps.cx - class 名。
      * @returns 右侧栏元素，或 `null`（没有 GraphRail 组件时）。
      */
     function renderRailFrame(deps) {
       const {
         rail, railResizing, railCollapsed, railWidth, beginRailResize,
-        actions, t, cards, live, setRailCollapsed, css, cx,
+        actions, t, workspaceId, goalWall, markdown, workspaceOptions, workspaceSessions, setRailCollapsed, css, cx,
       } = deps;
       /*
        * 组件类型判断要同时接受「函数」和「React 组件对象」。
@@ -114,11 +116,9 @@ window.__ModuleLoader__.load({
         ? h('div', {
             key: 'rail-wrap',
             className: cx(css.railWrap, railResizing ? css.railResizing : null),
-            style: railCollapsed ? { width: '24px' } : { width: railWidth + 'px' },
+            style: railCollapsed ? { width: '42px' } : { width: railWidth + 'px' },
           },
-            /*
-             * 拖动条只有展开时才有意义：折叠后整栏只有一个「›」按钮。
-             */
+            /* 拖动条只有展开时才有意义：折叠后整栏只有一条图标栏。 */
             railCollapsed ? null : h('div', {
               key: 'rail-resize',
               className: css.railResize,
@@ -131,8 +131,13 @@ window.__ModuleLoader__.load({
               key: 'rail',
               actions,
               t,
-              cards,
-              live,
+              workspaceId,
+              goalWall,
+              markdown,
+              workspaceOptions,
+              workspaceSessions,
+              css,
+              cx,
               collapsed: railCollapsed,
               onToggle: () => setRailCollapsed((value) => !value),
             }))

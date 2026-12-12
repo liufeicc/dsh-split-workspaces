@@ -219,11 +219,28 @@ window.__ModuleLoader__.load({
     /**
      * 右侧栏：便签墙 + 活动流。
      *
-     * @param props - `{ actions, t, collapsed, onToggle }`。
+     * @param props - `{ actions, t, collapsed, onToggle, workspaceId, goalWall, css, cx }`。
      * @returns 元素。
      */
+    /**
+     * 判断一个值是不是可渲染的组件。
+     *
+     * `React.memo()` 返回的是带 `$$typeof` 的**对象**而不是函数；只判断
+     * `typeof === 'function'` 会把加过 memo 的组件当成缺失，渲染成空的兜底。
+     * 右侧栏和目标墙都踩过这个坑，所以统一从这里判断。
+     *
+     * @param value - 待判断的值。
+     * @returns 是否可以作为组件渲染。
+     */
+    function isComponent(value) {
+      if (typeof value === 'function') return true;
+      return value !== null && typeof value === 'object' && value.$$typeof !== undefined;
+    }
+
     const GraphRail = memo(function GraphRail(props) {
-      const { actions, t, collapsed, onToggle, cards, live } = props;
+      const { actions, t, collapsed, onToggle, workspaceId, goalWall, css, cx } = props;
+      /** 右侧栏当前页签：便签 / 目标墙。两个页签各占整条右栏。 */
+      const [tab, setTab] = useState('goals');
       const [notes, setNotes] = useState(null);
       const [failure, setFailure] = useState('');
       const [drafting, setDrafting] = useState(false);
@@ -238,17 +255,6 @@ window.__ModuleLoader__.load({
        */
       /** 便签筛选：空串表示全部。 */
       const [noteFilter, setNoteFilter] = useState('');
-      const [notesRatio, setNotesRatio] = useState(() => {
-        try {
-          const raw = Number(window.localStorage?.getItem('dsh.splitWorkspaces.railNotesRatio'));
-          return Number.isFinite(raw) && raw >= 0.15 && raw <= 0.85 ? raw : 0.5;
-        } catch {
-          return 0.5;
-        }
-      });
-      const notesRatioRef = useRef(notesRatio);
-      notesRatioRef.current = notesRatio;
-      const [splitting, setSplitting] = useState(false);
       const railRef = useRef(null);
 
       /* 便签：挂载时读一次。 */
@@ -279,41 +285,6 @@ window.__ModuleLoader__.load({
         if (node !== null && node !== undefined) node.focus();
       }, [drafting]);
 
-      /** 上下拖动两栏之间的分隔条，改便签区高度（存比例）。 */
-      const beginSplit = useCallback((event) => {
-        if (event.button !== undefined && event.button !== 0) return;
-        event.preventDefault();
-        event.stopPropagation();
-        const box = railRef.current;
-        const total = box === null || box === undefined ? 0 : box.getBoundingClientRect().height;
-        if (!(total > 0)) return;
-        const startY = event.clientY;
-        const startRatio = notesRatioRef.current;
-        setSplitting(true);
-        document.body.style.cursor = 'row-resize';
-        document.body.style.userSelect = 'none';
-        const move = (moveEvent) => {
-          const next = Math.min(0.85, Math.max(0.15, startRatio + (moveEvent.clientY - startY) / total));
-          setNotesRatio(next);
-        };
-        const up = () => {
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', up);
-          window.removeEventListener('pointercancel', up);
-          setSplitting(false);
-          document.body.style.cursor = '';
-          document.body.style.userSelect = '';
-          try {
-            window.localStorage?.setItem('dsh.splitWorkspaces.railNotesRatio', String(notesRatioRef.current));
-          } catch {
-            /* 隐私模式下写不进去，忽略 */
-          }
-        };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', up);
-        window.addEventListener('pointercancel', up);
-      }, []);
-
       const create = async () => {
         const text = draft.trim();
         if (busy || text === '') return;
@@ -340,23 +311,93 @@ window.__ModuleLoader__.load({
         ? actions.titleOf(sessionId)
         : sessionId), [actions]);
 
+      /*
+       * 收起态：只留一条窄图标栏（IDEA 右侧工具窗的做法）。
+       * 点哪个图标就展开并切到那一页，不必先展开再切换。
+       */
+      /**
+       * 点一个图标：切到那一页；如果点的正是当前页且已经展开，就收起。
+       *
+       * IDEA 右侧工具窗就是这个语义 —— 不再需要单独的「收起」箭头按钮，
+       * 图标本身就是开关。
+       *
+       * @param next - 目标页签。
+       */
+      const pickTab = (next) => {
+        if (next === tab && collapsed !== true) {
+          onToggle();
+          return;
+        }
+        setTab(next);
+        if (collapsed === true) onToggle();
+      };
+
+      /*
+       * 图标栏：展开和收起都常驻在右栏最左侧。
+       * 抽成变量而不是重复两段 JSX，两条分支用完全一致的状态与点击语义。
+       */
+      /*
+       * 图标栏，自上而下：目标墙、便签。
+       * 目标墙放第一位，因为它是这个工作区当前要做什么，比随手记的便签更常用。
+       */
+      const iconBar = h('div', { key: 'icons', className: 'dshSplitWs_railIcons' },
+        h('button', {
+          key: 'goals',
+          type: 'button',
+          className: 'dshSplitWs_railIcon',
+          'data-active': tab === 'goals' ? 'true' : undefined,
+          title: t('graph.goals.title'),
+          'aria-label': t('graph.goals.title'),
+          onClick: () => pickTab('goals'),
+        }, '🎯'),
+        h('button', {
+          key: 'notes',
+          type: 'button',
+          className: 'dshSplitWs_railIcon',
+          'data-active': tab === 'notes' ? 'true' : undefined,
+          title: t('graph.rail.notesTitle'),
+          'aria-label': t('graph.rail.notesTitle'),
+          onClick: () => pickTab('notes'),
+        }, '🗒'));
+
+      /*
+       * 收起态：复用同一个 `rail` 外壳，只额外挂一个收窄类。
+       *
+       * 不能换成另一套容器：那会多一层 padding / 边框 / align-items，图标在
+       * 展开和收起之间会左右偏一两个像素。共用外壳后两种状态结构完全同构。
+       */
       if (collapsed === true) {
-        return h('div', { key: 'rail', className: 'dshSplitWs_railCollapsed' },
-          h('button', {
-            type: 'button',
-            className: 'dshSplitWs_railExpand',
-            title: t('graph.rail.expand'),
-            'aria-label': t('graph.rail.expand'),
-            onClick: onToggle,
-          }, '‹'));
+        return h('aside', {
+          key: 'rail',
+          className: 'dshSplitWs_rail dshSplitWs_railCollapsed',
+        }, iconBar);
       }
 
       return h('aside', { key: 'rail', ref: railRef, className: 'dshSplitWs_rail' },
-        h('div', {
-          key: 'notes',
-          className: 'dshSplitWs_railSection dshSplitWs_railNotes',
-          style: { flex: '0 0 ' + String(Math.round(notesRatio * 100)) + '%' },
-        },
+        iconBar,
+        h('div', { key: 'panel', className: 'dshSplitWs_railPanel' },
+        /*
+         * 目标墙组件可能因为代码块加载失败而缺席：这时给一行说明，
+         * 而不是渲染 `undefined` 让整条右栏崩掉。
+         */
+        tab === 'goals'
+          ? (isComponent(goalWall)
+              ? h(goalWall, {
+                key: 'goals',
+                actions,
+                workspaceId,
+                workspaceOptions: props.workspaceOptions,
+                workspaceSessions: props.workspaceSessions,
+                t,
+                css,
+                cx,
+                md: props.markdown,
+              })
+              : h('div', { key: 'goals-missing', className: 'dshSplitWs_railEmpty' }, t('graph.goals.loadFailed')))
+          : h('div', {
+              key: 'notes',
+              className: 'dshSplitWs_railSection dshSplitWs_railNotes',
+            },
           h('div', { key: 'head', className: 'dshSplitWs_railHead' },
             h('span', { key: 'title', className: 'dshSplitWs_railTitle' }, t('graph.rail.notesTitle')),
             /*
@@ -400,15 +441,7 @@ window.__ModuleLoader__.load({
               className: 'dshSplitWs_railAdd',
               disabled: busy,
               onClick: () => setDrafting(true),
-            }, t('graph.rail.noteAdd')),
-            h('button', {
-              key: 'fold',
-              type: 'button',
-              className: 'dshSplitWs_railFoldBtn',
-              title: t('graph.rail.collapse'),
-              'aria-label': t('graph.rail.collapse'),
-              onClick: onToggle,
-            }, '›')),
+            }, t('graph.rail.noteAdd'))),
           failure === '' ? null : h('div', { key: 'fail', className: 'dshSplitWs_railError' }, failure),
           drafting
             ? h('div', { key: 'draft', className: 'dshSplitWs_railSticky', 'data-color': 'yellow', 'data-editing': 'true' },
@@ -457,22 +490,7 @@ window.__ModuleLoader__.load({
                     onUpdated: (next) => setNotes((current) => (current ?? []).map((item) => (item.id === next.id ? next : item))),
                     onDeleted: (id) => setNotes((current) => (current ?? []).filter((item) => item.id !== id)),
                   })))),
-        /* 上下分栏的分隔条：拖动改高度；拖到 15%/85% 就停住。 */
-        h('div', {
-          key: 'split',
-          className: splitting ? 'dshSplitWs_railSplit dshSplitWs_railSplitActive' : 'dshSplitWs_railSplit',
-          role: 'separator',
-          'aria-orientation': 'horizontal',
-          title: t('graph.rail.dragHeight'),
-          onPointerDown: beginSplit,
-        }),
-        /*
-         * 下栏只渲染实时面板：卡片条 + 输入/回答。
-         * 用户明确不要活动流列表，没有活跃会话时由实时面板自己给一行说明。
-         */
-        typeof live === 'function'
-          ? h(live, { key: 'live', actions, cards: cards ?? [], t })
-          : h('div', { key: 'live-missing', className: 'dshSplitWs_railEmpty' }, t('graph.live.empty')));
+        ));
     });
 
     return { GraphRail, filterNotes, NOTE_COLORS, NOTE_MAX_CHARS };

@@ -22,7 +22,7 @@ import { loadLayoutFile, saveLayoutFile } from './host.layout.js';
 import { loadTargets, saveTargets } from './host.targets.js';
 import { appendActivity, loadActivity, saveActivity } from './host.activity.js';
 import { addNote, loadNotes, removeNote, saveNotes, updateNote } from './host.notes.js';
-import { readCardStates, readSessionContent } from './host.states.js';
+import { loadGoalWall } from './host.goalwall.js';
 import { WORK_NOTE_MAX_CHARS, loadWorkNotes, saveWorkNotes } from './host.worknotes.js';
 import { classifyGoal } from './host.goal-state.js';
 import * as relationState from './host.service.relations.js';
@@ -30,6 +30,7 @@ import * as layoutState from './host.service.layout.js';
 import * as targetState from './host.service.targets.js';
 import * as activityState from './host.service.activity.js';
 import * as notesState from './host.service.notes.js';
+import * as goalWallState from './host.service.goalwall.js';
 import * as reviewState from './host.service.reviews.js';
 import * as workNoteState from './host.service.worknotes.js';
 
@@ -133,6 +134,8 @@ export class PaneDispatchService {
     this.workNotes = loadWorkNotes();
     /** 便签墙（所有工作区共享）：`[{ id, text, color, createdAt, updatedAt }]`。 */
     this.notes = loadNotes();
+    /** 目标墙：`workspaceId → { total, phases }`。 */
+    this.goalWall = new Map(Object.entries(loadGoalWall()));
     /** 活动流：内存 seq/事件，落盘只留最近 50 条。 */
     this.activity = loadActivity();
     /**
@@ -361,33 +364,26 @@ export class PaneDispatchService {
     return activityState.readActivity(this, request);
   }
 
-  /**
-   * 卡片条要的轻量状态：谁在跑、什么阶段、surface 到哪个节点。
-   *
-   * @param request - `{ sessionIds: string[] }`。
-   * @returns `{ ok: true, cards }`。
-   */
-  readCardStates(request) {
-    return readCardStates(this.ctx, request);
-  }
-
-  /**
-   * 某个会话最近一次的输入与回答（大文本，按需取）。
-   *
-   * @param request - `{ sessionId }`。
-   * @returns `{ ok: true, content }`。
-   */
-  readSessionContent(request) {
-    return readSessionContent(this.ctx, request);
-  }
-
-  /**
-   * 读便签墙。
-   *
-   * @returns `{ ok: true, notes }`。
-   */
+  /** 读便签墙。 */
   listNotes() {
     return notesState.listNotes(this);
+  }
+
+  /* 目标墙的四个门面方法：实现都在 `host.service.goalwall.js`，这里只转发。 */
+  readGoalWall() {
+    return goalWallState.readGoalWall(this);
+  }
+
+  writeGoalWall(request) {
+    return goalWallState.writeGoalWall(this, request);
+  }
+
+  addGoalPhase(request) {
+    return goalWallState.addPhase(this, request);
+  }
+
+  addGoalTask(request) {
+    return goalWallState.addTask(this, request);
   }
 
   /**
@@ -795,6 +791,7 @@ export class PaneDispatchService {
     this.reviews.clear();
     this.workNotes.clear();
     this.notes = [];
+    this.goalWall.clear();
     this.activity = { seq: this.activity.seq, events: [] };
   }
 }

@@ -757,20 +757,20 @@ window.__ModuleLoader__.load({
                 : null),
             diagnostic === undefined ? null : h('div', { key: 'diag', className: css.graphDiagnostic }, diagnostic)),
           /*
-           * 右侧栏：便签墙（上）+ 活动流（下）。作为画布的兄弟节点固定宽度，
-           * 画布自己 `flex:1` 收窄，不需要重算布局。
+           * 右侧栏：便签墙 / 目标墙两个页签，固定宽度。
            */
           renderRailFrame({
             rail, railResizing, railCollapsed, railWidth, beginRailResize,
-            actions, t, cards: cardList, live: props.live, setRailCollapsed, css, cx,
+            actions, t, workspaceId: props.workspaceId, goalWall: props.goalWall,
+            markdown: props.markdown, workspaceOptions: props.workspaceOptions,
+            workspaceSessions: props.workspaceSessions,
+            setRailCollapsed, css, cx,
           }),
           /*
            * 改名弹层挂在 `graphBody` 之内、画布之外：它能盖住左侧选择器与画布，
            * 又不会跑到面板外面去（`graphWrap` 就是这块面板的边界）。
            */
-          renameTarget === null
-            ? null
-            : h(GraphRenameDialog, {
+          renameTarget === null ? null : h(GraphRenameDialog, {
                 key: 'rename',
                 request: renameTarget,
                 onSubmit: actions.renameSession,

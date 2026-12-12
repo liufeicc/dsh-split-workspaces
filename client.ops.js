@@ -234,6 +234,38 @@ window.__ModuleLoader__.load({
        * 视图层每渲染一次都调它也没关系（没变化就一个请求都不发）。
        */
       const graphActions = {
+        /*
+         * 目标墙：按工作区读写三级目标树。统一走 `dispatchSync.call`，
+         * 复用同一套等待与 `{ ok, value }` 归一化，避免另起一套重试参数。
+         */
+        loadGoalWall: async (workspaceId) => {
+          const result = await dispatchSync.call('readGoalWall');
+          /*
+           * 临时诊断：目标墙读不到时先看这一行 —— 区分「远程服务没挂上」
+           * （reason: notMounted）和「服务返回了失败」。
+           */
+          console.warn('[split-workspaces] loadGoalWall:', JSON.stringify(result), 'ws=', workspaceId);
+          if (result.ok !== true) return result;
+          const all = result.value?.workspaces;
+          if (all === null || typeof all !== 'object' || Array.isArray(all)) return { ok: true, tree: undefined };
+          return { ok: true, tree: all[workspaceId] };
+        },
+        saveGoalWall: async (workspaceId, tree) => {
+          const result = await dispatchSync.call('writeGoalWall', {
+            workspaceId,
+            total: tree?.total,
+            phases: tree?.phases,
+          });
+          return result.ok === true ? { ok: true, tree: result.value?.tree } : result;
+        },
+        addGoalPhase: async (workspaceId, text) => {
+          const result = await dispatchSync.call('addGoalPhase', { workspaceId, text });
+          return result.ok === true ? { ok: true, tree: result.value?.tree } : result;
+        },
+        addGoalTask: async (workspaceId, phaseId, text) => {
+          const result = await dispatchSync.call('addGoalTask', { workspaceId, phaseId, text });
+          return result.ok === true ? { ok: true, tree: result.value?.tree } : result;
+        },
         addEdge: (from, to) => graphStore.addEdge(from, to),
         removeEdge: (from, to) => graphStore.removeEdge(from, to),
         setNote: (from, to, note) => graphStore.setNote(from, to, note),
@@ -338,9 +370,6 @@ window.__ModuleLoader__.load({
         updateNote: (id, patch) => dispatchSync.updateNote(id, patch),
         removeNote: (id) => dispatchSync.removeNote(id),
         readActivity: (since) => dispatchSync.readActivity(since),
-        /* 实时面板：卡片条状态与选中会话的正文。 */
-        readCardStates: (sessionIds) => dispatchSync.readCardStates(sessionIds),
-        readSessionContent: (sessionId) => dispatchSync.readSessionContent(sessionId),
       };
 
       return { loadSavedLayout, persistLayout, restorePersistedLayout, paneActions, graphActions };

@@ -61,13 +61,12 @@ window.__ModuleLoader__.load({
      * @param deps.save - 保存 hook。
      * @param deps.header - 顶部栏组件块。
      */
-    function createView({ ctx, css, cx, build, errorText, model, menu, pane, graph, graphRail, graphLive, views, fx, viewTabs, plan, keys, boot, wiring, floating, save, header, board }) {
+    function createView({ ctx, css, cx, build, errorText, model, menu, pane, graph, graphRail, views, fx, viewTabs, plan, keys, boot, wiring, floating, save, header, board }) {
       const { Popover, MenuItem } = menu;
       // 设计模式画布：只画卡片和箭头，校验与布局都在 `client.graph.model.js` 里算好。
       // 图标、选择器、弹层由入口分别装载后组装成 `graph` 对象传进来。
-      const { GraphBoard, icons: graphIcons, picker: graphPicker, dialogs: graphDialogs, railState: graphRailState, geometry: graphGeometry } = graph;
+      const { GraphBoard, GoalWall, markdown: graphMarkdown, icons: graphIcons, picker: graphPicker, dialogs: graphDialogs, railState: graphRailState, geometry: graphGeometry } = graph;
       const { GraphRail } = graphRail;
-      const { GraphLive } = graphLive;
       const { renderPanelHeader } = header.createPanelHeader({ css, cx, menu });
       // 窗格块同时给出「把光标送进某个窗格的输入框」这件事：键盘切窗格与窗格被点亮
       // 两条路用的是同一份实现，只有一份「找不到输入框 / 宿主不可编辑就放手」的守卫。
@@ -109,8 +108,7 @@ window.__ModuleLoader__.load({
         /** 目标 id 集合：决定哪些空白会话要显示成「未命名目标」。 */
         const targetIds = useMemo(() => new Set(targetState.ids), [targetState.ids]);
         /*
-         * 每个窗格内容区的背景色。`panes` 一变（加/关窗格、给窗格换会话）就重算：
-         * 颜色跟着会话走、同一屏内不重复，规则见 `client.model.js` 的 `assignPaneTints`。
+         * 每个窗格内容区的背景色：跟着会话走、同屏不重复（见 `assignPaneTints`）。
          */
         const paneTints = useMemo(() => model.assignPaneTints(panes), [panes]);
         const presetOptions = presetState.options;
@@ -152,14 +150,13 @@ window.__ModuleLoader__.load({
           return index;
         }, [items]);
 
+        const workspaceOptions = model.workspaceOptions(items);
+
 
 
 
         const openWorkspaceIds = useMemo(() => panes.map((pane) => pane.workspaceId), [panes]);
-        /*
-         * 「还没铺开的工作区」：面板顶部的「添加工作区」仍然只用这一份 —— 它是
-         * 「往棋盘上加一个工作区」，已经铺开的工作区没必要再加一次。
-         */
+        /* 「还没铺开的工作区」：面板顶部「添加工作区」用。 */
         const addable = useMemo(() => model.unopenedWorkspaces(items, openWorkspaceIds), [items, openWorkspaceIds]);
 
         /** 分屏菜单第二步的候选：未铺开的在前，已铺开的标「已打开」。 */
@@ -602,15 +599,17 @@ window.__ModuleLoader__.load({
             readWorkNote: graphActions.readWorkNote,
             saveWorkNote: graphActions.saveWorkNote,
             clearWorkNote: graphActions.clearWorkNote,
-            /* 右侧两栏：便签墙与活动流。 */
+            /* 便签墙。 */
+            /* 目标墙：按工作区读写三级目标树。 */
+            loadGoalWall: graphActions.loadGoalWall,
+            saveGoalWall: graphActions.saveGoalWall,
+            addGoalPhase: graphActions.addGoalPhase,
+            addGoalTask: graphActions.addGoalTask,
             loadNotes: graphActions.loadNotes,
             addNote: graphActions.addNote,
             updateNote: graphActions.updateNote,
             removeNote: graphActions.removeNote,
             readActivity: graphActions.readActivity,
-            /* 实时面板：卡片条状态与选中会话的正文。 */
-            readCardStates: graphActions.readCardStates,
-            readSessionContent: graphActions.readSessionContent,
             /*
              * 活动流里只有会话 id，显示成人话需要标题。优先用画布卡片上已经解析好的
              * 名字；查不到时退回 id 前 12 位，别让一行里出现完整 uuid。
@@ -662,7 +661,6 @@ window.__ModuleLoader__.load({
 
         const graphBoard = h(GraphBoard, {
           rail: GraphRail,
-          live: GraphLive,
           key: 'graph',
           icons: graphIcons,
           picker: graphPicker,
@@ -692,6 +690,8 @@ window.__ModuleLoader__.load({
           imageEditorAvailable: imageEditorState === true,
           onOpenImageEditor: openImageEditor,
           actions: graphBoardActions,
+          workspaceId: currentWorkspaceId,
+          goalWall: GoalWall, markdown: graphMarkdown, workspaceOptions, workspaceSessions,
           t,
           css,
           cx,

@@ -238,7 +238,13 @@ window.__ModuleLoader__.load({
         }
         if (service === undefined || service === null) return { ok: false, reason: 'notMounted' };
         try {
-          const result = await service[method](request);
+          /*
+           * 无参远程方法（`descriptorNoArgs` 声明 `parameters: []`）必须真的一参不传：
+           * 传 `{}` 会被网关判成 1 个实参并拒绝（readGoalWall 就踩过）。
+           */
+          const result = request === undefined
+            ? await service[method]()
+            : await service[method](request);
           if (result === undefined || result === null) return { ok: false, reason: 'notMounted' };
           if (!result.ok) {
             return { ok: false, reason: result.error === undefined || result.error === null ? method + ' failed' : result.error.message };
@@ -428,18 +434,6 @@ window.__ModuleLoader__.load({
           return queue;
         },
 
-        /**
-         * 从 Host 读回保存的布局。
-         *
-         * @returns 保存结构；没有保存过时是 null；远端还没挂上时是 undefined
-         *   （调用方可以重试，不能把 undefined 当成“没有保存”而直接清掉布局）。
-         */
-        /**
-         * 读回全部派单目标记录。
-         *
-         * @returns 目标数组；远端未挂上或读取失败时返回 undefined（调用方保留现状，
-         *   不能把 undefined 当成“没有目标”而把界面上的目标清掉）。
-         */
         async loadTargets() {
           let service;
           try {
@@ -514,24 +508,19 @@ window.__ModuleLoader__.load({
           }
         },
 
-        /**
-         * 卡片条要的轻量状态。
-         *
-         * @param sessionIds - 画布上的会话 id 数组。
-         * @returns `{ ok: true, cards }` 或 `{ ok: false, reason }`。
-         */
-        async readCardStates(sessionIds) {
-          return callDirect('readCardStates', { sessionIds });
-        },
+
 
         /**
-         * 某个会话最近一次的输入与回答。
+         * 通用远程调用：给不常驻本块的领域方法（如目标墙）复用同一套
+         * 「等服务 → 调方法 → 归一化 `{ ok, value }`」逻辑，避免每个领域
+         * 都自己再写一遍重试与错误转换。
          *
-         * @param sessionId - 会话 id。
-         * @returns `{ ok: true, content }` 或 `{ ok: false, reason }`。
+         * @param method - 远程命名空间上的方法名。
+         * @param request - 请求体；无参方法传 `{}`。
+         * @returns `{ ok: true, value }` 或 `{ ok: false, reason }`。
          */
-        async readSessionContent(sessionId) {
-          return callDirect('readSessionContent', { sessionId });
+        call(method, request) {
+          return callDirect(method, request);
         },
 
         /**

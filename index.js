@@ -97,6 +97,7 @@ import { repairLegacyWorkNoteLogs } from './host.worknotes.repair.js';
 import { notifyReviewsPending } from './host.review-notify.js';
 import { PaneDispatchService } from './host.service.js';
 import { createConsultTool, createDispatchTool, createReportTool } from './host.tool.js';
+import { createGoalWallTool } from './host.tool.goalwall.js';
 import { createControlTool } from './host.tool.control.js';
 
 /** 本行的 Loader row id 与插件名（必须与 cordis.patch.yml 里那一行一致）。 */
@@ -270,8 +271,9 @@ export function apply(ctx) {
           disposers.push(agent.ctx.tools.register(createReportTool(service, agentId)));
           disposers.push(agent.ctx.tools.register(createConsultTool(service, agentId)));
           disposers.push(agent.ctx.tools.register(createControlTool(service, agentId)));
+          disposers.push(agent.ctx.tools.register(createGoalWallTool(service, agentId)));
         } catch (reason) {
-          // 四个工具要么都注册，要么都不留：只留半个作用域会让 A 看到不完整的工具面。
+          // 工具要么都注册，要么都不留：只留半个作用域会让 A 看到不完整的工具面。
           for (const dispose of disposers) {
             try {
               dispose();
@@ -397,6 +399,7 @@ export function apply(ctx) {
     }));
 
     const unregister = ctx.tools.register(createDispatchTool(service));
+    const unregisterGoalWall = ctx.tools.register(createGoalWallTool(service, undefined));
 
     // 本行可能晚于会话加载（热重载、插件晚装），对已有活会话补挂一次。
     for (const agent of agents === undefined || typeof agents.list !== 'function' ? [] : agents.list()) {
@@ -419,10 +422,12 @@ export function apply(ctx) {
         }
       }
       scoped.clear();
-      try {
-        unregister();
-      } catch {
-        /* 卸载失败不该阻断后续清理 */
+      for (const off of [unregister, unregisterGoalWall]) {
+        try {
+          off();
+        } catch {
+          /* 卸载失败不该阻断后续清理 */
+        }
       }
       service.clear();
     };
@@ -462,6 +467,7 @@ export {
   explainNoTarget,
   reportDescription,
 } from './host.tool.js';
+export { GOAL_WALL_TOOL_NAME, createGoalWallTool } from './host.tool.goalwall.js';
 export { runConsult, runConsults } from './host.consult.js';
 export { runReport, runReports } from './host.report.js';
 export { notifyReviewsPending, reviewReminderText } from './host.review-notify.js';

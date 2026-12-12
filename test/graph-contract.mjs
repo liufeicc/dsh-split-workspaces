@@ -292,8 +292,8 @@ await settle();
 const mounted = stubForRemote.mounted ?? [];
 check('插件把 paneDispatch 命名空间挂到了远端网关上', mounted.length === 1 && mounted[0].package === '@local/dsh-split-workspaces', JSON.stringify(mounted.map((item) => item.package)));
 const descriptors = mounted.length === 0 ? [] : mounted[0].descriptors;
-check('命名空间暴露绑定、视觉、卡片状态、目标记录、工作说明、便签、活动、实时面板与布局十九个方法',
-  descriptors.map((item) => item.method).sort().join(',') === 'addNote,addTarget,list,listNotes,listTargets,pullVisual,readActivity,readCardStates,readLayout,readSessionContent,readStates,readWorkNotes,removeNote,removeTarget,removeWorkNote,set,setWorkNote,updateNote,writeLayout',
+check('命名空间暴露绑定、视觉、目标记录、目标墙、工作说明、便签、活动与布局二十一个方法',
+  descriptors.map((item) => item.method).sort().join(',') === 'addGoalPhase,addGoalTask,addNote,addTarget,list,listNotes,listTargets,pullVisual,readActivity,readGoalWall,readLayout,readStates,readWorkNotes,removeNote,removeTarget,removeWorkNote,set,setWorkNote,updateNote,writeGoalWall,writeLayout',
   descriptors.map((item) => item.method).join(','));
 check('每个输入 codec 都是 strict（网关的硬要求）', descriptors.every((item) => item.parameters.every((param) => param.codec.mode === 'strict')));
 check('每个 strict codec 都带 create() schema 工厂（注册表的硬要求）',

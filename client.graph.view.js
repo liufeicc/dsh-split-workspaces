@@ -762,7 +762,7 @@ window.__ModuleLoader__.load({
           renderRailFrame({
             rail, railResizing, railCollapsed, railWidth, beginRailResize,
             actions, t, workspaceId: props.workspaceId, goalWall: props.goalWall,
-            markdown: props.markdown, workspaceOptions: props.workspaceOptions,
+            meetingPanel: props.meetingPanel, workspaceOptions: props.workspaceOptions,
             workspaceSessions: props.workspaceSessions,
             setRailCollapsed, css, cx,
           }),

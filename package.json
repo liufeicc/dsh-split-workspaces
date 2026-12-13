@@ -100,9 +100,13 @@
     "host.service.goalwall.js",
     "client.graph.goalwall.js",
     "test/goalwall-contract.mjs",
-    "client.graph.markdown.js",
     "host.tool.goalwall.js",
-    "test/goalwall-tool-contract.mjs"
+    "test/goalwall-tool-contract.mjs",
+    "host.meeting.js",
+    "host.meeting.run.js",
+    "host.service.meeting.js",
+    "client.graph.meeting.js",
+    "test/meeting-contract.mjs"
   ],
   "dsh": {
     "bundle": {

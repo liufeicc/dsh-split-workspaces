@@ -39,6 +39,17 @@ export const REMOTE_MARKERS = Object.freeze({
     Object.freeze({ method: 'writeGoalWall', invocation: Object.freeze({ kind: 'direct' }) }),
     Object.freeze({ method: 'addGoalPhase', invocation: Object.freeze({ kind: 'direct' }) }),
     Object.freeze({ method: 'addGoalTask', invocation: Object.freeze({ kind: 'direct' }) }),
+    // 会议：多会话依次发言，发言在临时副本里进行，不污染原会话。
+    Object.freeze({ method: 'listMeetings', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'readMeeting', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'checkMeetingParticipants', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'startMeeting', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'continueMeeting', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'sayMeeting', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'setAutoContinue', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'finishMeeting', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'cancelMeeting', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'forgetMeeting', invocation: Object.freeze({ kind: 'direct' }) }),
     // 便签墙与活动流：画布右侧两栏的数据来源。
     Object.freeze({ method: 'listNotes', invocation: Object.freeze({ kind: 'direct' }) }),
     Object.freeze({ method: 'addNote', invocation: Object.freeze({ kind: 'direct' }) }),

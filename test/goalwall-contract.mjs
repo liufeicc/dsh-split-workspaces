@@ -93,8 +93,9 @@ function homedirOf() {
     total: { text: 'x'.repeat(2000) },
     phases: [{ id: 'p', text: 'y'.repeat(2000), tasks: [] }],
   });
-  check('总目标正文截断到 500 字', tree.total.text.length === 500, String(tree.total.text.length));
-  check('阶段正文截断到 500 字', tree.phases[0].text.length === 500, String(tree.phases[0].text.length));
+  /* 正文不截断：长度完全由用户决定（截断曾经把长目标砍掉一半）。 */
+  check('总目标正文不截断', tree.total.text.length === 2000, String(tree.total.text.length));
+  check('阶段正文不截断', tree.phases[0].text.length === 2000, String(tree.phases[0].text.length));
 }
 
 // ── 3. 服务方法 ─────────────────────────────────────────────────────────────
@@ -199,6 +200,36 @@ function homedirOf() {
   check('旧文件已改名留档', !existsSync(legacy));
   check('拆分后的新文件存在',
     existsSync(join(storages, 'pane_goalwall', 'ws-old-a.json')));
+}
+
+{
+  /*
+   * 正文长度不受限：早期版本用 `slice(0, 500)` 截断，用户存一段长文本再打开
+   * 发现只剩一半。这里把「写进去什么就能读回什么」钉成契约。
+   */
+  const long = 'x'.repeat(5000);
+  const markdown = [
+    '# 长目标',
+    '',
+    '这一行用来确认多行内容也完整保留。',
+    '- 要点一',
+    '- 要点二',
+    '',
+    long,
+  ].join('\n');
+
+  saveGoalWall({
+    'ws-long': {
+      total: { text: markdown },
+      phases: [{ id: 'p1', text: long, tasks: [{ id: 't1', text: long, status: 'todo' }] }],
+    },
+  });
+
+  const back = loadGoalWall()['ws-long'];
+  check('超长总目标完整读回', back?.total?.text === markdown, String(back?.total?.text?.length));
+  check('超长阶段目标完整读回', back?.phases?.[0]?.text === long, String(back?.phases?.[0]?.text?.length));
+  check('超长执行目标完整读回', back?.phases?.[0]?.tasks?.[0]?.text === long, String(back?.phases?.[0]?.tasks?.[0]?.text?.length));
+  check('多行 Markdown 不被压平', back?.total?.text?.includes('\n- 要点二') === true);
 }
 
 report();

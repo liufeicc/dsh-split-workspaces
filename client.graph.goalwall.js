@@ -136,14 +136,25 @@ window.__ModuleLoader__.load({
      * @returns React 元素。
      */
     const GoalWall = memo(function GoalWall(props) {
-      const { actions, t, css, cx, workspaceId, workspaceOptions, workspaceSessions, md } = props;
-      /* Markdown 渲染器由入口注入：块之间不能互相 require。 */
-      const renderMarkdown = typeof md?.renderMarkdown === 'function'
-        ? md.renderMarkdown
-        : (text) => [String(text ?? '')];
-      const firstLineOf = typeof md?.firstLineOf === 'function'
-        ? md.firstLineOf
-        : (text) => String(text ?? '').split('\n')[0];
+      const { actions, t, css, cx, workspaceId, workspaceOptions, workspaceSessions } = props;
+      /**
+       * 取正文的第一行，用作卡片标题。
+       *
+       * 剥掉 Markdown 标记（`#`、`**`、反引号、链接）再看：卡片是标题栏，
+       * 不是正文预览，带一堆语法符号反而看不清。原来的实现在
+       * `client.graph.markdown.js` 里，那个块随「卡片不显示正文」一起删了，
+       * 这里保留等价逻辑。
+       */
+      const firstLineOf = (text) => {
+        const line = String(text ?? '').split('\n').find((row) => row.trim() !== '') ?? '';
+        return line
+          .replace(/^#{1,4}\s+/, '')
+          .replace(/\*\*(.+?)\*\*/g, '$1')
+          .replace(/\*(.+?)\*/g, '$1')
+          .replace(/`(.+?)`/g, '$1')
+          .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+          .trim();
+      };
       /*
        * 目标墙当前显示哪个工作区。默认跟随画布所属工作区，但用户可以用
        * 头部下拉切到别的 —— 目标墙是全工作区共用的面板，不该被画布锁死。
@@ -179,9 +190,19 @@ window.__ModuleLoader__.load({
         setActiveWorkspace(workspaceId);
       }, [workspaceId]);
 
-      /** 读一次目标树。只在切换工作区时重读，且重读期间保留旧内容。 */
+      /**
+       * 读一次目标树。
+       *
+       * **切换工作区时必须先清空 tree**：否则新工作区的数据还没回来时，界面上
+       * 显示的还是上一个工作区的树，此时任何编辑都会把「新工作区 id + 旧树内容」
+       * 写回去，两个工作区的目标就串了（这个 bug 真实发生过）。
+       *
+       * 清空后 `tree === null` 会走加载态，编辑入口不存在，天然安全。
+       */
       useEffect(() => {
         let alive = true;
+        setTree(null);
+        setExpanded(new Set());
         void Promise.resolve(actionsRef.current.loadGoalWall?.(activeWorkspace))
           .then((result) => {
             if (!alive) return;
@@ -218,7 +239,12 @@ window.__ModuleLoader__.load({
         setTree(result.tree ?? next);
         setFailure('');
         return true;
-      }, [workspaceId]);
+        /*
+         * 依赖必须是 activeWorkspace 而不是 workspaceId：函数体里写的是
+         * activeWorkspace，依赖写错会让闭包一直指向切换前的旧值，
+         * 于是「切到新工作区后保存」写回的还是旧工作区。
+         */
+      }, [activeWorkspace]);
 
       /** 当前工作区可选的负责人会话。 */
       const ownerRows = workspaceSessions instanceof Map
@@ -527,13 +553,12 @@ window.__ModuleLoader__.load({
                   })
                 : null,
 
-              /* 子节点容器带左竖线，每个叶子再用 ::before 画一段横线，形成树。 */
-              /* 展开时先显示阶段正文的 Markdown 全文，再列执行目标。 */
-              open && phase.text.includes('\n')
-                ? h('div', { key: 'body', className: css.goalPhaseBody },
-                    renderMarkdown(phase.text, css))
-                : null,
-
+              /*
+               * 卡片只显示标题：正文一律不在这里展开。
+               *
+               * 目标正文可能很长（几千字的结构分析），铺在卡片里会把整棵树
+               * 挤得看不见结构；要看全文点标题进编辑弹框。
+               */
               open
                 ? h('div', { key: 'children', className: css.goalChildren },
                     phase.tasks.map((task, taskIndex) => h('div', {

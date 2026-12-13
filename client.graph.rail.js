@@ -238,7 +238,7 @@ window.__ModuleLoader__.load({
     }
 
     const GraphRail = memo(function GraphRail(props) {
-      const { actions, t, collapsed, onToggle, workspaceId, goalWall, css, cx } = props;
+      const { actions, t, collapsed, onToggle, workspaceId, goalWall, meetingPanel, css, cx } = props;
       /** 右侧栏当前页签：便签 / 目标墙。两个页签各占整条右栏。 */
       const [tab, setTab] = useState('goals');
       const [notes, setNotes] = useState(null);
@@ -351,6 +351,15 @@ window.__ModuleLoader__.load({
           onClick: () => pickTab('goals'),
         }, '🎯'),
         h('button', {
+          key: 'meeting',
+          type: 'button',
+          className: 'dshSplitWs_railIcon',
+          'data-active': tab === 'meeting' ? 'true' : undefined,
+          title: t('meeting.title'),
+          'aria-label': t('meeting.title'),
+          onClick: () => pickTab('meeting'),
+        }, '👥'),
+        h('button', {
           key: 'notes',
           type: 'button',
           className: 'dshSplitWs_railIcon',
@@ -380,7 +389,20 @@ window.__ModuleLoader__.load({
          * 目标墙组件可能因为代码块加载失败而缺席：这时给一行说明，
          * 而不是渲染 `undefined` 让整条右栏崩掉。
          */
-        tab === 'goals'
+        tab === 'meeting'
+          ? (isComponent(meetingPanel)
+              ? h(meetingPanel, {
+                  key: 'meeting',
+                  actions,
+                  workspaceId,
+                  workspaceOptions: props.workspaceOptions,
+                  workspaceSessions: props.workspaceSessions,
+                  t,
+                  css,
+                  cx,
+                })
+              : h('div', { key: 'meeting-missing', className: 'dshSplitWs_railEmpty' }, t('meeting.startFailed')))
+          : tab === 'goals'
           ? (isComponent(goalWall)
               ? h(goalWall, {
                 key: 'goals',
@@ -391,7 +413,6 @@ window.__ModuleLoader__.load({
                 t,
                 css,
                 cx,
-                md: props.markdown,
               })
               : h('div', { key: 'goals-missing', className: 'dshSplitWs_railEmpty' }, t('graph.goals.loadFailed')))
           : h('div', {

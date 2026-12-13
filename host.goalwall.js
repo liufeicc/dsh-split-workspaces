@@ -42,8 +42,14 @@ export const MAX_PHASES = 30;
 /** 单个阶段目标最多多少个执行目标。 */
 export const MAX_TASKS_PER_PHASE = 500;
 
-/** 总目标 / 阶段目标 / 执行目标的正文长度上限。 */
-export const GOAL_TEXT_MAX_CHARS = 500;
+/**
+ * 正文长度**提示**阈值。
+ *
+ * 这里刻意不是硬上限：目标是给人看的计划，写多少由用户决定 —— 早期版本用
+ * `slice(0, 500)` 截断，用户存一段长文本再打开发现只剩一半，属于数据损坏。
+ * 现在只在界面和工具回执里提示「有点长」，落盘原样保留。
+ */
+export const GOAL_TEXT_SOFT_LIMIT = 500;
 
 /** 执行目标的三种状态。 */
 /**
@@ -115,7 +121,8 @@ function baseName(path) {
  */
 function normalizeText(value) {
   if (typeof value !== 'string') return '';
-  return value.trim().slice(0, GOAL_TEXT_MAX_CHARS);
+  /* 只去首尾空白，不截断：内容长度由用户决定。 */
+  return value.trim();
 }
 
 /**

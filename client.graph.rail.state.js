@@ -101,7 +101,7 @@ window.__ModuleLoader__.load({
     function renderRailFrame(deps) {
       const {
         rail, railResizing, railCollapsed, railWidth, beginRailResize,
-        actions, t, workspaceId, goalWall, markdown, workspaceOptions, workspaceSessions, setRailCollapsed, css, cx,
+        actions, t, workspaceId, goalWall, meetingPanel, workspaceOptions, workspaceSessions, setRailCollapsed, css, cx,
       } = deps;
       /*
        * 组件类型判断要同时接受「函数」和「React 组件对象」。
@@ -133,7 +133,7 @@ window.__ModuleLoader__.load({
               t,
               workspaceId,
               goalWall,
-              markdown,
+              meetingPanel,
               workspaceOptions,
               workspaceSessions,
               css,

@@ -27,8 +27,13 @@ export const GOAL_WALL_TOOL_NAME = 'goal_wall';
 /** 一次最多处理多少条，防止模型一口气塞几百条把响应撑爆。 */
 const MAX_ITEMS = 50;
 
-/** 单条正文长度上限，与 Host 存储一致。 */
-const MAX_TEXT_CHARS = 500;
+/**
+ * 正文长度提示阈值。
+ *
+ * 不是硬上限：目标正文写多长由用户决定，这里只在回执里提醒一句
+ * 「这条有点长」，写入照常进行。
+ */
+const TEXT_SOFT_LIMIT = 500;
 
 /**
  * 把用户/模型给的「阶段定位」解析成阶段对象。
@@ -398,9 +403,12 @@ export function createGoalWallTool(service, agentId) {
             errors.push(label + '：text 不能为空');
             continue;
           }
-          if (text.length > MAX_TEXT_CHARS) {
-            errors.push(label + '：正文超过 ' + String(MAX_TEXT_CHARS) + ' 字');
-            continue;
+          if (text.length > TEXT_SOFT_LIMIT) {
+            /*
+             * 只记日志，不进 errors：正文写进去了，回执不该显示成失败。
+             * 长度由用户决定，截断才是错（早期版本干过）。
+             */
+            console.warn('[split-workspaces] 目标正文偏长（' + String(text.length) + ' 字），已照常写入');
           }
           const phase = item?.phase === undefined ? undefined : findPhase(tree, item.phase);
           if (item?.phase !== undefined && phase === undefined) {

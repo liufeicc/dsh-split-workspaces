@@ -65,7 +65,7 @@ window.__ModuleLoader__.load({
       const { Popover, MenuItem } = menu;
       // 设计模式画布：只画卡片和箭头，校验与布局都在 `client.graph.model.js` 里算好。
       // 图标、选择器、弹层由入口分别装载后组装成 `graph` 对象传进来。
-      const { GraphBoard, GoalWall, markdown: graphMarkdown, icons: graphIcons, picker: graphPicker, dialogs: graphDialogs, railState: graphRailState, geometry: graphGeometry } = graph;
+      const { GraphBoard, GoalWall, MeetingPanel, icons: graphIcons, picker: graphPicker, dialogs: graphDialogs, railState: graphRailState, geometry: graphGeometry } = graph;
       const { GraphRail } = graphRail;
       const { renderPanelHeader } = header.createPanelHeader({ css, cx, menu });
       // 窗格块同时给出「把光标送进某个窗格的输入框」这件事：键盘切窗格与窗格被点亮
@@ -602,6 +602,7 @@ window.__ModuleLoader__.load({
             /* 便签墙。 */
             /* 目标墙：按工作区读写三级目标树。 */
             loadGoalWall: graphActions.loadGoalWall,
+            ...graphActions.meetingActions,
             saveGoalWall: graphActions.saveGoalWall,
             addGoalPhase: graphActions.addGoalPhase,
             addGoalTask: graphActions.addGoalTask,
@@ -691,7 +692,7 @@ window.__ModuleLoader__.load({
           onOpenImageEditor: openImageEditor,
           actions: graphBoardActions,
           workspaceId: currentWorkspaceId,
-          goalWall: GoalWall, markdown: graphMarkdown, workspaceOptions, workspaceSessions,
+          goalWall: GoalWall, meetingPanel: MeetingPanel, workspaceOptions, workspaceSessions,
           t,
           css,
           cx,

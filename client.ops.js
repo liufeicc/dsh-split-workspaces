@@ -233,7 +233,53 @@ window.__ModuleLoader__.load({
        * `syncBindings` 直接透传给同步器：它自己做「只发变了的那些发起方」的差量，
        * 视图层每渲染一次都调它也没关系（没变化就一个请求都不发）。
        */
+      const meetingActions = {
+        listMeetings: async (workspaceId) => {
+          const result = await dispatchSync.call('listMeetings', { workspaceId, limit: 20 });
+          return result.ok === true ? { ok: true, meetings: result.value?.meetings ?? [] } : result;
+        },
+        readMeeting: async (meetingId) => {
+          const result = await dispatchSync.call('readMeeting', { meetingId });
+          return result.ok === true ? { ok: true, meeting: result.value?.meeting } : result;
+        },
+        checkMeetingParticipants: async (sessionIds) => {
+          const result = await dispatchSync.call('checkMeetingParticipants', { sessionIds });
+          return result.ok === true
+            ? { ok: true, usable: result.value?.usable ?? [], blocked: result.value?.blocked ?? [] }
+            : result;
+        },
+        startMeeting: async (request) => {
+          const result = await dispatchSync.call('startMeeting', request);
+          return result.ok === true ? { ok: true, meeting: result.value?.meeting } : result;
+        },
+        continueMeeting: async (meetingId) => {
+          const result = await dispatchSync.call('continueMeeting', { meetingId });
+          return result.ok === true ? { ok: true, meeting: result.value?.meeting } : result;
+        },
+        sayMeeting: async (meetingId, text) => {
+          const result = await dispatchSync.call('sayMeeting', { meetingId, text });
+          return result.ok === true ? { ok: true, meeting: result.value?.meeting } : result;
+        },
+        setAutoContinue: async (meetingId, autoContinue) => {
+          const result = await dispatchSync.call('setAutoContinue', { meetingId, autoContinue });
+          return result.ok === true ? { ok: true, meeting: result.value?.meeting } : result;
+        },
+        finishMeeting: async (meetingId) => {
+          const result = await dispatchSync.call('finishMeeting', { meetingId });
+          return result.ok === true ? { ok: true, meeting: result.value?.meeting } : result;
+        },
+        cancelMeeting: async (meetingId) => {
+          const result = await dispatchSync.call('cancelMeeting', { meetingId });
+          return result.ok === true ? { ok: true, meeting: result.value?.meeting } : result;
+        },
+        forgetMeeting: async (meetingId) => {
+          const result = await dispatchSync.call('forgetMeeting', { meetingId });
+          return result.ok === true ? { ok: true } : result;
+        },
+      };
+
       const graphActions = {
+        meetingActions,
         /*
          * 目标墙：按工作区读写三级目标树。统一走 `dispatchSync.call`，
          * 复用同一套等待与 `{ ok, value }` 归一化，避免另起一套重试参数。

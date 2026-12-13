@@ -31,6 +31,7 @@ import * as targetState from './host.service.targets.js';
 import * as activityState from './host.service.activity.js';
 import * as notesState from './host.service.notes.js';
 import * as goalWallState from './host.service.goalwall.js';
+import * as meetingState from './host.service.meeting.js';
 import * as reviewState from './host.service.reviews.js';
 import * as workNoteState from './host.service.worknotes.js';
 
@@ -369,52 +370,32 @@ export class PaneDispatchService {
     return notesState.listNotes(this);
   }
 
-  /* 目标墙的四个门面方法：实现都在 `host.service.goalwall.js`，这里只转发。 */
-  readGoalWall() {
-    return goalWallState.readGoalWall(this);
-  }
+  /** 读便签墙。 */
+  listNotes() { return notesState.listNotes(this); }
 
-  writeGoalWall(request) {
-    return goalWallState.writeGoalWall(this, request);
-  }
+  /* 目标墙：实现都在 `host.service.goalwall.js`。 */
+  readGoalWall() { return goalWallState.readGoalWall(this); }
+  writeGoalWall(request) { return goalWallState.writeGoalWall(this, request); }
+  addGoalPhase(request) { return goalWallState.addPhase(this, request); }
+  addGoalTask(request) { return goalWallState.addTask(this, request); }
 
-  addGoalPhase(request) {
-    return goalWallState.addPhase(this, request);
-  }
+  /* 会议：实现都在 `host.service.meeting.js`。 */
+  listMeetings(request) { return meetingState.listMeetings(this, request); }
+  readMeeting(request) { return meetingState.readMeeting(this, request); }
+  checkMeetingParticipants(request) { return meetingState.checkMeetingParticipants(this, request); }
+  startMeeting(request) { return meetingState.startMeeting(this, request); }
+  continueMeeting(request) { return meetingState.continueMeeting(this, request); }
+  sayMeeting(request) { return meetingState.sayMeeting(this, request); }
+  setAutoContinue(request) { return meetingState.setAutoContinue(this, request); }
+  finishMeeting(request) { return meetingState.finishMeeting(this, request); }
+  cancelMeeting(request) { return meetingState.cancelMeeting(this, request); }
+  forgetMeeting(request) { return meetingState.forgetMeeting(this, request); }
 
-  addGoalTask(request) {
-    return goalWallState.addTask(this, request);
-  }
+  addNote(request) { return notesState.createNote(this, request); }
 
-  /**
-   * 新建便签。
-   *
-   * @param request - `{ text, color? }`。
-   * @returns `{ ok: true, note }`。
-   */
-  addNote(request) {
-    return notesState.createNote(this, request);
-  }
+  updateNote(request) { return notesState.patchNote(this, request); }
 
-  /**
-   * 修改便签。
-   *
-   * @param request - `{ id, text?, color? }`。
-   * @returns `{ ok: true, note }`。
-   */
-  updateNote(request) {
-    return notesState.patchNote(this, request);
-  }
-
-  /**
-   * 删除便签。
-   *
-   * @param request - `{ id }`。
-   * @returns `{ ok: true }`。
-   */
-  removeNote(request) {
-    return notesState.deleteNote(this, request);
-  }
+  removeNote(request) { return notesState.deleteNote(this, request); }
 
   /**
    * 取 `since` 之后的派单视觉事件。

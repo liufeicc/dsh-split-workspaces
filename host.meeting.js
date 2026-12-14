@@ -60,7 +60,11 @@ export const MEETING_MAX_TURNS = 200;
 export const MEETING_MAX_ROUNDS = 10;
 
 /** 会议状态枚举。 */
-export const MEETING_STATUSES = Object.freeze(['running', 'paused', 'summarizing', 'done', 'cancelled', 'failed']);
+/*
+ * `idle` = 刚创建、用户还没开口。归一化只认这张表里的值，漏了它会让
+ * 新建会议被降级成 `failed`（白名单外一律按失败处理）。
+ */
+export const MEETING_STATUSES = Object.freeze(['idle', 'running', 'paused', 'summarizing', 'done', 'cancelled', 'failed']);
 
 /** DSH 主目录。 */
 function dshHome() {
@@ -178,6 +182,8 @@ export function normalizeMeeting(row) {
       ? Math.min(Math.trunc(source.maxRounds), MEETING_MAX_ROUNDS)
       : MEETING_MAX_ROUNDS,
     createdAt: Number.isFinite(source.createdAt) ? source.createdAt : Date.now(),
+    /* 当前正在发言的会话 id（空串表示没人在跑），前端用它显示「正在思考」。 */
+    speaking: typeof source.speaking === 'string' ? source.speaking : '',
     finishedAt: Number.isFinite(source.finishedAt) ? source.finishedAt : 0,
   };
 }
@@ -196,7 +202,8 @@ export function createMeeting(options) {
     workspaceId: options?.workspaceId,
     topic: options?.topic,
     participants: options?.participants,
-    status: 'running',
+    /* 新建的会议先停在「未开始」：等用户开场发言之后才跑第一轮。 */
+    status: 'idle',
     round: 0,
     turns: [],
     summary: null,
@@ -205,6 +212,7 @@ export function createMeeting(options) {
     maxRounds: options?.maxRounds,
     createdAt: Date.now(),
     finishedAt: 0,
+    speaking: '',
   });
 }
 

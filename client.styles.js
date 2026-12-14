@@ -594,8 +594,13 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_goalOwnerSelect option{background:#101923;color:#e0cbb4}',
       /* ── 会议面板 ─────────────────────────────────────────── */
       '.dshSplitWs_meetingPanel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px;overflow-y:auto;box-sizing:border-box}',
-      '.dshSplitWs_meetingHead{flex:none;display:flex;align-items:center;gap:8px}',
-      '.dshSplitWs_meetingTitle{flex:none;font-size:15px;font-weight:700;color:#dff4ff}',
+      /* `flex:none` 会让它只占内容宽度，下拉就撑不开 —— 改成吃满剩余空间。 */
+      '.dshSplitWs_meetingHead{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px}',
+      /*
+       * 标题同时承担「会议主题」的展示：占满剩余宽度、单行、超长省略。
+       * 早先是 `flex:none`，长主题会把右边的按钮顶出去。
+       */
+      '.dshSplitWs_meetingTitle{flex:1 1 auto;min-width:0;font-size:15px;font-weight:700;color:#dff4ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.dshSplitWs_meetingWsSelect{flex:1 1 auto;min-width:0;padding:4px 8px;border:.5px solid rgba(155,140,255,.3);border-radius:7px;background:rgba(10,18,30,.9);color:#d6d0ff;font:inherit;font-size:11.5px;cursor:pointer;outline:none;color-scheme:dark}',
       '.dshSplitWs_meetingWsSelect option{background:#101923;color:#d6d0ff}',
       '.dshSplitWs_meetingLabel{flex:1 1 auto;font-size:11px;line-height:16px;color:var(--sw-muted,#7c98b3)}',
@@ -617,21 +622,35 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_meetingSecondary{border:.5px solid var(--sw-line,rgba(94,231,255,.22));background:transparent;color:var(--sw-muted,#7c98b3)}',
       '.dshSplitWs_meetingDanger{border:.5px solid rgba(255,140,140,.45);background:rgba(255,120,120,.12);color:#ffd9d9}',
       '.dshSplitWs_meetingMeta{flex:none;display:flex;align-items:center;gap:8px}',
-      '.dshSplitWs_meetingStatus{font-size:11px;padding:1px 8px;border-radius:999px;border:.5px solid rgba(155,140,255,.35);color:#d6d0ff}',
+      '.dshSplitWs_meetingStatus{font-size:12px;padding:1px 8px;border-radius:999px;border:.5px solid rgba(155,140,255,.35);color:#d6d0ff}',
       '.dshSplitWs_meetingStatus[data-status="paused"]{border-color:rgba(255,184,119,.45);color:#ffd9b0}',
       '.dshSplitWs_meetingStatus[data-status="done"]{border-color:rgba(110,231,168,.45);color:#8fe9b8}',
       '.dshSplitWs_meetingStatus[data-status="failed"],.dshSplitWs_meetingStatus[data-status="cancelled"]{border-color:rgba(255,140,140,.4);color:#ffb0b0}',
-      '.dshSplitWs_meetingRound{font-size:10.5px;color:var(--sw-muted,#7c98b3)}',
-      '.dshSplitWs_meetingTopicText{flex:none;font-size:12.5px;line-height:1.55;color:#eae6ff;white-space:pre-wrap;overflow-wrap:anywhere}',
+      '.dshSplitWs_meetingRound{font-size:12px;color:var(--sw-muted,#7c98b3)}',
       '.dshSplitWs_meetingError{flex:none;font-size:11px;line-height:1.4;color:#ff8f8f;overflow-wrap:anywhere}',
       '.dshSplitWs_meetingNote{flex:none;font-size:10.5px;line-height:1.4;color:#ffb877;overflow-wrap:anywhere}',
       '.dshSplitWs_meetingTurns{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:6px;overflow-y:auto}',
+      /*
+       * 发言卡：左边框颜色按发言人区分，同一个人整场会议同色。
+       *
+       * 色相来自 `speakerTone()`（按参与者在列表里的固定顺序取模），
+       * 0 号留给用户自己。只改左边框和一层很淡的底色 —— 整块都上色会让
+       * 长发言读起来很累。
+       */
       '.dshSplitWs_meetingTurn{flex:none;display:flex;flex-direction:column;gap:2px;padding:6px 8px;border-radius:8px;border-left:2px solid rgba(155,140,255,.5);background:rgba(155,140,255,.05)}',
+      '.dshSplitWs_meetingTurn[data-speaker="0"]{border-left-color:#5ee7ff;background:rgba(94,231,255,.05)}',
+      '.dshSplitWs_meetingTurn[data-speaker="1"]{border-left-color:#b28dff;background:rgba(178,141,255,.06)}',
+      '.dshSplitWs_meetingTurn[data-speaker="2"]{border-left-color:#7ed6a5;background:rgba(126,214,165,.06)}',
+      '.dshSplitWs_meetingTurn[data-speaker="3"]{border-left-color:#ffb877;background:rgba(255,184,119,.06)}',
+      '.dshSplitWs_meetingTurn[data-speaker="4"]{border-left-color:#ff8fbf;background:rgba(255,143,191,.06)}',
+      '.dshSplitWs_meetingTurn[data-speaker="5"]{border-left-color:#8fb8ff;background:rgba(143,184,255,.06)}',
+      /* 没跑成功的发言压暗，别和正常内容抢注意力。 */
+      '.dshSplitWs_meetingTurn[data-status=skipped],.dshSplitWs_meetingTurn[data-status=error]{opacity:.65}',
       '.dshSplitWs_meetingTurn[data-status="timeout"],.dshSplitWs_meetingTurn[data-status="skipped"],.dshSplitWs_meetingTurn[data-status="error"]{border-left-color:rgba(255,184,119,.5);background:rgba(255,184,119,.05)}',
       '.dshSplitWs_meetingTurnWho{display:flex;align-items:center;gap:6px}',
-      '.dshSplitWs_meetingTurnName{flex:1 1 auto;min-width:0;font-size:11px;font-weight:600;color:#cbbfff}',
+      '.dshSplitWs_meetingTurnName{flex:1 1 auto;min-width:0;font-size:12.5px;font-weight:600;color:#cbbfff}',
       '.dshSplitWs_meetingTurnFlag{flex:none;font-size:10px;color:#ffb877}',
-      '.dshSplitWs_meetingTurnText{font-size:12px;line-height:1.55;color:#d9d4f0;white-space:pre-wrap;overflow-wrap:anywhere}',
+      '.dshSplitWs_meetingTurnText{font-size:13.5px;line-height:1.55;color:#d9d4f0;white-space:pre-wrap;overflow-wrap:anywhere}',
       '.dshSplitWs_meetingSummary{flex:none;display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:8px;border:.5px solid rgba(110,231,168,.35);background:rgba(110,231,168,.06)}',
       '.dshSplitWs_meetingSummaryLabel{font-size:11px;font-weight:600;color:#8fe9b8}',
       '.dshSplitWs_meetingSummaryText{font-size:12px;line-height:1.6;color:#dff7ea;white-space:pre-wrap;overflow-wrap:anywhere}',
@@ -645,20 +664,55 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_meetingAutoLabel{display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cbbfff;cursor:pointer}',
       '.dshSplitWs_meetingAutoLabel input{margin:0;accent-color:#9b8cff}',
       '.dshSplitWs_meetingAutoHint{font-size:10px;color:var(--sw-muted,#7c98b3)}',
-      '.dshSplitWs_meetingEmpty{font-size:11.5px;color:var(--sw-muted,#7c98b3);padding:6px 2px}',
+      '.dshSplitWs_meetingEmpty{font-size:12.5px;color:var(--sw-muted,#7c98b3);padding:6px 2px}',
       /* 导航：返回箭头 + 标题行 */
       '.dshSplitWs_meetingNav{flex:none;display:flex;align-items:center;gap:4px;min-width:0}',
       '.dshSplitWs_meetingBack{flex:none;width:22px;height:22px;padding:0;display:grid;place-items:center;border:.5px solid var(--sw-line,rgba(94,231,255,.2));border-radius:6px;background:transparent;color:var(--sw-muted,#7c98b3);font:inherit;font-size:15px;line-height:1;cursor:pointer}',
       '.dshSplitWs_meetingBack:hover{color:#eae6ff;border-color:rgba(155,140,255,.5)}',
       /* 会议列表 */
       '.dshSplitWs_meetingRows{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:5px;overflow-y:auto}',
-      '.dshSplitWs_meetingRow{display:flex;align-items:center;gap:8px;padding:8px 10px;border:.5px solid var(--sw-line,rgba(94,231,255,.16));border-left:2px solid rgba(155,140,255,.45);border-radius:8px;background:rgba(155,140,255,.04);font:inherit;cursor:pointer;text-align:left;transition:background .12s ease,border-color .12s ease}',
+      /*
+       * 会议列表项：以前整行是个 button，加了删除按钮之后不能再嵌套 button
+       * （HTML 里不允许），所以外层改成 div，打开动作挪到内部的 button 上。
+       */
+      /* 「谁在思考」：小圆点 + 名字，跑起来时才出现。 */
+      /* 「开始会议」按钮独立成行，未开始时这是唯一的主操作。 */
+      '.dshSplitWs_meetingSpeaking{display:flex;align-items:center;gap:6px;margin:2px 0 6px;padding:5px 8px;border-radius:6px;background:rgba(94,231,255,.08);border:.5px solid rgba(94,231,255,.28);color:#9fe6ff;font-size:12.5px;line-height:1.5}',
+      '.dshSplitWs_meetingSpeakingDot{flex:none;width:6px;height:6px;border-radius:50%;background:#5ee7ff;animation:dshSplitWsMeetingPulse 1.4s ease-out infinite}',
+      '.dshSplitWs_meetingRow{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;border:.5px solid var(--sw-line,rgba(94,231,255,.16));border-left:2px solid rgba(155,140,255,.45);border-radius:8px;background:rgba(155,140,255,.04);transition:background .12s ease,border-color .12s ease}',
+      /* 四档边框色：没开始=灰、进行中=青、已暂停=橙、已结束=绿、失败=红。 */
+      '.dshSplitWs_meetingRow[data-tone=idle]{border-left-color:rgba(124,152,179,.6);background:rgba(124,152,179,.05)}',
+      '.dshSplitWs_meetingRow[data-tone=live]{border-left-color:#5ee7ff;background:rgba(94,231,255,.07);border-color:rgba(94,231,255,.32)}',
+      '.dshSplitWs_meetingRow[data-tone=paused]{border-left-color:#ffb877;background:rgba(255,184,119,.07);border-color:rgba(255,184,119,.3)}',
+      '.dshSplitWs_meetingRow[data-tone=done]{border-left-color:rgba(110,220,160,.6);background:rgba(110,220,160,.04)}',
+      '.dshSplitWs_meetingRow[data-tone=failed]{border-left-color:#ff7b7b;background:rgba(255,123,123,.06);border-color:rgba(255,123,123,.3)}',
+      '.dshSplitWs_meetingRow:hover{background:rgba(94,231,255,.09)}',
+      /* 状态点：圆点表「未开始/进行中/已结束」，暂停画成小方块，失败是红点。 */
+      '.dshSplitWs_meetingRowDot{flex:none;width:8px;height:8px;border-radius:50%;box-sizing:border-box;background:var(--sw-muted,#7c98b3)}',
+      '.dshSplitWs_meetingRowDot[data-tone=idle]{background:transparent;border:1px solid var(--sw-muted,#7c98b3)}',
+      '.dshSplitWs_meetingRowDot[data-tone=live]{background:#5ee7ff;box-shadow:0 0 0 0 rgba(94,231,255,.55);animation:dshSplitWsMeetingPulse 1.6s ease-out infinite}',
+      '.dshSplitWs_meetingRowDot[data-tone=paused]{background:#ffb877;border-radius:2px}',
+      '.dshSplitWs_meetingRowDot[data-tone=done]{background:rgba(110,220,160,.85)}',
+      '.dshSplitWs_meetingRowDot[data-tone=failed]{background:#ff7b7b}',
+      '@keyframes dshSplitWsMeetingPulse{0%{box-shadow:0 0 0 0 rgba(94,231,255,.5)}70%{box-shadow:0 0 0 5px rgba(94,231,255,0)}100%{box-shadow:0 0 0 0 rgba(94,231,255,0)}}',
+      /* 打开区域占满剩余宽度，删除按钮贴右。 */
+      '.dshSplitWs_meetingRowOpen{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px;padding:0;border:0;background:transparent;font:inherit;color:inherit;text-align:left;cursor:pointer}',
+      /*
+       * 删除按钮：叉号用两个伪元素画，不放字符。
+       *
+       * 早先只给了尺寸和边框、**没给任何内容**，于是它是个 20×20 的空透明块 ——
+       * 界面上完全看不见。叉号用 CSS 画还能保证与 `goalDelete` 同一套线条风格，
+       * 不受字体里「×」大小和基线差异影响。
+       */
+      '.dshSplitWs_meetingRowForget{position:relative;flex:none;width:22px;height:22px;padding:0;box-sizing:border-box;border:.5px solid transparent;border-radius:5px;background:transparent;color:#9fb4c6;cursor:pointer;transition:color .12s ease,border-color .12s ease,background .12s ease}',
+      '.dshSplitWs_meetingRowForget::before,.dshSplitWs_meetingRowForget::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:1.6px;border-radius:1px;background:currentColor}',
+      '.dshSplitWs_meetingRowForget::before{transform:translate(-50%,-50%) rotate(45deg)}',
+      '.dshSplitWs_meetingRowForget::after{transform:translate(-50%,-50%) rotate(-45deg)}',
+      '.dshSplitWs_meetingRowForget:hover,.dshSplitWs_meetingRowForget:focus-visible{color:#ff8f8f;border-color:rgba(255,143,143,.45);background:rgba(255,143,143,.12)}',
+      '.dshSplitWs_meetingRowForget:disabled{opacity:.4;cursor:default}',
       '.dshSplitWs_meetingRow:hover{background:rgba(155,140,255,.1);border-color:rgba(155,140,255,.35)}',
-      '.dshSplitWs_meetingRowLive{border-left-color:#8fe9b8;background:rgba(110,231,168,.05)}',
-      '.dshSplitWs_meetingRowBody{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}',
-      '.dshSplitWs_meetingRowTopic{font-size:12.5px;font-weight:500;color:#eae6ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.dshSplitWs_meetingRowSub{font-size:10.5px;color:var(--sw-muted,#7c98b3)}',
-      '.dshSplitWs_meetingRowArrow{flex:none;font-size:14px;color:var(--sw-muted,#7c98b3)}',
+      '.dshSplitWs_meetingRowTopic{font-size:13.5px;font-weight:500;color:#eae6ff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dshSplitWs_meetingRowSub{font-size:12px;color:var(--sw-muted,#7c98b3)}',
 
       /* 大编辑弹框：居中、半透明遮罩，内容区用多行 textarea。 */
       '.dshSplitWs_goalEditorMask{position:fixed;z-index:2147483100;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(4,8,14,.62);backdrop-filter:blur(2px)}',
@@ -1683,11 +1737,13 @@ window.__ModuleLoader__.load({
       meetingBack: 'dshSplitWs_meetingBack',
       meetingRows: 'dshSplitWs_meetingRows',
       meetingRow: 'dshSplitWs_meetingRow',
-      meetingRowLive: 'dshSplitWs_meetingRowLive',
-      meetingRowBody: 'dshSplitWs_meetingRowBody',
+      meetingSpeaking: 'dshSplitWs_meetingSpeaking',
+      meetingSpeakingDot: 'dshSplitWs_meetingSpeakingDot',
+      meetingRowDot: 'dshSplitWs_meetingRowDot',
+      meetingRowOpen: 'dshSplitWs_meetingRowOpen',
+      meetingRowForget: 'dshSplitWs_meetingRowForget',
       meetingRowTopic: 'dshSplitWs_meetingRowTopic',
       meetingRowSub: 'dshSplitWs_meetingRowSub',
-      meetingRowArrow: 'dshSplitWs_meetingRowArrow',
       meetingHead: 'dshSplitWs_meetingHead',
       meetingTitle: 'dshSplitWs_meetingTitle',
       meetingWsSelect: 'dshSplitWs_meetingWsSelect',
@@ -1706,7 +1762,6 @@ window.__ModuleLoader__.load({
       meetingMeta: 'dshSplitWs_meetingMeta',
       meetingStatus: 'dshSplitWs_meetingStatus',
       meetingRound: 'dshSplitWs_meetingRound',
-      meetingTopicText: 'dshSplitWs_meetingTopicText',
       meetingError: 'dshSplitWs_meetingError',
       meetingNote: 'dshSplitWs_meetingNote',
       meetingTurns: 'dshSplitWs_meetingTurns',

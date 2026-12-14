@@ -214,4 +214,35 @@ freshHome();
     JSON.stringify(back?.turns));
 }
 
+{
+  /*
+   * 会议要由用户先开口：没给开场发言时创建后停在 idle，不自动跑第一轮。
+   */
+  const service = new PaneDispatchService({
+    get: (key) => (key === 'agents' ? { get: () => ({ status: 'idle' }) } : undefined),
+  });
+  const created = service.startMeeting({
+    workspaceId: 'ws-a',
+    topic: '用户先发言',
+    participants: [{ sessionId: 's-1', label: 'A' }, { sessionId: 's-2', label: 'B' }],
+  });
+  check('没给开场发言时会议停在未开始', created.ok === true && created.meeting.status === 'idle', created.meeting?.status);
+
+  const withOpening = service.startMeeting({
+    workspaceId: 'ws-a',
+    topic: '带开场',
+    participants: [{ sessionId: 's-1', label: 'A' }, { sessionId: 's-2', label: 'B' }],
+    opening: '我想先说说我的想法',
+  });
+  const first = withOpening.meeting?.turns?.[0];
+  check('开场发言被记成用户的第一条', first?.kind === 'user' && first?.text === '我想先说说我的想法', JSON.stringify(first));
+
+  /* idle 状态下用户发言：既是开场，也要把会议推进起来。 */
+  const idleMeeting = loadMeeting(created.meeting.id);
+  const said = service.sayMeeting({ meetingId: idleMeeting.id, text: '我的开场' });
+  check('未开始的会议可以直接用发言开场', said.ok === true, JSON.stringify(said));
+  const after = loadMeeting(idleMeeting.id);
+  check('开场发言记为第 1 轮', after.turns.some((turn) => turn.kind === 'user' && turn.round === 1), JSON.stringify(after.turns.map((x) => x.round)));
+}
+
 report();

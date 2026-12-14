@@ -238,7 +238,31 @@ export function startMeeting(service, request) {
     autoContinue: request?.autoContinue === true,
     maxRounds: request?.maxRounds,
   });
+  /*
+   * 用户开场发言：会议应当由用户先说，参与者再围绕它讨论。
+   *
+   * 给了 `opening` 就记一条 `kind:'user'` 的发言再开第一轮；没给就停在
+   * `idle`，等用户在详情页点「开始」或直接发言（那条路径也走这里）。
+   */
+  const opening = typeof request?.opening === 'string' ? request.opening.trim() : '';
+  if (opening !== '') {
+    meeting.turns.push({
+      round: 0,
+      sessionId: '',
+      label: typeof request?.openingLabel === 'string' && request.openingLabel !== ''
+        ? request.openingLabel.slice(0, 120)
+        : '我',
+      text: opening.slice(0, MEETING_SPEAK_MAX_CHARS),
+      status: 'ok',
+      kind: 'user',
+      at: Date.now(),
+    });
+  }
   saveMeeting(meeting);
+
+  /* 没有开场发言就先不跑：前端会提示用户先说话。 */
+  if (opening === '') return { ok: true, meeting };
+
   markRunning(meeting, 'running');
   void launch(service, meeting, 'round');
   return { ok: true, meeting };
@@ -262,11 +286,15 @@ export function sayMeeting(service, request) {
   if (active.has(meetingId)) return { ok: false, reason: '这场会议正在发言中，等这一轮结束' };
   const meeting = loadMeeting(meetingId);
   if (meeting === undefined) return { ok: false, reason: '会议不存在' };
-  if (meeting.status !== 'paused') return { ok: false, reason: '会议不在暂停状态，没法插话' };
+  /* idle 也允许：新建的会议还没开场，用户那句话就是开场发言。 */
+  if (meeting.status !== 'paused' && meeting.status !== 'idle') {
+    return { ok: false, reason: '会议不在暂停状态，没法插话' };
+  }
 
   /* 用户发言记成一条 turn，kind='user'，下一轮的 prompt 会把它标成主持人意见。 */
   meeting.turns.push({
-    round: meeting.round + 1,
+    /* 未开始（idle）时这句话就是开场，属于第 1 轮。 */
+    round: meeting.status === 'idle' ? 1 : meeting.round + 1,
     kind: 'user',
     sessionId: '',
     label: '你',
@@ -316,7 +344,10 @@ export function continueMeeting(service, request) {
   if (active.has(meetingId)) return { ok: false, reason: '这场会议正在发言中，等这一轮结束' };
   const meeting = loadMeeting(meetingId);
   if (meeting === undefined) return { ok: false, reason: '会议不存在' };
-  if (meeting.status !== 'paused') return { ok: false, reason: '这场会议已经结束了' };
+  /* idle 也允许：不写开场白就直接开第一轮。 */
+  if (meeting.status !== 'paused' && meeting.status !== 'idle') {
+    return { ok: false, reason: '这场会议已经结束了' };
+  }
 
   /* 必须先置 running：客户端只对 running/summarizing 轮询进度。 */
   markRunning(meeting, 'running');
@@ -387,14 +418,21 @@ export async function cancelMeeting(service, request) {
  * @param request - `{ meetingId }`。
  * @returns `{ ok: true }` 或 `{ ok: false, reason }`。
  */
-export function forgetMeeting(service, request) {
+export async function forgetMeeting(service, request) {
   const meetingId = typeof request?.meetingId === 'string' ? request.meetingId : '';
   if (meetingId === '') return { ok: false, reason: 'meetingId 不能为空' };
-  if (active.has(meetingId)) return { ok: false, reason: '这场会议正在发言中' };
   const meeting = loadMeeting(meetingId);
   if (meeting === undefined) return { ok: true };
-  if (meeting.status !== 'done' && meeting.status !== 'cancelled' && meeting.status !== 'failed') {
-    return { ok: false, reason: '这场会议还没结束，先取消再删除' };
+
+  /*
+   * 未结束的会议先取消再删。
+   *
+   * 直接删记录会把它 fork 出来的临时副本变成孤儿（没人知道那些会话是谁的），
+   * 所以这里复用取消流程：中断循环 → 删副本 → 写终态，然后才删文件。
+   */
+  if (meeting.status === 'running' || meeting.status === 'summarizing' || meeting.status === 'paused') {
+    const cancelled = await cancelMeeting(service, { meetingId });
+    if (cancelled.ok !== true) return cancelled;
   }
   /* 真的删文件：早先只做了校验就返回 ok，列表刷新后记录还在。 */
   return removeMeeting(meetingId) ? { ok: true } : { ok: false, reason: '删除失败' };

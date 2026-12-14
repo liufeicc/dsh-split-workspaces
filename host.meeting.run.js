@@ -337,6 +337,13 @@ export async function runRound(ctx, meeting, signal) {
       continue;
     }
 
+    /*
+     * 记下「现在轮到谁」。前端在 running 时读这个字段显示「正在思考」——
+     * 否则会议跑起来只有一排旧发言，看不出当前是谁在动脑子。
+     */
+    meeting.speaking = participant.sessionId;
+    saveMeeting(meeting);
+
     const forked = await forkCopy(ctx, participant.sessionId);
     if (forked.forkId === undefined) {
       meeting.turns.push({
@@ -376,6 +383,7 @@ export async function runRound(ctx, meeting, signal) {
     }
   }
 
+  meeting.speaking = '';
   /*
    * 被取消时**什么都不写**：取消流程会在循环落地后写 cancelled，
    * 这里再写 paused 就会把它覆盖掉（停止按钮失效的根因之一）。

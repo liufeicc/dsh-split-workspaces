@@ -315,7 +315,7 @@ window.__ModuleLoader__.load({
         addEdge: (from, to) => graphStore.addEdge(from, to),
         removeEdge: (from, to) => graphStore.removeEdge(from, to),
         setNote: (from, to, note) => graphStore.setNote(from, to, note),
-        syncBindings: (bindings) => dispatchSync.sync(bindings),
+        syncBindings: (bindings, skipOwners) => dispatchSync.sync(bindings, skipOwners),
 
         /**
          * 改一张卡片的名称（= 改这个会话的标题）。

@@ -300,6 +300,8 @@ window.__ModuleLoader__.load({
        * **上次保存的树**整张清掉 —— 用户刷新一次页面就丢了全部箭头。
        */
       let ready = false;
+      /** 本轮要跳过的发起方（有目标解析不到）。 */
+      let skipped = new Set();
       const publish = (next) => {
         /*
          * 内容没变就不发新快照。
@@ -370,8 +372,14 @@ window.__ModuleLoader__.load({
          * @param desired - `Map<ownerSessionId, Array<{ id, label }>>`。
          * @returns `{ ok, error }`；`ok` 为真表示这一次已经和 Host 一致。
          */
-        sync(next) {
+        sync(next, skipOwners) {
           desired = next;
+          /*
+           * 这些发起方有目标解析不到（指向已删除的会话），本轮跳过：
+           * 推上去的目标集合会比 Host 上的小，Host 会以为用户删了那些目标。
+           * 保持原样，等用户把那几条失效边清掉再同步。
+           */
+          skipped = skipOwners instanceof Set ? skipOwners : new Set();
           // 首次读取还没回来：先记下期望，等 `load()` 完成后由它那一轮接手（见 `ready`）。
           if (!ready) return Promise.resolve({ ok: true, deferred: true });
           /*
@@ -396,6 +404,7 @@ window.__ModuleLoader__.load({
               ? entry
               : (entry === undefined || entry === null ? [] : entry.targets ?? []));
             for (const owner of owners) {
+              if (skipped.has(owner)) continue;
               const wanted = wantedTable.get(owner);
               const current = lastSent.get(owner);
               const wantedList = listOf(wanted);

@@ -184,11 +184,7 @@ window.__ModuleLoader__.load({
           return map;
         }, [items, sessionState, archivedSessionIds, targetIds]);
 
-        /*
-         * 每个工作区里「可复用的空白会话」：加新窗格/换工作区后点「新建会话」时用。
-         * 与 `panePlan` 里那份的差别是这里按**全部**窗格占用来排除 —— 这一格自己
-         * 的会话如果在别的窗格里，也不该被抢。
-         */
+        /* 每个工作区里可复用的空白会话：排除被任何窗格占用的。 */
         const occupiedSessionIds = useMemo(
           () => panes.map((pane) => pane.sessionId).filter((id) => id !== null && id !== undefined),
           [panes],
@@ -511,16 +507,19 @@ window.__ModuleLoader__.load({
          * 会算出一张空表并推给 Host，把服务端存好的箭头全清掉。
          */
         const graphReady = graphReadyForSave || savedGraphOwned.current;
-        /*
-         * 还有边指向查不到的卡片时不发。空表是最危险的同步：它等于「用户删光了箭头」。
-         * 会话表可能分批到，这时宁可这一轮不同步，等下一轮齐了再推。
-         */
         const edgesResolvable = graphState.edges.every((edge) => graphCardById.has(edge.from)
           && graphCardById.has(edge.to));
         /*
-         * 布局树 → 元素树的三层递归在 client.view.board.js。
-         * 所有窗格 props 显式传入，视图块只剩顶层编排。
-         */
+         * 有边指向已删除的会话时只跳过受影响的发起方，不再整轮放弃：
+         * 原来一条失效边就会让用户新画的箭头全部推不上去。 */
+        const brokenEdgeOwners = useMemo(() => {
+          const owners = new Set();
+          for (const edge of graphState.edges) {
+            if (!graphCardById.has(edge.from) || !graphCardById.has(edge.to)) owners.add(edge.from);
+          }
+          return owners;
+        }, [graphState.edges, graphCardById]);
+        /* 布局树 → 元素树的三层递归在 client.view.board.js。 */
         const boardRenderer = board.createBoardRenderer({
           PaneFrame, Splitter, panes, panePlan, paneTints, workspaceById,
           splitChoices, replaceChoices, workspaceSessions, reusableBlankByWorkspace,
@@ -569,7 +568,7 @@ window.__ModuleLoader__.load({
         const dispatchWiring = wiring.useDispatchWiring({
           fx, paneActions, panes, panePlan, graphStore, graphModel, savedGraphOwned,
           hostBindingCount, graphActions, bindings, rosterReady, graphReady,
-          edgesResolvable, edgesCount: graphState.edges.length,
+          edgesResolvable, edgesCount: graphState.edges.length, brokenEdgeOwners,
           mode: modeState.mode, floatingPanes, setFloatingPanes,
           graphCards, setGraphReadyForSave,
         });

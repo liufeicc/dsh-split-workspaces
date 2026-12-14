@@ -54,7 +54,7 @@ window.__ModuleLoader__.load({
       const {
         fx, paneActions, panes, panePlan, graphStore, graphModel, savedGraphOwned,
         hostBindingCount, graphActions, bindings, rosterReady, graphReady,
-        edgesResolvable, edgesCount, mode, floatingPanes, setFloatingPanes,
+        edgesResolvable, edgesCount, brokenEdgeOwners, mode, floatingPanes, setFloatingPanes,
         graphCards, setGraphReadyForSave,
       } = deps;
 
@@ -194,7 +194,12 @@ window.__ModuleLoader__.load({
 
       useEffect(() => {
         if (!rosterReady || !graphReady) return;
-        if (edgesCount > 0 && !edgesResolvable) return;
+        /*
+         * 不再因为「有边解析不到」整轮放弃：那样一条残留的失效边就能让用户
+         * 新画的箭头永远推不上去。受影响的发起方交给 `brokenEdgeOwners`，
+         * 由同步器逐 owner 跳过。
+         */
+        void edgesResolvable;
         /*
          * 最后一道闸：**空表只有在用户真的删掉最后一条边时才推**。
          *
@@ -208,8 +213,8 @@ window.__ModuleLoader__.load({
          * 而这条链上任何一次失败都意味着「箭头没生效」，恰恰是最不该静默的。
          * 失败原因由同步器自己写进 `dispatchState.error`，这里只负责不丢。
          */
-        Promise.resolve(graphActions.syncBindings(bindings)).catch(() => undefined);
-      }, [bindings, graphActions, rosterReady, graphReady, edgesResolvable, edgesCount]);
+        Promise.resolve(graphActions.syncBindings(bindings, brokenEdgeOwners)).catch(() => undefined);
+      }, [bindings, graphActions, rosterReady, graphReady, brokenEdgeOwners, edgesCount]);
 
       /*
        * 切回平铺时关掉所有浮窗：浮窗没有棋盘位置，留着会盖住窗格。

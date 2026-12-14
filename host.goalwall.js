@@ -101,17 +101,6 @@ function treePath(workspaceId) {
 }
 
 /**
- * 取文件名（不含目录）。
- *
- * @param path - 文件绝对路径。
- * @returns 文件名。
- */
-function baseName(path) {
-  const index = path.lastIndexOf('/');
-  return index < 0 ? path : path.slice(index + 1);
-}
-
-/**
  * 把任意输入收成一段合法正文。
  *
  * 去首尾空白、截断到上限；不是字符串时按空串处理。
@@ -220,7 +209,13 @@ export function normalizeGoalTree(row) {
     phases.push(phase);
     if (phases.length >= MAX_PHASES) break;
   }
-  return { total, phases };
+  /*
+   * `rev` 是「这棵树被写过几次」的版本号，用于并发写入的乐观校验。
+   *
+   * 整树覆盖写没有版本的话，两个写入方（面板里的用户、通过 goal_wall 干活的
+   * 模型）会互相抹掉对方的改动，而且谁都不会收到错误。
+   */
+  return { total, phases, rev: Number.isFinite(source.rev) && source.rev > 0 ? Math.trunc(source.rev) : 0 };
 }
 
 /**
@@ -276,25 +271,62 @@ export function loadGoalWall() {
  */
 export function saveGoalWall(workspaces) {
   const source = workspaces !== null && typeof workspaces === 'object' ? workspaces : {};
-  const keep = new Set();
   let ok = true;
   for (const [workspaceId, row] of Object.entries(source)) {
     if (typeof workspaceId !== 'string' || workspaceId === '') continue;
     const tree = normalizeGoalTree(row);
     /* 空树不落盘：写空就等于删除该工作区的文件。 */
     if (tree.total.text === '' && tree.phases.length === 0) continue;
-    keep.add(baseName(treePath(workspaceId)));
     if (writeJsonAtomic(treePath(workspaceId), { version: 1, tree }) !== true) ok = false;
   }
   /*
-   * 清掉已经不存在的条目：只写不删的话，删光目标的工作区会留下空文件，
-   * 下次加载又冒出来。
+   * **刻意不做「清理目录里多余文件」**。
+   *
+   * 早先这里会遍历目录、把所有不在 `keep` 里的 `.json` 删掉，本意是清理
+   * 「删光目标后留下的空文件」，但代价太大：
+   *
+   *   - `loadGoalWall` 会跳过解析失败的文件（version 不对等），它们不在
+   *     `service.goalWall` 里，于是下一次任何工作区保存时就被**永久删除** ——
+   *     一个本来还能手工抢救的损坏文件，被一次无关的编辑抹掉了。
+   *   - 目录里若有人放了别的 json（备份、导出），同样会被误删。
+   *
+   * 空文件由 `writeGoalWall` 显式调用 `removeGoalWall` 清理，精确到那一个
+   * 工作区，不靠猜。
    */
-  for (const name of listFiles(storeDir())) {
-    if (!name.endsWith('.json') || keep.has(name)) continue;
-    removeFile(treePath(name.slice(0, -5)));
-  }
   return ok;
+}
+
+/**
+ * 只写**一个**工作区的目标墙。
+ *
+ * `saveGoalWall` 是「写全部」，它的布尔值混合了多个工作区的结果：B 写失败
+ * 会让 A 的调用方以为 A 也没写成，于是回滚内存、磁盘却已经更新 —— 内存与
+ * 磁盘不一致，重启后改动「复活」，重试又写成两条。
+ *
+ * @param workspaceId - 工作区 id。
+ * @param tree - 目标树；空树表示删除该文件。
+ * @returns 是否成功。
+ */
+export function saveGoalWallOne(workspaceId, tree) {
+  if (typeof workspaceId !== 'string' || workspaceId === '') return false;
+  const normalized = normalizeGoalTree(tree);
+  if (normalized.total.text === '' && normalized.phases.length === 0) {
+    return removeFile(treePath(workspaceId));
+  }
+  return writeJsonAtomic(treePath(workspaceId), { version: 1, tree: normalized });
+}
+
+/**
+ * 删掉某个工作区的目标墙文件。
+ *
+ * 只在「这棵树立刻要变成空树」时由调用方显式调用 —— 不猜、不扫目录。
+ *
+ * @param workspaceId - 工作区 id。
+ * @returns 是否真的删掉了。
+ */
+export function removeGoalWall(workspaceId) {
+  if (typeof workspaceId !== 'string' || workspaceId === '') return false;
+  return removeFile(treePath(workspaceId));
 }
 
 /**

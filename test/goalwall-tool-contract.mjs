@@ -10,6 +10,10 @@
  *   6. 定位失败与空 items 的错误处理。
  */
 
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
 import { check, freshHome, report } from './dispatch-harness.mjs';
 import { PaneDispatchService } from '../host.service.js';
 import { createGoalWallTool, GOAL_WALL_TOOL_NAME } from '../host.tool.goalwall.js';
@@ -26,10 +30,16 @@ function makeService() {
     ],
   };
   /*
-   * 每个用例都从干净盘开始：`PaneDispatchService` 构造时会读回
-   * `pane_goalwall.json`，不清的话上一段的阶段会串到下一段。
+   * 每个用例都从干净盘开始。
+   *
+   * 不能靠 `saveGoalWall({})` 来清：它现在**只写不删**（扫目录删会误伤
+   * 损坏文件），所以要自己把目录清空，否则上一段的阶段会串到下一段。
    */
-  saveGoalWall({});
+  {
+    const dir = join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'storages', 'pane_goalwall');
+    if (existsSync(dir)) for (const name of readdirSync(dir)) rmSync(join(dir, name), { force: true });
+    mkdirSync(dir, { recursive: true });
+  }
   const service = new PaneDispatchService({
     get: (key) => (key === 'workspaces' ? workspaces : undefined),
   });
@@ -282,6 +292,59 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
     { agent: { id: 's-in-reg', session: { header: { cwd: '/somewhere/else' } } } },
   );
   check('cwd 不匹配时用会话 id 反查', viaSession.workspace === 'ws-reg', viaSession.workspace);
+}
+
+{
+  /* 批量删除必须按「调用方看到的序号」理解，不能边删边重新解析。 */
+  const { call } = makeService();
+  await call({ action: 'add', items: [{ text: 'P1' }, { text: 'P2' }, { text: 'P3' }] });
+  const removed = await call({ action: 'remove', items: [{ phase: 1 }, { phase: 2 }] });
+  const after = await call({ action: 'list' });
+  check('批量删除按原序号解释（删 1、2 留下 P3）',
+    removed.applied === 2 && after.text.includes('P3') && !after.text.includes('P1') && !after.text.includes('P2'),
+    after.text);
+}
+
+{
+  /* 负责人边界不能只在 add 上生效。 */
+  const { service } = makeService();
+  service.writeGoalWall({
+    workspaceId: 'ws-a',
+    total: { text: 'T' },
+    phases: [{ text: '阶段甲', ownerId: 's-1', ownerLabel: '负责人甲' }, { text: '无主' }],
+  });
+  const outsider = createGoalWallTool(service);
+  const asOutsider = (args) => outsider.execute(args, { agent: { id: 's-2', session: { header: { cwd: '/tmp/proj-a' } } } });
+  await createGoalWallTool(service).execute(
+    { action: 'add', items: [{ phase: 1, text: '任务X' }] },
+    { agent: { id: 's-1', session: { header: { cwd: '/tmp/proj-a' } } } },
+  );
+
+  for (const [name, args] of [
+    ['update 改阶段正文', { action: 'update', items: [{ phase: 1, text: '改了' }] }],
+    ['update 改任务正文', { action: 'update', items: [{ phase: 1, task: 1, text: '改了' }] }],
+    ['status 替人验收', { action: 'status', items: [{ phase: 1, task: 1, status: 'settled' }] }],
+    ['remove 删任务', { action: 'remove', items: [{ phase: 1, task: 1 }] }],
+    ['remove 删阶段', { action: 'remove', items: [{ phase: 1 }] }],
+  ]) {
+    const denied = await asOutsider(args).catch((error) => error);
+    check('非负责人被拒：' + name, denied instanceof Error && denied.message.includes('负责人'), String(denied));
+  }
+
+  const openAdd = await asOutsider({ action: 'add', items: [{ phase: 2, text: '无主阶段可加' }] });
+  check('无负责人的阶段任何会话都能加', openAdd.applied === 1, JSON.stringify(openAdd));
+}
+
+{
+  /* 上限与 Host 存储一致：超了要报错，不能静默丢。 */
+  const { call } = makeService();
+  const many = Array.from({ length: 32 }, (_, i) => ({ text: '阶段' + String(i + 1) }));
+  const bulk = await call({ action: 'add', items: many }).catch((error) => error);
+  const listed = await call({ action: 'list' });
+  const count = (listed.text.match(/^\d+\. /gm) ?? []).length;
+  check('超过 30 个阶段时不再静默丢弃',
+    bulk instanceof Error || count <= 30,
+    '错误=' + String(bulk) + ' 实际=' + String(count));
 }
 
 report();

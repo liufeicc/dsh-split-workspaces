@@ -92,10 +92,16 @@ window.__ModuleLoader__.load({
            */
           if (result !== undefined && result !== null && result.ok === true && result.note !== undefined) {
             onUpdated(result.note);
-          } else {
-            onUpdated({ ...note, text });
+            setEditing(false);
+            return;
           }
-          setEditing(false);
+          /*
+           * 失败**不关编辑框、不改本地内容**：早先失败也乐观更新并关闭编辑态，
+           * 纸条上显示新文字、用户以为存好了，刷新后又退回旧内容。
+           */
+          setFailure(result !== undefined && result !== null && typeof result.reason === 'string'
+            ? result.reason
+            : t('graph.rail.notesFailed'));
         } finally {
           setBusy(false);
         }
@@ -256,11 +262,22 @@ window.__ModuleLoader__.load({
       /** 便签筛选：空串表示全部。 */
       const [noteFilter, setNoteFilter] = useState('');
       const railRef = useRef(null);
+      /** 最新 props 的引用：effect 只在挂载时跑一次，但要调用最新的回调。 */
+      const actionsRef = useRef(actions);
+      actionsRef.current = actions;
+      const tRef = useRef(t);
+      tRef.current = t;
 
-      /* 便签：挂载时读一次。 */
+      /*
+       * 便签：挂载时读一次。
+       *
+       * 依赖必须是 `[]`：`actions` 每次父级重渲染都是新对象（浮窗拖动时每个
+       * pointermove 都会重建），挂在它上面等于「拖一下就以指针频率发一次远端
+       * 请求，还拿服务端结果覆盖本地便签」。
+       */
       useEffect(() => {
         let alive = true;
-        void Promise.resolve(actions.loadNotes())
+        void Promise.resolve(actionsRef.current.loadNotes())
           .then((result) => {
             if (!alive) return;
             if (result !== undefined && result !== null && result.ok === true) {
@@ -273,10 +290,10 @@ window.__ModuleLoader__.load({
             }
           })
           .catch((reason) => {
-            if (alive) setFailure(reason instanceof Error ? reason.message : t('graph.rail.notesFailed'));
+            if (alive) setFailure(reason instanceof Error ? reason.message : tRef.current('graph.rail.notesFailed'));
           });
         return () => { alive = false; };
-      }, [actions, t]);
+      }, []);
 
 
       useEffect(() => {

@@ -1,7 +1,8 @@
 /**
  * 多工作区平铺 —— 目标墙（每个工作区一棵三级目标树）。
  *
- * 目标只活在客户端与 `storages/pane_goalwall.json`，不参与派单、不进模型上下文。
+ * 目标只活在客户端与 `storages/pane_goalwall/<workspaceId>.json`，
+ * 不参与派单、不进模型上下文。
  * 方法接收 `service`，由 `PaneDispatchService` 保留同名门面方法。
  *
  * @module @local/dsh-split-workspaces/host-service-goals
@@ -13,7 +14,7 @@ import {
   addPhase as addPhaseRow,
   addTask as addTaskRow,
   normalizeGoalTree,
-  saveGoalWall,
+  saveGoalWallOne,
 } from './host.goalwall.js';
 
 /**
@@ -45,18 +46,51 @@ export function readGoalWall(service) {
 export function writeGoalWall(service, request) {
   const workspaceId = typeof request?.workspaceId === 'string' ? request.workspaceId.trim() : '';
   if (workspaceId === '') return { ok: false, reason: 'workspaceId 不能为空' };
-  if (Array.isArray(request?.phases) && request.phases.length > MAX_PHASES) {
+  const rawPhases = Array.isArray(request?.phases) ? request.phases : [];
+  if (rawPhases.length > MAX_PHASES) {
     return { ok: false, reason: `阶段目标最多 ${MAX_PHASES} 个` };
   }
-  const tree = normalizeGoalTree({ total: request?.total, phases: request?.phases });
-  for (const phase of tree.phases) {
-    if (phase.tasks.length > MAX_TASKS_PER_PHASE) {
+  /*
+   * 必须在 normalize **之前**数：normalize 会把每个阶段的 tasks 截到上限，
+   * 之后再检查 `tasks.length > MAX` 永远是 false（曾经的死代码）。
+   */
+  for (const phase of rawPhases) {
+    const count = Array.isArray(phase?.tasks) ? phase.tasks.length : 0;
+    if (count > MAX_TASKS_PER_PHASE) {
       return { ok: false, reason: `单个阶段的执行目标最多 ${MAX_TASKS_PER_PHASE} 个` };
     }
   }
+  const tree = normalizeGoalTree({ total: request?.total, phases: rawPhases });
+  /*
+   * 乐观并发校验：调用方带 `baseRev` 时必须与当前版本一致。
+   *
+   * 不带（旧客户端、脚本）就沿用覆盖写 —— 但会递增 rev，让带版本的客户端
+   * 知道自己的快照过期了。
+   */
+  const currentRev = service.goalWall.get(workspaceId)?.rev ?? 0;
+  const baseRev = Number.isFinite(request?.baseRev) ? Math.trunc(request.baseRev) : undefined;
+  if (baseRev !== undefined && baseRev !== currentRev) {
+    return {
+      ok: false,
+      conflict: true,
+      reason: '目标墙已被其他写入方修改（当前版本 ' + String(currentRev) + '，你基于 ' + String(baseRev) + '）',
+      tree: normalizeGoalTree(service.goalWall.get(workspaceId)),
+    };
+  }
+  tree.rev = currentRev + 1;
+  /*
+   * 落盘结果必须影响返回值，否则界面会显示「已保存」而重启后数据消失。
+   * 只写一个工作区：全库写的布尔值混合了别人的结果，会让本工作区被误判。
+   */
+  const previous = service.goalWall.get(workspaceId);
   if (tree.total.text === '' && tree.phases.length === 0) service.goalWall.delete(workspaceId);
   else service.goalWall.set(workspaceId, tree);
-  saveGoalWall(Object.fromEntries(service.goalWall));
+  if (!saveGoalWallOne(workspaceId, tree)) {
+    /* 回滚内存，保持「失败就像没发生过」。 */
+    if (previous === undefined) service.goalWall.delete(workspaceId);
+    else service.goalWall.set(workspaceId, previous);
+    return { ok: false, reason: '目标墙落盘失败' };
+  }
   return { ok: true, tree };
 }
 
@@ -79,8 +113,15 @@ export function addPhase(service, request) {
   if (phase === undefined) {
     return { ok: false, reason: tree.phases.length >= MAX_PHASES ? `阶段目标最多 ${MAX_PHASES} 个` : '阶段目标内容不能为空' };
   }
+  /* 增量写同样推进版本：否则客户端还拿着旧 rev，下一次整树写会误判冲突。 */
+  tree.rev = (service.goalWall.get(workspaceId)?.rev ?? 0) + 1;
   service.goalWall.set(workspaceId, tree);
-  saveGoalWall(Object.fromEntries(service.goalWall));
+  if (!saveGoalWallOne(workspaceId, tree)) {
+    /* 回滚：不回滚的话界面重试一次就会多出一条。 */
+    if (current === undefined) service.goalWall.delete(workspaceId);
+    else service.goalWall.set(workspaceId, normalizeGoalTree(current));
+    return { ok: false, reason: '目标墙落盘失败' };
+  }
   return { ok: true, tree };
 }
 
@@ -104,7 +145,13 @@ export function addTask(service, request) {
   if (task === undefined) {
     return { ok: false, reason: phase.tasks.length >= MAX_TASKS_PER_PHASE ? '执行目标太多' : '执行目标内容不能为空' };
   }
+  /* 增量写同样推进版本：否则客户端还拿着旧 rev，下一次整树写会误判冲突。 */
+  tree.rev = (service.goalWall.get(workspaceId)?.rev ?? 0) + 1;
   service.goalWall.set(workspaceId, tree);
-  saveGoalWall(Object.fromEntries(service.goalWall));
+  if (!saveGoalWallOne(workspaceId, tree)) {
+    /* 回滚：不回滚的话界面重试一次就会多出一条。 */
+    service.goalWall.set(workspaceId, normalizeGoalTree(current));
+    return { ok: false, reason: '目标墙落盘失败' };
+  }
   return { ok: true, tree };
 }

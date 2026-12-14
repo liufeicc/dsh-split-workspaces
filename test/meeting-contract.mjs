@@ -176,4 +176,42 @@ freshHome();
   check('用户发言文本保留', loadMeeting(withUserTurn.id)?.turns[0]?.text === '我认为要先做接口');
 }
 
+{
+  /*
+   * `waitForTurn` 的返回契约：`{ status, reply, progress }`，**没有 `text`**。
+   * 读错字段会让每一轮发言都被判成超时、正文永远为空（会议能启动但没内容）。
+   * 这里用真实的 waitForTurn 形态做一次取值演练，锁住「按 status 取 reply/progress」。
+   */
+  const outcomeOf = (status, reply, progress) => ({ status, reply, progress, reason: '', interruptedBy: '' });
+  const pick = (outcome) => {
+    const accepted = outcome.status === 'complete' || outcome.status === 'completed';
+    return String((accepted ? outcome.reply : outcome.progress) ?? '').trim();
+  };
+  check('完成的回合取 reply', pick(outcomeOf('complete', '我的发言', '')) === '我的发言');
+  check('未完成的回合取 progress', pick(outcomeOf('interrupted', '', '说了半句')) === '说了半句');
+  check('没有正文时得到空串', pick(outcomeOf('timeout', '', '')) === '');
+}
+
+{
+  /* 用户插话的成功路径：早期这里因常量未导入抛 ReferenceError。 */
+  const service = new PaneDispatchService({
+    get: (key) => (key === 'agents' ? { get: () => ({ status: 'idle' }) } : undefined),
+  });
+  const meeting = createMeeting({
+    workspaceId: 'ws-a',
+    topic: '插话测试',
+    participants: [{ sessionId: 's-1', label: 'A' }, { sessionId: 's-2', label: 'B' }],
+  });
+  meeting.status = 'paused';
+  meeting.round = 1;
+  saveMeeting(meeting);
+
+  /* 没有 sessionController 时不会真的发言，但「写发言记录」这一步必须走通。 */
+  const said = service.sayMeeting({ meetingId: meeting.id, text: '我的补充意见' });
+  check('插话不会因常量缺失抛错', said.ok === true, JSON.stringify(said));
+  const back = loadMeeting(meeting.id);
+  check('插话内容落进记录', back?.turns.some((turn) => turn.kind === 'user' && turn.text === '我的补充意见') === true,
+    JSON.stringify(back?.turns));
+}
+
 report();

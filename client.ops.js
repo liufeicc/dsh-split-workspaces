@@ -278,6 +278,23 @@ window.__ModuleLoader__.load({
         },
       };
 
+      /**
+       * 归一化目标墙的远端返回。
+       *
+       * @param result - `dispatchSync.call` 的返回，形如 `{ ok, value? }`。
+       * @returns `{ ok:true, tree }` 或 `{ ok:false, reason }`。
+       */
+      function goalResult(result) {
+        if (result === undefined || result === null) return { ok: false, reason: '目标墙服务没有响应' };
+        if (result.ok !== true) return result;
+        const value = result.value;
+        if (value === null || value === undefined) return { ok: false, reason: '目标墙服务返回了空结果' };
+        if (value.ok !== true) {
+          return { ok: false, reason: typeof value.reason === 'string' ? value.reason : '目标墙操作失败' };
+        }
+        return { ok: true, tree: value.tree };
+      }
+
       const graphActions = {
         meetingActions,
         /*
@@ -286,31 +303,38 @@ window.__ModuleLoader__.load({
          */
         loadGoalWall: async (workspaceId) => {
           const result = await dispatchSync.call('readGoalWall');
-          /*
-           * 临时诊断：目标墙读不到时先看这一行 —— 区分「远程服务没挂上」
-           * （reason: notMounted）和「服务返回了失败」。
-           */
-          console.warn('[split-workspaces] loadGoalWall:', JSON.stringify(result), 'ws=', workspaceId);
           if (result.ok !== true) return result;
           const all = result.value?.workspaces;
           if (all === null || typeof all !== 'object' || Array.isArray(all)) return { ok: true, tree: undefined };
           return { ok: true, tree: all[workspaceId] };
         },
+        /*
+         * 远端返回要**拆两层**看。
+         *
+         * RPC 网关把服务方法的返回值包成 `{ ok: true, value: <返回值> }`，所以
+         * 服务返回 `{ ok:false, reason }` 到这里是 `{ ok:true, value:{ ok:false } }`。
+         * 只看外层 `result.ok` 会把每一次服务端校验都当成成功：界面显示已保存、
+         * 编辑框被关掉，实际什么都没写，刷新后改动消失。
+         */
         saveGoalWall: async (workspaceId, tree) => {
           const result = await dispatchSync.call('writeGoalWall', {
             workspaceId,
             total: tree?.total,
             phases: tree?.phases,
+            /* 带版本：别的写入方（agent 的 goal_wall）改过时能被识别为冲突。 */
+            baseRev: Number.isFinite(tree?.rev) ? tree.rev : undefined,
           });
-          return result.ok === true ? { ok: true, tree: result.value?.tree } : result;
+          const unwrapped = goalResult(result);
+          if (unwrapped.ok !== true && result?.value?.conflict === true) {
+            return { ...unwrapped, conflict: true, tree: result.value.tree };
+          }
+          return unwrapped;
         },
         addGoalPhase: async (workspaceId, text) => {
-          const result = await dispatchSync.call('addGoalPhase', { workspaceId, text });
-          return result.ok === true ? { ok: true, tree: result.value?.tree } : result;
+          return goalResult(await dispatchSync.call('addGoalPhase', { workspaceId, text }));
         },
         addGoalTask: async (workspaceId, phaseId, text) => {
-          const result = await dispatchSync.call('addGoalTask', { workspaceId, phaseId, text });
-          return result.ok === true ? { ok: true, tree: result.value?.tree } : result;
+          return goalResult(await dispatchSync.call('addGoalTask', { workspaceId, phaseId, text }));
         },
         addEdge: (from, to) => graphStore.addEdge(from, to),
         removeEdge: (from, to) => graphStore.removeEdge(from, to),

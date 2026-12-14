@@ -18,6 +18,23 @@ window.__ModuleLoader__.load({
     const { memo, useCallback, useEffect, useRef, useState } = React;
     const h = React.createElement;
 
+    /**
+     * 弹框要挂到 `document.body` 才能突破祖先的 stacking context。
+     *
+     * 取不到 `react-dom` 时退化成原处渲染：宁可弹框可能被窗格压住，
+     * 也不能因为一个可选依赖缺失让整个视图崩掉（真崩过一次，整页黑屏）。
+     */
+    const portal = (() => {
+      try {
+        const dom = require('react-dom');
+        return dom !== null && dom !== undefined && typeof dom.createPortal === 'function'
+          ? dom.createPortal
+          : null;
+      } catch {
+        return null;
+      }
+    })();
+
     /** 状态展示顺序：点击一次切到下一个。 */
     const STATUS_CYCLE = Object.freeze({ todo: 'doing', doing: 'done', done: 'settled', settled: 'closed', closed: 'todo' });
 
@@ -49,8 +66,29 @@ window.__ModuleLoader__.load({
           if (typeof node.setSelectionRange === 'function') node.setSelectionRange(end, end);
         }
       }, []);
-      const save = () => onSave(draft.trim());
-      return h('div', {
+      /**
+       * 保存。
+       *
+       * 原文非空、草稿为空时**不允许保存**：那等于删除这条目标，而删除另有
+       * 二次确认的路径。这里直接禁用按钮，避免用户以为「清空标题」是改格式。
+       */
+      const empty = draft.trim() === '';
+      const blocksEmpty = empty && String(value ?? '').trim() !== '';
+      const save = () => {
+        if (blocksEmpty) return;
+        onSave(empty ? '' : draft.trim());
+      };
+      /*
+       * 必须 portal 到 `document.body`。
+       *
+       * 弹框渲染在右侧栏内部，而右侧栏的祖先可能带 `transform` / `filter`
+       * （拖拽、动画期间很常见），那会给它造出一个新的 stacking context：
+       * `position: fixed` 连同 `z-index` 一起失效，弹框就被夹在窗格下面了 ——
+       * 现象是「看着像被别的窗口盖住」。
+       *
+       * 挂到 body 之后不再受任何祖先约束，`z-index` 才真的生效。
+       */
+      const mask = h('div', {
         className: css.goalEditorMask,
         role: 'presentation',
         onMouseDown: (event) => { if (event.target === event.currentTarget) onCancel(); },
@@ -91,8 +129,11 @@ window.__ModuleLoader__.load({
               key: 'save',
               type: 'button',
               className: css.goalEditorSave,
+              disabled: blocksEmpty,
+              title: blocksEmpty ? t('graph.goals.emptyBlocked') : undefined,
               onClick: save,
             }, t('graph.goals.save')))));
+      return portal === null ? mask : portal(mask, document.body);
     }
 
     /**
@@ -160,7 +201,38 @@ window.__ModuleLoader__.load({
        * 头部下拉切到别的 —— 目标墙是全工作区共用的面板，不该被画布锁死。
        */
       const [activeWorkspace, setActiveWorkspace] = useState(workspaceId);
+      /**
+       * 当前工作区的同步副本。
+       *
+       * 异步写返回时必须确认「发起时的工作区」还是当前这个：A 的保存还在飞时
+       * 用户切到 B，若把 A 的响应装进面板，下一次编辑就会把 A 的树写进 B。
+       */
+      const activeWorkspaceRef = useRef(workspaceId);
       const [tree, setTree] = useState(null);
+      /**
+       * 最新树的同步副本。
+       *
+       * 状态变量在同一个事件循环里不会立刻更新，所以「连点两次状态图标」时
+       * 第二次读到的是旧树，算出来的新树会把第一次的结果盖掉 —— 表现为
+       * 点两下只前进一步。计算前一律读这个 ref。
+       */
+      const treeRef = useRef(null);
+      /**
+       * 写树：state 与 ref 一起更新。
+       *
+       * 只 setTree 的话 ref 会落后一帧，紧随其后的计算仍会读到旧树。
+       */
+      const applyTree = useCallback((next) => {
+        treeRef.current = next;
+        setTree(next);
+      }, []);
+      /**
+       * 写队列：所有整树写都串到这条链上。
+       *
+       * 不串行的话，两个请求并发写入，后到的响应会把先到的覆盖掉。
+       * 链尾接 catch 复位，避免一次失败让后续写全部跳过。
+       */
+      const saveQueue = useRef(Promise.resolve());
       const [failure, setFailure] = useState('');
       /**
        * 大编辑弹框：`{ kind: 'total' | 'phase', phaseId?, title, value }`。
@@ -168,6 +240,12 @@ window.__ModuleLoader__.load({
        * 总目标和阶段目标内容长，统一走弹框；执行目标仍用行内输入。
        */
       const [editor, setEditor] = useState(null);
+      /**
+       * 正在编辑负责人的阶段 id；空串表示都不在编辑态。
+       *
+       * 负责人平时只显示名字，点齿轮才切成下拉。
+       */
+      const [ownerEditing, setOwnerEditing] = useState('');
       /** 展开的阶段 id 集合：默认只展开第一个。 */
       const [expanded, setExpanded] = useState(() => new Set());
       /** 待确认删除：`{ kind, phaseId?, taskId? }`。 */
@@ -188,6 +266,7 @@ window.__ModuleLoader__.load({
       /* 画布所属工作区变了 → 下拉回到那一项。 */
       useEffect(() => {
         setActiveWorkspace(workspaceId);
+        activeWorkspaceRef.current = workspaceId;
       }, [workspaceId]);
 
       /**
@@ -201,13 +280,13 @@ window.__ModuleLoader__.load({
        */
       useEffect(() => {
         let alive = true;
-        setTree(null);
+        applyTree(null);
         setExpanded(new Set());
         void Promise.resolve(actionsRef.current.loadGoalWall?.(activeWorkspace))
           .then((result) => {
             if (!alive) return;
             if (result !== undefined && result !== null && result.ok === true) {
-              setTree(result.tree ?? { total: { text: '', updatedAt: 0 }, phases: [] });
+              applyTree(result.tree ?? { total: { text: '', updatedAt: 0 }, phases: [] });
               /* 默认展开第一个阶段。 */
               const first = result.tree?.phases?.[0]?.id;
               setExpanded(first === undefined ? new Set() : new Set([first]));
@@ -228,23 +307,52 @@ window.__ModuleLoader__.load({
        * @param next - 新树。
        * @returns 是否成功。
        */
-      const persist = useCallback(async (next) => {
-        setBusy(true);
-        const result = await actionsRef.current.saveGoalWall?.(activeWorkspace, next);
-        setBusy(false);
-        if (result === undefined || result === null || result.ok !== true) {
-          setFailure(typeof result?.reason === 'string' ? result.reason : tRef.current('graph.goals.saveFailed'));
-          return false;
-        }
-        setTree(result.tree ?? next);
-        setFailure('');
-        return true;
+      const persist = useCallback((next) => {
+        /*
+         * 排队执行：同一时刻只有一个整树写在飞。
+         *
+         * 用户连点状态图标时，第二次计算必须基于「第一次的结果」，否则两棵树
+         * 各带着自己的快照并发上传，后到的会把先到的盖掉。
+         */
+        const run = async () => {
+          /*
+           * 记下发起时的工作区：响应回来时面板可能已经切走了，那种情况下
+           * 结果属于旧工作区，不能装进当前面板。
+           */
+          const target = activeWorkspace;
+          setBusy(true);
+          const result = await actionsRef.current.saveGoalWall?.(target, next);
+          setBusy(false);
+          if (result === undefined || result === null || result.ok !== true) {
+            if (activeWorkspaceRef.current !== target) return false;
+            /*
+             * 冲突说明别的写入方（agent 的 goal_wall、另一个标签页）已经改过。
+             * 用服务端的最新树刷新面板，避免用户继续基于过期快照操作。
+             */
+            if (result?.conflict === true && result.tree !== undefined) {
+              applyTree(result.tree);
+              setFailure(tRef.current('graph.goals.conflict'));
+              return false;
+            }
+            setFailure(typeof result?.reason === 'string' ? result.reason : tRef.current('graph.goals.saveFailed'));
+            return false;
+          }
+          /* 面板已经切到别的工作区：这次结果不属于它，直接丢弃。 */
+          if (activeWorkspaceRef.current !== target) return false;
+          const saved = result.tree ?? next;
+          applyTree(saved);
+          setFailure('');
+          return true;
+        };
+        const chained = saveQueue.current.then(run).catch(() => false);
+        saveQueue.current = chained.catch(() => undefined);
+        return chained;
         /*
          * 依赖必须是 activeWorkspace 而不是 workspaceId：函数体里写的是
          * activeWorkspace，依赖写错会让闭包一直指向切换前的旧值，
          * 于是「切到新工作区后保存」写回的还是旧工作区。
          */
-      }, [activeWorkspace]);
+      }, [activeWorkspace, applyTree]);
 
       /** 当前工作区可选的负责人会话。 */
       const ownerRows = workspaceSessions instanceof Map
@@ -259,14 +367,15 @@ window.__ModuleLoader__.load({
        * @param ownerLabel - 会话标题（只用于让模型看得懂是谁，不参与判断）。
        */
       const persistOwner = useCallback(async (phaseId, ownerId, ownerLabel) => {
-        const base = tree ?? { total: { text: '', updatedAt: 0 }, phases: [] };
+        /* 读 ref 而不是 state：连点两次时 state 还是旧值。 */
+        const base = treeRef.current ?? { total: { text: '', updatedAt: 0 }, phases: [] };
         await persist({
           ...base,
           phases: base.phases.map((phase) => (phase.id === phaseId
             ? { ...phase, ownerId, ownerLabel, updatedAt: Date.now() }
             : phase)),
         });
-      }, [persist, tree]);
+      }, [persist]);
 
       /** 打开总目标的编辑弹框。 */
       const openTotalEditor = () => setEditor({
@@ -288,9 +397,10 @@ window.__ModuleLoader__.load({
       /** 改总目标正文。 */
       const commitTotal = useCallback(async (text) => {
         setEditor(null);
-        const base = tree ?? { total: { text: '', updatedAt: 0 }, phases: [] };
+        /* 读 ref 而不是 state：连点两次时 state 还是旧值。 */
+        const base = treeRef.current ?? { total: { text: '', updatedAt: 0 }, phases: [] };
         await persist({ ...base, total: { text, updatedAt: Date.now() } });
-      }, [persist, tree]);
+      }, [persist]);
 
       /**
        * 改阶段目标正文。
@@ -300,14 +410,21 @@ window.__ModuleLoader__.load({
        */
       const commitPhase = useCallback(async (phaseId, text) => {
         setEditor(null);
-        const base = tree ?? { total: { text: '', updatedAt: 0 }, phases: [] };
+        /*
+         * 清空正文**不写**：Host 的归一化会把空正文的节点整个丢掉，
+         * 那等于「把标题删空」= 连带删掉这个阶段和它下面所有执行目标，
+         * 而且绕过删除的二次确认。删除只走 `×` 那条带确认的路径。
+         */
+        if (text.trim() === '') return;
+        /* 读 ref 而不是 state：连点两次时 state 还是旧值。 */
+        const base = treeRef.current ?? { total: { text: '', updatedAt: 0 }, phases: [] };
         await persist({
           ...base,
           phases: base.phases.map((phase) => (phase.id === phaseId
             ? { ...phase, text, updatedAt: Date.now() }
             : phase)),
         });
-      }, [persist, tree]);
+      }, [persist]);
 
       /**
        * 改执行目标正文。
@@ -318,7 +435,10 @@ window.__ModuleLoader__.load({
        */
       const commitTask = useCallback(async (phaseId, taskId, text) => {
         setEditor(null);
-        const base = tree ?? { total: { text: '', updatedAt: 0 }, phases: [] };
+        /* 清空正文不写：见 `commitPhase`，删除只走带确认的 `×`。 */
+        if (text.trim() === '') return;
+        /* 读 ref 而不是 state：连点两次时 state 还是旧值。 */
+        const base = treeRef.current ?? { total: { text: '', updatedAt: 0 }, phases: [] };
         await persist({
           ...base,
           phases: base.phases.map((phase) => (phase.id === phaseId
@@ -330,7 +450,7 @@ window.__ModuleLoader__.load({
               }
             : phase)),
         });
-      }, [persist, tree]);
+      }, [persist]);
 
       /**
        * 切换执行目标状态：未开始 → 进行中 → 已完成 → 未开始。
@@ -339,7 +459,8 @@ window.__ModuleLoader__.load({
        * @param taskId - 执行目标 id。
        */
       const cycleTask = useCallback(async (phaseId, taskId) => {
-        const base = tree ?? { total: { text: '', updatedAt: 0 }, phases: [] };
+        /* 读 ref 而不是 state：连点两次时 state 还是旧值。 */
+        const base = treeRef.current ?? { total: { text: '', updatedAt: 0 }, phases: [] };
         await persist({
           ...base,
           phases: base.phases.map((phase) => (phase.id === phaseId
@@ -351,14 +472,15 @@ window.__ModuleLoader__.load({
               }
             : phase)),
         });
-      }, [persist, tree]);
+      }, [persist]);
 
       /** 执行一次已经确认过的删除。 */
       const confirmDelete = useCallback(async () => {
         const target = pendingDelete;
         setPendingDelete(null);
         if (target === null) return;
-        const base = tree ?? { total: { text: '', updatedAt: 0 }, phases: [] };
+        /* 读 ref 而不是 state：连点两次时 state 还是旧值。 */
+        const base = treeRef.current ?? { total: { text: '', updatedAt: 0 }, phases: [] };
         if (target.kind === 'phase') {
           await persist({ ...base, phases: base.phases.filter((phase) => phase.id !== target.phaseId) });
           return;
@@ -369,7 +491,7 @@ window.__ModuleLoader__.load({
             ? { ...phase, tasks: phase.tasks.filter((task) => task.id !== target.taskId) }
             : phase)),
         });
-      }, [pendingDelete, persist, tree]);
+      }, [pendingDelete, persist]);
 
       /**
        * 从弹框新增阶段 / 执行目标。
@@ -390,7 +512,7 @@ window.__ModuleLoader__.load({
           setFailure(typeof result?.reason === 'string' ? result.reason : t('graph.goals.saveFailed'));
           return;
         }
-        if (result.tree !== undefined) setTree(result.tree);
+        if (result.tree !== undefined) applyTree(result.tree);
         /* 新增执行目标后自动展开它所在的阶段，否则用户看不见刚加的那条。 */
         if (kind !== 'phase') setExpanded((current) => new Set(current).add(kind));
       }, [activeWorkspace]);
@@ -526,22 +648,48 @@ window.__ModuleLoader__.load({
                */
               h('div', { key: 'owner', className: css.goalOwnerRow },
                 h('span', { key: 'label', className: css.goalOwnerLabel }, t('graph.goals.ownerLabel')),
-                h('select', {
-                  key: 'pick',
-                  className: css.goalOwnerSelect,
-                  value: phase.ownerId ?? '',
+                /*
+                 * 平时只显示负责人的名字，点右侧齿轮才展开下拉。
+                 *
+                 * 一直摆着 `<select>` 会让每个阶段都多一根很显眼的控件，
+                 * 而「换负责人」是低频动作 —— 名字 + 图标已经够读，
+                 * 需要改的时候再点开。
+                 */
+                ownerEditing === phase.id
+                  ? h('select', {
+                      key: 'pick',
+                      className: css.goalOwnerSelect,
+                      value: phase.ownerId ?? '',
+                      title: t('graph.goals.ownerHint'),
+                      autoFocus: true,
+                      /* 选完就收起，回到「名字 + 齿轮」的常态。 */
+                      onChange: (event) => {
+                        const id = event.target.value;
+                        const row = (ownerRows ?? []).find((item) => item.id === id);
+                        setOwnerEditing('');
+                        void persistOwner(phase.id, id, row?.title ?? '');
+                      },
+                    },
+                      h('option', { key: 'none', value: '' }, t('graph.goals.ownerNone')),
+                      (ownerRows ?? []).map((row) => h('option', {
+                        key: row.id,
+                        value: row.id,
+                      }, row.title === undefined || row.title === '' ? row.id.slice(0, 12) : row.title)))
+                  : h('span', {
+                      key: 'name',
+                      className: cx(css.goalOwnerName, (phase.ownerId ?? '') === '' ? css.goalPlaceholder : null),
+                      title: phase.ownerLabel !== undefined && phase.ownerLabel !== '' ? phase.ownerLabel : undefined,
+                    }, (phase.ownerId ?? '') === ''
+                      ? t('graph.goals.ownerNone')
+                      : (phase.ownerLabel !== undefined && phase.ownerLabel !== '' ? phase.ownerLabel : String(phase.ownerId).slice(0, 12))),
+                h('button', {
+                  key: 'edit',
+                  type: 'button',
+                  className: cx(css.goalOwnerEdit, ownerEditing === phase.id ? css.goalOwnerEditActive : null),
                   title: t('graph.goals.ownerHint'),
-                  onChange: (event) => {
-                    const id = event.target.value;
-                    const row = (ownerRows ?? []).find((item) => item.id === id);
-                    void persistOwner(phase.id, id, row?.title ?? '');
-                  },
-                },
-                  h('option', { key: 'none', value: '' }, t('graph.goals.ownerNone')),
-                  (ownerRows ?? []).map((row) => h('option', {
-                    key: row.id,
-                    value: row.id,
-                  }, row.title === undefined || row.title === '' ? row.id.slice(0, 12) : row.title)))),
+                  'aria-label': t('graph.goals.ownerLabel'),
+                  onClick: () => setOwnerEditing(ownerEditing === phase.id ? '' : phase.id),
+                })),
 
               pendingDelete?.kind === 'phase' && pendingDelete.phaseId === phase.id
                 ? h(DeleteConfirm, {
@@ -640,6 +788,6 @@ window.__ModuleLoader__.load({
     });
     GoalWall.displayName = 'GoalWall';
 
-    return { GoalWall, STATUS_CYCLE };
+    return { GoalWall };
   },
 });

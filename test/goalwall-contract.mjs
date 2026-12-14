@@ -8,7 +8,7 @@
  *   4. 落盘与读回：删光目标后不留空记录。
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -20,6 +20,7 @@ import {
   emptyGoalTree,
   loadGoalWall,
   normalizeGoalTree,
+  removeGoalWall,
   saveGoalWall,
 } from '../host.goalwall.js';
 
@@ -174,10 +175,23 @@ function homedirOf() {
     loaded['ws-one']?.total?.text === '一' && loaded['ws-two']?.total?.text === '二',
     JSON.stringify(Object.keys(loaded)));
 
-  /* 删光一个工作区：它的文件应当消失，另一个留着。 */
+  /*
+   * 写入不再扫目录删多余文件：那会把「解析失败的损坏文件」和「别人的备份」
+   * 一起误删。改为显式 `removeGoalWall` 精确删除。
+   */
   saveGoalWall({ 'ws-two': { total: { text: '二' }, phases: [] } });
-  check('删光的工作区文件被清理', !existsSync(join(dir, 'ws-one.json')));
+  check('saveGoalWall 不误删未参与写入的工作区', existsSync(join(dir, 'ws-one.json')));
+
+  /* 目录里放一个损坏文件，任何一次保存都不能把它带走。 */
+  const corrupt = join(dir, 'ws-broken.json');
+  writeFileSync(corrupt, '{ not json', 'utf8');
+  saveGoalWall({ 'ws-two': { total: { text: '二改' }, phases: [] } });
+  check('损坏文件不会被顺带删除', existsSync(corrupt));
+
+  removeGoalWall('ws-one');
+  check('removeGoalWall 精确删除指定工作区', !existsSync(join(dir, 'ws-one.json')));
   check('另一个工作区文件保留', existsSync(join(dir, 'ws-two.json')));
+  rmSync(corrupt, { force: true });
 }
 
 {

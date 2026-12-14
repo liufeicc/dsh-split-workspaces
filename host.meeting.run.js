@@ -223,39 +223,77 @@ async function dropCopy(ctx, forkId) {
  * @param timeoutMs - 等多久。
  * @returns `{ text, status, error }`。
  */
-async function speakOnce(ctx, forkId, prompt, timeoutMs) {
+async function speakOnce(ctx, forkId, prompt, timeoutMs, outerSignal) {
   const { sessions } = servicesOf(ctx);
   const requestId = randomUUID();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  /* 外部取消（用户点了停止）也要能立刻中断这一轮等待。 */
+  if (outerSignal !== undefined && outerSignal !== null) {
+    if (outerSignal.aborted) controller.abort();
+    else outerSignal.addEventListener('abort', () => controller.abort(), { once: true });
+  }
   /* 定时器不该决定进程能不能退出。 */
   timer.unref?.();
   try {
     /*
-     * 第二个参数必须是 AbortSignal：`SessionController.prompt(request, signal)`
-     * 第一行就是 `signal.throwIfAborted()`，漏传会直接炸在这里
-     * （「Cannot read properties of undefined (reading 'throwIfAborted')」）。
+     * **先装监听，再投递。**
+     *
+     * waitForTurn 靠 `session/event` 里的 `user/message` + `turn/end` 认领回合。
+     * 如果先 await prompt 再订阅，回复快的时候那两个事件早就过去了，
+     * 永远认领不到，只能干等到超时 —— 表现为「随机 300 秒超时」。
+     * host.wait.js 的 deliverAndWait 也是这个顺序。
      */
-    const sent = await sessions.prompt(
-      {
-        requestId,
-        sessionId: forkId,
-        mode: 'queue',
-        content: [{ type: 'text', text: prompt }],
-      },
-      controller.signal,
-    );
+    const waiting = waitForTurn(ctx, forkId, requestId, controller.signal, { timeoutMs });
+    let sent;
+    try {
+      /*
+       * 第二个参数必须是 AbortSignal：`SessionController.prompt(request, signal)`
+       * 第一行就是 `signal.throwIfAborted()`，漏传会直接炸
+       * （「Cannot read properties of undefined (reading 'throwIfAborted')」）。
+       */
+      sent = await sessions.prompt(
+        {
+          requestId,
+          sessionId: forkId,
+          mode: 'queue',
+          content: [{ type: 'text', text: prompt }],
+        },
+        controller.signal,
+      );
+    } catch (reason) {
+      /* 投递失败就取消等待，别让它挂到超时。 */
+      controller.abort();
+      await waiting.catch(() => undefined);
+      throw reason;
+    }
     /*
      * 投递成功的判据是 `{ accepted: true }` —— 不是 `{ ok: true }`。
      * 这是 `SessionController.prompt` 的返回契约（见 host.wait.js 的同类判断）。
      */
     if (sent === undefined || sent === null || sent.accepted !== true) {
+      controller.abort();
+      await waiting.catch(() => undefined);
       return { text: '', status: 'error', error: '投递失败：目标会话没有接受这次发言' };
     }
-    const outcome = await waitForTurn(ctx, forkId, requestId, controller.signal, { timeoutMs });
-    const text = typeof outcome?.text === 'string' ? outcome.text.trim() : '';
-    if (text === '') return { text: '', status: 'timeout', error: '没有拿到发言内容' };
-    return { text: text.slice(0, MEETING_SPEAK_MAX_CHARS), status: 'ok', error: '' };
+    const outcome = await waiting;
+    /*
+     * `waitForTurn` 返回的是 `{ status, reply, progress, reason, interruptedBy }`,
+     * **没有 `text` 字段**。读 `.text` 会让每一轮都被判成超时、正文永远为空
+     * （会议能启动但永远没有发言，就是这个原因）。
+     *
+     * 完成的回合一正文在 `reply`，没完成时进行中的文字在 `progress`。
+     */
+    const status = typeof outcome?.status === 'string' ? outcome.status : '';
+    const accepted = status === 'complete' || status === 'completed';
+    const body = String((accepted ? outcome?.reply : outcome?.progress) ?? '').trim();
+    if (body !== '') {
+      return { text: body.slice(0, MEETING_SPEAK_MAX_CHARS), status: 'ok', error: '' };
+    }
+    if (status === 'timeout') {
+      return { text: '', status: 'timeout', error: '等待超时，没有拿到发言' };
+    }
+    return { text: '', status: 'error', error: '回合已结束但没有内容（' + (status || '未知状态') + '）' };
   } catch (reason) {
     const message = reason instanceof Error ? reason.message : String(reason);
     const aborted = controller.signal.aborted;
@@ -318,7 +356,7 @@ export async function runRound(ctx, meeting, signal) {
 
     try {
       const prompt = composeSpeechPrompt(meeting, label);
-      const spoken = await speakOnce(ctx, forked.forkId, prompt, MEETING_SPEAK_TIMEOUT_MS);
+      const spoken = await speakOnce(ctx, forked.forkId, prompt, MEETING_SPEAK_TIMEOUT_MS, signal);
       meeting.turns.push({
         round,
         sessionId: participant.sessionId,
@@ -338,6 +376,11 @@ export async function runRound(ctx, meeting, signal) {
     }
   }
 
+  /*
+   * 被取消时**什么都不写**：取消流程会在循环落地后写 cancelled，
+   * 这里再写 paused 就会把它覆盖掉（停止按钮失效的根因之一）。
+   */
+  if (signal.aborted) return meeting;
   meeting.round = round;
   meeting.status = 'paused';
   if (failures.length > 0) meeting.note = failures.join('；').slice(0, 500);
@@ -369,7 +412,7 @@ export async function runRound(ctx, meeting, signal) {
  * @param hostSessionId - 主持人的会话 id（通常是第一位参会者）。
  * @returns 更新后的会议。
  */
-export async function runSummary(ctx, meeting, hostSessionId) {
+export async function runSummary(ctx, meeting, hostSessionId, signal) {
   const participant = meeting.participants.find((item) => item.sessionId === hostSessionId)
     ?? meeting.participants[0];
   if (participant === undefined) {
@@ -392,7 +435,7 @@ export async function runSummary(ctx, meeting, hostSessionId) {
 
   try {
     const prompt = composeSummaryPrompt(meeting);
-    const spoken = await speakOnce(ctx, forked.forkId, prompt, MEETING_SPEAK_TIMEOUT_MS);
+    const spoken = await speakOnce(ctx, forked.forkId, prompt, MEETING_SPEAK_TIMEOUT_MS, signal);
     if (spoken.status === 'ok') {
       meeting.summary = {
         sessionId: participant.sessionId,
@@ -407,6 +450,8 @@ export async function runSummary(ctx, meeting, hostSessionId) {
     if (dropError !== '') meeting.note = (meeting.note === '' ? '' : meeting.note + '；') + dropError;
   }
 
+  /* 被取消时保持 cancelled，不要覆盖成 done。 */
+  if (signal !== undefined && signal !== null && signal.aborted) return meeting;
   meeting.status = 'done';
   meeting.finishedAt = Date.now();
   saveMeeting(meeting);

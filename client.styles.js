@@ -150,8 +150,10 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_turnRailWrap{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:2px;margin-left:auto;padding-left:8px}',
       '.dshSplitWs_turnRailArrow{flex:none;width:14px;height:18px;padding:0;border:0;border-radius:3px;background:transparent;color:#c3d2db;font-size:14px;line-height:1;cursor:pointer;opacity:.9}',
       '.dshSplitWs_turnRailArrow:hover{opacity:1;background:var(--dsw-alias-bg-layer-2)}',
+      /* 回合计数：当前 / 总数。等宽数字，避免位数变化时抖动。 */
+      '.dshSplitWs_turnRailCount{flex:none;padding:0 4px;font-size:10px;line-height:18px;color:var(--sw-muted,#7c98b3);font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:.2px}',
+      '.dshSplitWs_turnRailCountPinned{color:#5ee7ff}',
       '.dshSplitWs_turnRail{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;margin-left:auto;padding-right:6px;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-behavior:smooth}',
-      '.dshSplitWs_turnRail::-webkit-scrollbar{display:none}',
       '.dshSplitWs_turnRail::-webkit-scrollbar{display:none}',
       '.dshSplitWs_turnRailMark{position:relative;flex:none;width:14px;height:18px;padding:0;border:1px solid #9fb2bf;border-radius:2px;background:#e9eef2;color:#4a5a66;opacity:1;cursor:pointer;overflow:hidden;transition:opacity .12s ease,transform .12s ease,border-color .12s ease}',
       /* 纸上的三条字线 */
@@ -159,8 +161,26 @@ window.__ModuleLoader__.load({
       /* 右上折角 */
       '.dshSplitWs_turnRailMark::after{content:"";position:absolute;top:-1px;right:-1px;width:5px;height:5px;background:#1b2128;border-left:1px solid #9fb2bf;border-bottom:1px solid #9fb2bf}',
       '.dshSplitWs_turnRailMark:hover{transform:translateY(-1px);border-color:#5ee7ff}',
-      /* 平铺窗格里不需要「加载更早」：轮次方框已经承担跳转与按需加载 */
-      '.dshSplitWs_paneViewContent [class*="_older"]{display:none}',
+      /*
+       * 只有自定义轮次栏真的显示时才隐藏平台的「加载更早」。
+       *
+       * 那条按钮是 DSH 唯一的「加载更早」入口（没有滚动自动加载），所以
+       * 补丁没打、只有一轮、或者正在 settling 时必须留着它 —— 无条件隐藏
+       * 会让这几种情况彻底无法加载更早的历史。
+       */
+      '.dshSplitWs_paneViewContent[data-turnrail="ready"] [class*="_older"]{display:none}',
+      /*
+       * 隐藏 DSH 自带的竖向回合轨道。
+       *
+       * 它在会话右侧固定 `right:12px`、宽 28px，内部每轮一个 `_mark`
+       * （`height:10px`，看着就是一列小刻度）。平铺窗格里我们已经有一条
+       * 横向回合轨道（方框 + 计数 + `»` 跳最新），两条并存既重复又占宽。
+       *
+       * 只针对 `_marks`，**不要**去匹配它的父级 `_frame`：全库有 8 个
+       * 不同的 `_frame` 类，`:has(_frame)` 会误伤外层容器，把整块会话
+       * 变空白（踩过一次）。`_marks` 全库只有这一个，安全。
+       */
+      '.dshSplitWs_paneViewContent [class*="_marks"]{display:none}',
       /* 未加载：灰 */
       '.dshSplitWs_turnRailMarkUnloaded{background:#8d99a1;border-style:dashed;border-color:#6f7b83;color:#e6edf1;opacity:.9}',
       /* 最后一个：蓝 */
@@ -171,8 +191,6 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_turnRailMarkSelected::before{animation:dshSplitWsWriteLine 1.3s ease-in-out infinite;transform-origin:left center}',
       /* 笔尖：一个小点在纸上从左移到右 */
       '.dshSplitWs_turnRailMarkSelected::after{content:"";display:block;position:absolute;top:5px;left:1px;width:4px;height:4px;border-radius:2px;background:#1d3b47;border:0;box-shadow:0 0 0 .5px rgba(29,59,71,.35);animation:dshSplitWsWritePen 1.3s ease-in-out infinite}',
-      '@keyframes dshSplitWsWriteLine{0%{clip-path:inset(0 100% 0 0)}70%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 0)}}',
-      '@keyframes dshSplitWsWritePen{0%{transform:translateX(0)}70%{transform:translateX(7px)}100%{transform:translateX(7px)}}',
       '.dshSplitWs_paneViewTab{flex:none;position:relative;padding:6px 0 8px;border:0;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;cursor:pointer}',
       '.dshSplitWs_paneViewTab:hover{color:var(--dsw-alias-label-primary)}',
       // 选中态与主对话 header 的标签一致：底部一条 2px 的主题强调色。
@@ -191,8 +209,6 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_saveLayout{min-width:0;justify-content:center}',
       '.dshSplitWs_saveLayout[data-state=saved]{color:var(--dsw-alias-state-success-primary)}',
       '.dshSplitWs_saveSpinner{animation:dshSplitWsSpin .9s linear infinite}',
-      '@keyframes dshSplitWsSpin{to{transform:rotate(360deg)}}',
-      '@media (prefers-reduced-motion: reduce){.dshSplitWs_turnLayer{display:none}.dshSplitWs_liveBody{animation:none}.dshSplitWs_liveCover[data-anim]{animation:none}}',
       '.dshSplitWs_primary{background:var(--dsw-alias-brand-primary);border-color:transparent;color:var(--dsw-alias-bg-base)}',
       '.dshSplitWs_primary:hover:not(:disabled){background:var(--dsw-alias-brand-primary)}',
       '.dshSplitWs_iconButton{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}',
@@ -314,13 +330,9 @@ window.__ModuleLoader__.load({
        *
        * 这些细节的意义不是装饰：一眼看上去像"一张纸"，而不是"一个深色面板"。
        */
-      '.dshSplitWs_live{--paper:#e8e0cc;--paper-2:#ddd2b8;--paper-tab:#e3d8bb;--paper-tab-on:#efe7d3;--ink:#3a3327;--ink-soft:#6b6151;--rule:rgba(108,94,70,.22);--warm:#96703a;--hand:"SplitWorkspaceKuaile","ZCOOL KuaiLe","Noto Sans CJK SC",sans-serif;--serif:"Noto Serif CJK SC","Songti SC",Georgia,serif;position:relative;display:flex;flex-direction:column;min-height:0;flex:1 1 auto;padding:0;border:1px solid rgba(108,94,70,.32);border-radius:10px;color:var(--ink);background-color:var(--paper);background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22140%22 height=%22140%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.85%22 numOctaves=%222%22/%3E%3CfeColorMatrix type=%22saturate%22 values=%220%22/%3E%3CfeComponentTransfer%3E%3CfeFuncA type=%22table%22 tableValues=%220 0.05%22/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width=%22140%22 height=%22140%22 filter=%22url(%23n)%22/%3E%3C/svg%3E"),linear-gradient(180deg,rgba(255,255,255,.28),rgba(120,100,70,.06));box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 14px 26px -10px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.25);perspective:1200px;overflow:hidden;-webkit-mask-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2222%22 height=%2214%22%3E%3Crect width=%2222%22 height=%2214%22 fill=%22white%22/%3E%3Ccircle cx=%225%22 cy=%227%22 r=%223.2%22 fill=%22black%22/%3E%3C/svg%3E");-webkit-mask-size:22px 14px;-webkit-mask-repeat:repeat;-webkit-mask-position:0 24px;mask-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2222%22 height=%2214%22%3E%3Crect width=%2222%22 height=%2214%22 fill=%22white%22/%3E%3Ccircle cx=%225%22 cy=%227%22 r=%223.2%22 fill=%22black%22/%3E%3C/svg%3E");mask-size:22px 14px;mask-repeat:repeat;mask-position:0 24px}',
       /* 纸边：顶部一道内侧阴影，像纸被压在桌面上 */
-      '.dshSplitWs_live::before{content:"";position:absolute;left:0;right:0;top:0;height:14px;background:linear-gradient(180deg,rgba(90,76,52,.14),transparent);pointer-events:none;z-index:2}',
       /* 左侧两个装订孔 */
       /* 外层容器：纸卡 + 铁环层（铁环在遮罩之外，才能压在孔上） */
-      '.dshSplitWs_liveWrap{position:relative;display:flex;flex:1 1 auto;min-height:0}',
-      '.dshSplitWs_liveIdle{flex:1 1 auto;min-height:0}',
       /*
        * 翻页动效：改成「掀纸」而不是「转板」。
        *
@@ -340,7 +352,6 @@ window.__ModuleLoader__.load({
        * cubic-bezier，浏览器会在**每一段**都重新做一次缓入缓出，看起来就是
        * 中途顿一下。密关键帧 + linear 才是一条连续的减速曲线。
        */
-      '@keyframes dshSplitWsPageIn{0%{opacity:.45;transform:translateY(3px);filter:brightness(.94)}100%{opacity:1;transform:translateY(0);filter:brightness(1)}}',
       /*
        * 封面：深色布面精装 + 一圈金线，合上时用 clip-path 从左向右铺开（1s），
        * 打开时反向收起。合上后整块只显示它自己。
@@ -361,10 +372,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_coverPlaque{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 30px;border:1px solid rgba(216,196,150,.5);border-radius:2px;background:linear-gradient(180deg,rgba(10,16,20,.55),rgba(10,16,20,.25));box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 6px 18px -10px rgba(0,0,0,.8)}',
       '.dshSplitWs_coverPlaque::before{content:"";position:absolute;inset:4px;border:1px solid rgba(216,196,150,.2);border-radius:1px;pointer-events:none}',
       '.dshSplitWs_coverRule{width:54px;height:1px;background:linear-gradient(90deg,transparent,rgba(216,196,150,.75),transparent)}',
-      '.dshSplitWs_liveCoverOpen{box-shadow:inset -1px 0 0 rgba(255,255,255,.28),inset -10px 0 18px -12px rgba(0,0,0,.7);position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:0;border:0;cursor:pointer;color:#d9c9a3;background:linear-gradient(155deg,#2f3a44 0%,#222c35 55%,#1a222a 100%)}',
       /* 布面纹理 + 书脊阴影 + 金线边框 */
-      '.dshSplitWs_liveCoverOpen::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px),repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),linear-gradient(90deg,rgba(0,0,0,.35),transparent 22%)}',
-      '.dshSplitWs_liveCoverOpen::after{content:"";position:absolute;inset:12px;border:1px solid rgba(217,201,163,.35);border-radius:3px;pointer-events:none}',
       /*
        * 旧页飞走：像把这一页撕下来扔掉。
        *   0%   盖在原处；
@@ -372,13 +380,6 @@ window.__ModuleLoader__.load({
        *   100% 加速甩出画面并旋转、缩小、淡出，下面就是新页。
        * 方向由 data-dir 决定（左/右随机）。
        */
-      '@keyframes dshSplitWsFly{0%{transform:translate3d(0,0,0) rotate(0deg) scale(1);opacity:1}7%{transform:translate3d(0,-10px,0) rotate(-1.2deg) scale(1.004);opacity:1}100%{transform:translate3d(var(--fly-x,42%),var(--fly-y,78%),0) rotate(var(--fly-rot,16deg)) scale(.88);opacity:0}}',
-      '.dshSplitWs_fly{position:absolute;inset:0;z-index:4;pointer-events:none;transform-origin:50% 40%;animation:dshSplitWsFly 2s cubic-bezier(.36,.06,.32,1) forwards;will-change:transform,opacity}',
-            '.dshSplitWs_fly[data-dir=down-right]{--fly-x:44%;--fly-y:82%;--fly-rot:17deg}',
-      '.dshSplitWs_fly[data-dir=down-left]{--fly-x:-44%;--fly-y:82%;--fly-rot:-17deg}',
-      '.dshSplitWs_fly[data-dir=up-right]{--fly-x:38%;--fly-y:-74%;--fly-rot:-14deg}',
-      '.dshSplitWs_fly[data-dir=up-left]{--fly-x:-38%;--fly-y:-74%;--fly-rot:14deg}',
-      '.dshSplitWs_flyInner{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;overflow:hidden;border-radius:10px;background-color:var(--paper);background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22140%22 height=%22140%22%3E%3Cfilter id=%22n%22%3E%3CfeTurbulence type=%22fractalNoise%22 baseFrequency=%220.85%22 numOctaves=%222%22/%3E%3CfeColorMatrix type=%22saturate%22 values=%220%22/%3E%3CfeComponentTransfer%3E%3CfeFuncA type=%22table%22 tableValues=%220 0.05%22/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width=%22140%22 height=%22140%22 filter=%22url(%23n)%22/%3E%3C/svg%3E"),linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,.25));box-shadow:0 14px 26px -10px rgba(40,32,20,.45),inset -10px 0 18px -14px rgba(60,48,30,.4)}',
       /*
        * 合上/打开：封面页绕**左侧书脊**做 3D 旋转（不是擦除）。
        *
@@ -386,15 +387,6 @@ window.__ModuleLoader__.load({
        * 转出平面，右边先离面、阴影从书脊一侧铺开，看起来就是一本硬皮书合上。
        * 用 transition 而不是 keyframes：两个方向都平滑，页面加载也不会重放。
        */
-      '.dshSplitWs_liveCover{position:absolute;inset:0;z-index:5;perspective:1500px;pointer-events:none}',
-      '.dshSplitWs_liveCoverLeaf{position:absolute;inset:0;transform-origin:left center;transform:rotateY(-96deg);transition:transform 2s cubic-bezier(.42,.05,.32,1),box-shadow 2s cubic-bezier(.42,.05,.32,1);backface-visibility:hidden;box-shadow:-16px 0 36px -14px rgba(0,0,0,.8);pointer-events:none}',
-      '.dshSplitWs_liveCover[data-closed=true]{pointer-events:auto}',
-      '.dshSplitWs_liveCover[data-closed=true] .dshSplitWs_liveCoverLeaf{transform:rotateY(0deg);box-shadow:0 0 0 rgba(0,0,0,0);pointer-events:auto}',
-      '.dshSplitWs_liveCoverOpen{animation:none}',
-      '.dshSplitWs_liveCover[data-closed=true] .dshSplitWs_liveCoverOpen{animation:dshSplitWsCoverFaceIn .3s ease-out .8s both}',
-      '@keyframes dshSplitWsCoverFaceIn{0%{opacity:0}100%{opacity:1}}',
-      '.dshSplitWs_liveCoverTitle{position:relative;font-family:var(--serif);font-size:17px;letter-spacing:.4em;text-indent:.4em;color:#e6d3a4;text-shadow:0 1px 0 rgba(0,0,0,.55)}',
-      '.dshSplitWs_liveCoverHint{position:relative;font-family:var(--serif);font-size:11px;letter-spacing:.18em;color:rgba(217,201,163,.62)}',
       /* 反向：整层镜像，就是从左往右掀 */
       /* 纸上的内容：反向翻页时整层被镜像，这里再镜像回来，文字才可读 */
       /* 折痕阴影：跟着弧边移动的软阴影，纸卷起来时投下的那一道 */
@@ -402,7 +394,6 @@ window.__ModuleLoader__.load({
        * 纸的厚度：折痕处压一条 10px 的窄带 —— 先一道亮边（纸的裁切面受光），
        * 再过渡到暗部（纸叠起来的阴影侧）。跟折痕同步移动、同步倾斜。
        */
-      '@media (prefers-reduced-motion: reduce){.dshSplitWs_turnLayer{display:none}.dshSplitWs_liveBody{animation:none}}',
       /* 反翻：新页自己从折起状态展开（正翻的倒放） */
       /*
        * 金属铁环：每 62px 一个，亮边 + 暗边形成金属高光，中心留空。
@@ -420,54 +411,18 @@ window.__ModuleLoader__.load({
        * 线圈：左侧竖向排列，每个环是横向的"e"形（开口朝右、带一段引线），
        * 节距 14px，深色主笔 + 浅色高光，接近真实线圈本的侧面。
        */
-      '.dshSplitWs_liveRings{position:absolute;left:-5px;top:24px;bottom:12px;width:30px;pointer-events:none;background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2222%22 height=%2214%22%3E%3Cg fill=%22none%22 stroke-linecap=%22round%22%3E%3Cpath d=%22M14 7C10 2.2 2 3 2 7C2 11 10 11.8 14 7L21 7%22 stroke=%22%234b463d%22 stroke-width=%222.4%22/%3E%3Cpath d=%22M14 7C10 2.2 2 3 2 7C2 11 10 11.8 14 7L21 7%22 stroke=%22%23d7d0c2%22 stroke-width=%22.9%22 transform=%22translate(-.7 -.7)%22/%3E%3C/g%3E%3C/svg%3E");background-size:22px 14px;background-repeat:repeat-y;background-position:0 0}',
-      '.dshSplitWs_liveStrip{position:relative;z-index:1;flex:none;display:flex;align-items:flex-end;gap:5px;overflow-x:auto;overflow-y:hidden;padding:9px 12px 0 12px;background:transparent;scrollbar-width:none;-ms-overflow-style:none}',
-      '.dshSplitWs_liveStrip::-webkit-scrollbar{display:none;width:0;height:0}',
       /* 索引标签：贴在纸沿上，轻微倾斜，手写体 */
       /* 索引标签：上沿深色切边 + 底部厚度高光 + 三个一组的手剪宽高差 */
       /*
        * 书签：从纸张上沿垂下来的一条纸带，底端剪出倒三角缺口（书签的经典形状）；
        * 选中的那条更长更亮，像被抽出来一截。
        */
-      '.dshSplitWs_liveChip{position:relative;flex:none;width:112px;height:34px;display:flex;align-items:flex-start;gap:6px;padding:7px 12px 0;box-sizing:border-box;border:0;border-radius:0;background:linear-gradient(180deg,#efe6d1 0%,#e3d8bb 70%,#d9cdad 100%);color:var(--ink-soft);font-family:var(--hand);font-size:13px;line-height:1.2;cursor:pointer;white-space:nowrap;overflow:hidden;clip-path:polygon(0 0,100% 0,100% 100%,50% 84%,0 100%);transform:rotate(-.5deg);transform-origin:top center;filter:drop-shadow(0 2px 2px rgba(80,66,45,.22));transition:color .12s ease,transform .12s ease,height .12s ease,background .12s ease}',
-      '.dshSplitWs_liveChip:nth-child(even){transform:rotate(.6deg)}',
-      '.dshSplitWs_liveChip:nth-child(3n){width:98px}',
-      '.dshSplitWs_liveChip:nth-child(3n+2){width:112px;height:29px}',
-      '.dshSplitWs_liveChip:hover{color:var(--ink);transform:rotate(0deg)}',
-      '.dshSplitWs_liveChip[data-active=true]{height:42px;color:var(--ink);background:linear-gradient(180deg,#fdf9ee 0%,#f8f2e4 70%,#f3ecdb 100%);transform:rotate(0deg);clip-path:polygon(0 0,100% 0,100% 100%,50% 86%,0 100%);filter:drop-shadow(0 3px 3px rgba(80,66,45,.25))}',
-      '.dshSplitWs_liveDot{flex:none;width:7px;height:7px;border-radius:50%;background:#2f8f5b}',
-      '.dshSplitWs_liveChip[data-phase=blocked] .dshSplitWs_liveDot{background:#b03a6b}',
-      '.dshSplitWs_liveChip[data-phase=paused] .dshSplitWs_liveDot{background:#7a5bb5}',
-      '.dshSplitWs_liveChip[data-phase=idle] .dshSplitWs_liveDot,.dshSplitWs_liveChip[data-phase=cold] .dshSplitWs_liveDot{background:#b3a894}',
-      '.dshSplitWs_liveName{min-width:0;overflow:hidden;text-overflow:ellipsis}',
       /* 纸面：横格线 + 左侧留出装订孔的位置 */
-      '.dshSplitWs_liveBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:14px 18px 16px 36px;background:transparent;background-image:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.3));animation:dshSplitWsPageIn .5s cubic-bezier(.25,.5,.3,1);transform-origin:left center;overflow:hidden}',
-      '.dshSplitWs_liveHead{flex:none;display:flex;align-items:center;gap:8px}',
-      '.dshSplitWs_liveTitle{flex:1 1 auto;min-width:0;font-family:var(--serif);font-weight:600;font-size:15px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.dshSplitWs_livePhase{flex:none;font-family:var(--serif);font-size:11.5px;color:#2f8f5b}',
       /*
        * 合上/打开按钮：CSS 画的小书 —— 左边一条书脊、右边一页纸。
        * 合上时右页变成实心封面，一眼能看出当前是"关着"。
        */
-      '.dshSplitWs_liveFold{position:relative;flex:none;width:22px;height:20px;padding:0;border:1px solid rgba(108,94,70,.35);border-radius:5px;background:rgba(255,255,255,.4);color:#6b6151;cursor:pointer}',
-      '.dshSplitWs_liveFold:hover{background:rgba(255,255,255,.7);color:#3b352a}',
-      '.dshSplitWs_liveFold::before{content:"";position:absolute;left:5px;top:5px;bottom:5px;width:2px;border-radius:1px;background:currentColor}',
-      '.dshSplitWs_liveFold::after{content:"";position:absolute;left:9px;top:4px;width:9px;height:12px;border:1px solid currentColor;border-radius:1px 2px 2px 1px;background:transparent}',
-      '.dshSplitWs_liveFold[data-closed=true]::after{background:currentColor;opacity:.85}',
-      '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=blocked]{color:#b03a6b}',
-      '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=paused]{color:#7a5bb5}',
-      '.dshSplitWs_liveHead .dshSplitWs_livePhase[data-phase=idle]{color:#8a8070}',
-      '.dshSplitWs_livePane{display:flex;flex-direction:column;gap:3px;min-height:0;overflow:hidden}',
-      '.dshSplitWs_liveInput{flex:0 0 38%;padding-bottom:8px;border-bottom:1px dashed rgba(108,94,70,.3)}',
-      '.dshSplitWs_liveAnswer{flex:1 1 auto}',
       /* 小标签做成手写批注的样子：手写体 + 一条短横线 */
-      '.dshSplitWs_liveLabel{flex:none;font-family:var(--serif);font-size:12px;letter-spacing:.14em;color:#8a6b3d;margin-bottom:2px}',
-      '.dshSplitWs_liveText{flex:1 1 auto;min-height:0;overflow:auto;font-family:var(--hand);font-size:15px;line-height:1.9;color:var(--ink);word-break:break-word;scrollbar-width:none;-ms-overflow-style:none}',
-      '.dshSplitWs_liveText::-webkit-scrollbar{display:none;width:0;height:0}',
-      '.dshSplitWs_liveMuted{color:var(--ink-soft);font-style:italic;font-family:var(--hand)}',
-      '.dshSplitWs_liveNotice{flex:none;font-family:var(--serif);font-size:12.5px;color:var(--ink-soft);padding:0 2px 6px}',
-      '.dshSplitWs_liveEmpty{flex:1 1 auto;display:flex;align-items:center;justify-content:center;font-family:var(--serif);font-size:13px;color:var(--ink-soft)}',
-      '.dshSplitWs_liveError{font-family:var(--serif);font-size:12.5px;color:#a3324f;padding:0 2px}',
       /*
        * Markdown 在纸上：墨色文字、暖色分隔线、代码块用稍深的纸色块。
        */
@@ -524,7 +479,6 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_goalCardLabel{flex:1 1 auto;min-width:0;font-size:12px;font-weight:600;line-height:18px;letter-spacing:.4px}',
       '.dshSplitWs_goalPhaseLabel{color:rgba(255,184,119,.9)}',
       '.dshSplitWs_goalTotalLabel{flex:1 1 auto;min-width:0;font-size:12px;font-weight:600;line-height:18px;letter-spacing:.4px;color:rgba(94,231,255,.9)}',
-      '.dshSplitWs_goalTotalRow{display:flex;align-items:center;gap:7px}',
       /* 总目标正文：比另外两级大一档，作为整棵树的标题。 */
       '.dshSplitWs_goalTotalText{text-align:left;padding:0;border:0;background:transparent;color:#eaf6ff;font:inherit;font-size:17px;font-weight:500;line-height:1.55;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.dshSplitWs_goalPlaceholder{color:var(--sw-muted,#7c98b3)}',
@@ -553,11 +507,8 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_goalNode{flex:none;display:flex;flex-direction:column}',
       '.dshSplitWs_goalTwisty{flex:none;width:22px;height:22px;padding:0;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:#ffb877;font-size:14px;line-height:1;cursor:pointer;transition:color .12s ease,background .12s ease}',
       '.dshSplitWs_goalTwisty:hover{color:#ffd9b0;background:rgba(255,184,119,.12)}',
-      '.dshSplitWs_goalNodeDot{flex:none;width:11px;height:11px;padding:0;border:1.5px solid var(--sw-muted,#7c98b3);border-radius:50%;background:transparent;cursor:pointer;transition:background .12s ease,border-color .12s ease}',
       '.dshSplitWs_goalNodeDot[data-status="doing"]{border-color:#ffd27a;background:linear-gradient(90deg,rgba(255,210,122,.85) 50%,transparent 50%)}',
       '.dshSplitWs_goalNodeDot[data-status="done"]{border-color:#6ee7a8;background:#6ee7a8}',
-      '.dshSplitWs_goalNodeText{flex:1 1 auto;min-width:0;text-align:left;padding:0;border:0;background:transparent;color:#e4f2ff;font:inherit;font-size:12.5px;line-height:1.45;cursor:text;overflow-wrap:anywhere}',
-      '.dshSplitWs_goalNodeCount{flex:none;font-size:10.5px;font-variant-numeric:tabular-nums;color:var(--sw-muted,#7c98b3)}',
       /* 删除按钮常显但很淡：之前用 `父:hover` 才显示，父类一改名就永远看不见了。 */
       /*
        * 叉用两条线画，不用字形：`×` 在不同字体里字面偏移不同，
@@ -604,9 +555,7 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_goalLeafDone{color:var(--sw-muted,#7c98b3);text-decoration:line-through;text-decoration-color:rgba(124,152,179,.5)}',
 
       /* 新增入口：虚线，和真实节点区分。 */
-      '.dshSplitWs_goalAddLeaf{margin:3px 0 2px;padding:3px 7px;border:.5px dashed var(--sw-line,rgba(94,231,255,.22));border-radius:5px;background:transparent;color:var(--sw-muted,#7c98b3);font:inherit;font-size:11px;line-height:1.4;cursor:pointer;text-align:left}',
       '.dshSplitWs_goalAddLeaf:hover{color:#dff4ff;border-color:rgba(94,231,255,.45)}',
-      '.dshSplitWs_goalAddPhase{flex:none;margin-top:4px;padding:5px 8px;border:.5px dashed var(--sw-line,rgba(94,231,255,.25));border-radius:7px;background:transparent;color:var(--sw-muted,#7c98b3);font:inherit;font-size:11.5px;cursor:pointer;text-align:center}',
       '.dshSplitWs_goalAddPhase:hover{color:#dff4ff;border-color:rgba(94,231,255,.5)}',
 
       /* 删除确认：贴在待删项下方，不弹系统框。 */
@@ -624,13 +573,23 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_goalPhaseCard{position:relative;margin-left:12px;border:.5px solid rgba(255,184,119,.22);border-radius:9px;background:rgba(255,184,119,.05);padding:7px 8px 7px 12px;gap:5px}',
       '.dshSplitWs_goalPhaseCard[data-open="true"]::before{background:#ffb877}',
       '.dshSplitWs_goalPhaseCardOpen{border-color:rgba(255,184,119,.42);background:rgba(255,184,119,.10)}',
-      '.dshSplitWs_goalPhaseHead{display:flex;align-items:center;gap:5px}',
       '.dshSplitWs_goalPhaseTitle{flex:none;width:100%;color:#ffd9b0;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
       '.dshSplitWs_goalPhaseTitle:hover{color:#ffe8cc}',
       /* 负责人行：一行小字 + 紧凑下拉，和正文同缩进。 */
       '.dshSplitWs_goalOwnerRow{display:flex;align-items:center;gap:6px;min-width:0;margin-top:1px}',
       '.dshSplitWs_goalOwnerLabel{flex:none;font-size:10.5px;line-height:16px;color:var(--sw-muted,#7c98b3)}',
-      '.dshSplitWs_goalOwnerSelect{flex:1 1 auto;min-width:0;padding:2px 6px;border:.5px solid rgba(255,184,119,.22);border-radius:5px;background:rgba(10,18,30,.7);color:#e0cbb4;font:inherit;font-size:10.5px;line-height:1.4;cursor:pointer;outline:none;color-scheme:dark;transition:border-color .12s ease}',
+      /* 负责人：名字 + 齿轮，点齿轮才出下拉。 */
+      '.dshSplitWs_goalOwnerName{flex:1 1 auto;min-width:0;font-size:11.5px;line-height:18px;color:#e0cbb4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.dshSplitWs_goalOwnerEdit{position:relative;flex:none;width:20px;height:20px;padding:0;box-sizing:border-box;border:.5px solid transparent;border-radius:5px;background:transparent;cursor:pointer;transition:border-color .12s ease,background .12s ease}',
+      /*
+       * 齿轮用三个小圆点画，不用字形：`⚙` 在不同字体里大小和基线差异很大，
+       * 而且容易和「删除」的叉混淆。三个点在小尺寸下更干净。
+       */
+      '.dshSplitWs_goalOwnerEdit::before{content:"";position:absolute;left:50%;top:50%;width:2px;height:2px;border-radius:50%;background:var(--sw-muted,#7c98b3);transform:translate(-50%,-50%);box-shadow:-5px 0 0 var(--sw-muted,#7c98b3),5px 0 0 var(--sw-muted,#7c98b3);transition:background .12s ease}',
+      '.dshSplitWs_goalOwnerEdit:hover{border-color:rgba(255,184,119,.4);background:rgba(255,184,119,.1)}',
+      '.dshSplitWs_goalOwnerEdit:hover::before{background:#ffd9b0;box-shadow:-5px 0 0 #ffd9b0,5px 0 0 #ffd9b0}',
+      '.dshSplitWs_goalOwnerEditActive{border-color:rgba(255,184,119,.55);background:rgba(255,184,119,.16)}',
+      '.dshSplitWs_goalOwnerSelect{flex:1 1 auto;min-width:0;padding:2px 6px;border:.5px solid rgba(255,184,119,.45);border-radius:5px;background:rgba(10,18,30,.85);color:#e0cbb4;font:inherit;font-size:11px;line-height:1.5;cursor:pointer;outline:none;color-scheme:dark}',
       '.dshSplitWs_goalOwnerSelect:hover{border-color:rgba(255,184,119,.5)}',
       '.dshSplitWs_goalOwnerSelect option{background:#101923;color:#e0cbb4}',
       /* ── 会议面板 ─────────────────────────────────────────── */
@@ -715,7 +674,6 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_goalEditorSave{border:.5px solid rgba(94,231,255,.55);background:rgba(94,231,255,.16);color:#dff4ff}',
       '.dshSplitWs_goalEditorSave:hover{background:rgba(94,231,255,.26)}',
       /* 目标正文的 Markdown 渲染：紧凑排版，不引入文档级留白。 */
-      '.dshSplitWs_goalMd{display:flex;flex-direction:column;gap:5px}',
       '.dshSplitWs_railError{font-size:10.5px;line-height:1.5;color:var(--dsw-alias-state-error-primary);padding:0 2px 4px}',
       '.dshSplitWs_railEmpty{font-size:11px;line-height:1.6;color:var(--sw-muted,#7c98b3);padding:6px 4px}',
       '.dshSplitWs_railList{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));align-content:start;gap:12px 8px;overflow-y:auto;padding:4px 4px 8px}',
@@ -774,7 +732,13 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_railFeedRow[data-tone=interrupted] .dshSplitWs_railFeedDot,.dshSplitWs_railFeedRow[data-tone=stopped] .dshSplitWs_railFeedDot{background:#ff6b8a}',
       '.dshSplitWs_railFeedTime{flex:none;color:var(--sw-muted,#7c98b3);font-variant-numeric:tabular-nums;font-size:10.5px}',
       '.dshSplitWs_railFeedText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '@media (max-width:1100px){.dshSplitWs_railWrap{display:none}}',
+      /*
+       * 不再按视口宽度隐藏右栏。
+       *
+       * 早先 ≤1100px 时整条 `railWrap` 一起 `display:none`，目标墙/会议/便签
+       * 三个入口全部消失且没有别的入口。而图标栏是这三个功能唯一的入口，
+       * 收起态只占 42px —— 让用户自己决定要不要展开，比按宽度猜更合理。
+       */
 
       '.dshSplitWs_graphPicker{flex:none;width:224px;min-height:0;box-sizing:border-box;display:flex;flex-direction:column;border-right:.5px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}',
       '.dshSplitWs_graphPickerHead{flex:none;display:flex;flex-direction:column;gap:2px;padding:10px 12px 8px;border-bottom:.5px solid var(--dsw-alias-border-l1)}',
@@ -1043,14 +1007,6 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_graphDiagnostic{background:rgba(9,16,28,.8);color:var(--sw-muted);border:1px solid rgba(94,231,255,.12);letter-spacing:.03em}',
       '.dshSplitWs_graphEmpty{flex-direction:column;gap:12px;color:var(--sw-muted);letter-spacing:.04em;text-align:center;padding:0 24px;pointer-events:none}',
       '.dshSplitWs_graphEmpty::before{content:"";width:42px;height:42px;border:1px dashed rgba(94,231,255,.35);border-radius:12px;box-shadow:0 0 18px rgba(94,231,255,.1);animation:dshSplitWsFloat 3s ease-in-out infinite}',
-      '@keyframes dshSplitWsCardIn{from{opacity:0;transform:translateY(6px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}',
-      '@keyframes dshSplitWsFadeIn{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}',
-      '@keyframes dshSplitWsDash{to{stroke-dashoffset:-22}}',
-      '@keyframes dshSplitWsFlow{from{stroke-dashoffset:0}to{stroke-dashoffset:-100}}',
-      '@keyframes dshSplitWsBlink{0%,100%{opacity:.45}50%{opacity:1}}',
-      '@keyframes dshSplitWsDropPulse{0%,100%{box-shadow:inset 0 0 30px rgba(94,231,255,.07)}50%{box-shadow:inset 0 0 48px rgba(94,231,255,.16)}}',
-      '@keyframes dshSplitWsStaged{0%,100%{box-shadow:0 10px 28px rgba(0,0,0,.38),0 0 18px rgba(167,139,250,.10)}50%{box-shadow:0 10px 28px rgba(0,0,0,.38),0 0 28px rgba(167,139,250,.22)}}',
-      '@keyframes dshSplitWsFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}',
       // ── 小人砌墙动画（详见 client.graph.view.js 的 agentGlyph） ──
       // 砖：落下 2px 并淡入；之后一直可见，由上层 wall 的淡出统一收尾。
       // 砖：出现之前一直透明，出现后保持到墙淡出。每条 keyframes 对应一块砖，
@@ -1063,23 +1019,16 @@ window.__ModuleLoader__.load({
       '@keyframes dshSplitWsMasonBrick5{0%,60.1%{opacity:0;transform:translateY(-2px)}61.3%{opacity:1;transform:translateY(0)}100%{opacity:1;transform:translateY(0)}}',
       '@keyframes dshSplitWsMasonBrick6{0%,68.6%{opacity:0;transform:translateY(-2px)}69.8%{opacity:1;transform:translateY(0)}100%{opacity:1;transform:translateY(0)}}',
       // 墙：砌满后整面墙往下沉 3px 并淡出。
-      '@keyframes dshSplitWsMasonWallCycle{0%,90.6%{opacity:1;transform:translateY(0)}96.3%,100%{opacity:0;transform:translateY(3px)}}',
       // 汗滴：向下淌 4px 并淡出；横向摆动靠 --sweat-sway。
-      '@keyframes dshSplitWsMasonZzz{0%{opacity:0;transform:translate(0,2px) scale(var(--zzz-scale,1))}10%{opacity:.9}80%{opacity:.5}100%{opacity:0;transform:translate(4px,-6px) scale(var(--zzz-scale,1))}}',
-      '@keyframes dshSplitWsMasonSweat{0%{opacity:0;transform:translate(0,0)}10%{opacity:1}70%{opacity:1}100%{opacity:0;transform:translate(var(--sweat-sway,0),4px)}}',
       // 汗滴只在砌墙那一段露出来：1.0s 开始淡入、3.7s 淡出，其余时间整组隐藏。
-      '@keyframes dshSplitWsMasonSweatWindow{0%,18.9%{opacity:0}20.5%{opacity:1}68.2%{opacity:1}70%,100%{opacity:0}}',
       // 眨眼：每 2.9 秒闭一次，用 steps 让它保持像素感。
-      '@keyframes dshSplitWsMasonBlink{0%,96%{fill:var(--dshSplitWs-mason-base,#0a1220)}97%,99%{fill:currentColor}100%{fill:var(--dshSplitWs-mason-base,#0a1220)}}',
       // 用力：每块砖落定时整个人物往下压 1px（七次脉冲，对齐砖的出现节拍）。
-      '@keyframes dshSplitWsMasonPress{0%,17.9%{transform:translateY(0)}18.9%{transform:translateY(1px)}20.9%{transform:translateY(0)}26.4%{transform:translateY(0)}27.4%{transform:translateY(1px)}29.4%{transform:translateY(0)}34.9%{transform:translateY(0)}35.9%{transform:translateY(1px)}37.9%{transform:translateY(0)}43.3%{transform:translateY(0)}44.3%{transform:translateY(1px)}46.3%{transform:translateY(0)}51.8%{transform:translateY(0)}52.8%{transform:translateY(1px)}54.8%{transform:translateY(0)}60.3%{transform:translateY(0)}61.3%{transform:translateY(1px)}63.3%{transform:translateY(0)}68.8%{transform:translateY(0)}69.8%{transform:translateY(1px)}71.8%{transform:translateY(0)}100%{transform:translateY(0)}}',
       // 说明徽标：只占一个小胶囊，不再铺开正文压住卡片；悬停看全文，点击打开编辑面板。
       '.dshSplitWs_graphEdgeNote{display:flex;align-items:center;gap:5px;max-width:none;overflow:visible;padding:2px 8px;border-radius:999px;background:rgba(9,16,28,.92);border:1px solid rgba(94,231,255,.22);color:var(--sw-muted);font-size:10px;line-height:14px;white-space:nowrap;cursor:pointer;pointer-events:auto;box-shadow:0 0 12px rgba(94,231,255,.08);transition:color .15s ease,border-color .15s ease,box-shadow .15s ease,transform .15s ease}',
       '.dshSplitWs_graphEdgeNote:hover{color:var(--sw-text);border-color:var(--sw-neon);box-shadow:0 0 16px rgba(94,231,255,.22);transform:translate(-50%,-50%) scale(1.04)}',
       '.dshSplitWs_graphEdgeNote:focus-visible{outline:2px solid var(--sw-neon);outline-offset:2px}',
       '.dshSplitWs_graphEdgeNoteDot{flex:none;width:4px;height:4px;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}',
       '.dshSplitWs_graphEdgeNoteText{letter-spacing:.04em}',
-      '@media (prefers-reduced-motion:reduce){.dshSplitWs_graphWrap *{animation:none !important;transition:none !important}}',
       `
 /* ══════════════════════════════════════════════════════════════════
    科幻主题：平铺面板（深色控制台）
@@ -1552,6 +1501,8 @@ window.__ModuleLoader__.load({
       paneViewTabList: 'dshSplitWs_paneViewTabList',
       turnRailWrap: 'dshSplitWs_turnRailWrap',
       turnRailArrow: 'dshSplitWs_turnRailArrow',
+      turnRailCount: 'dshSplitWs_turnRailCount',
+      turnRailCountPinned: 'dshSplitWs_turnRailCountPinned',
       turnRail: 'dshSplitWs_turnRail',
       turnRailMark: 'dshSplitWs_turnRailMark',
       turnRailMarkLast: 'dshSplitWs_turnRailMarkLast',
@@ -1691,19 +1642,19 @@ window.__ModuleLoader__.load({
       graphCardDelete: 'dshSplitWs_graphCardDelete',
       graphPort: 'dshSplitWs_graphPort',
       graphEmpty: 'dshSplitWs_graphEmpty',
-      goalAddLeaf: 'dshSplitWs_goalAddLeaf',
-      goalAddPhase: 'dshSplitWs_goalAddPhase',
       goalChildren: 'dshSplitWs_goalChildren',
       goalConfirm: 'dshSplitWs_goalConfirm',
       goalConfirmActions: 'dshSplitWs_goalConfirmActions',
       goalConfirmNo: 'dshSplitWs_goalConfirmNo',
       goalPhaseCard: 'dshSplitWs_goalPhaseCard',
       goalPhaseCardOpen: 'dshSplitWs_goalPhaseCardOpen',
-      goalPhaseHead: 'dshSplitWs_goalPhaseHead',
       goalPhaseTitle: 'dshSplitWs_goalPhaseTitle',
       goalOwnerRow: 'dshSplitWs_goalOwnerRow',
       goalOwnerLabel: 'dshSplitWs_goalOwnerLabel',
       goalOwnerSelect: 'dshSplitWs_goalOwnerSelect',
+      goalOwnerName: 'dshSplitWs_goalOwnerName',
+      goalOwnerEdit: 'dshSplitWs_goalOwnerEdit',
+      goalOwnerEditActive: 'dshSplitWs_goalOwnerEditActive',
       meetingPanel: 'dshSplitWs_meetingPanel',
       meetingNav: 'dshSplitWs_meetingNav',
       meetingBack: 'dshSplitWs_meetingBack',
@@ -1761,7 +1712,6 @@ window.__ModuleLoader__.load({
       goalEditorHint: 'dshSplitWs_goalEditorHint',
       goalEditorCancel: 'dshSplitWs_goalEditorCancel',
       goalEditorSave: 'dshSplitWs_goalEditorSave',
-      goalMd: 'dshSplitWs_goalMd',
       goalOneLine: 'dshSplitWs_goalOneLine',
       goalConfirmText: 'dshSplitWs_goalConfirmText',
       goalConfirmYes: 'dshSplitWs_goalConfirmYes',
@@ -1776,15 +1726,11 @@ window.__ModuleLoader__.load({
       goalSeq: 'dshSplitWs_goalSeq',
       goalStatus: 'dshSplitWs_goalStatus',
       goalNode: 'dshSplitWs_goalNode',
-      goalNodeCount: 'dshSplitWs_goalNodeCount',
-      goalNodeDot: 'dshSplitWs_goalNodeDot',
-      goalNodeText: 'dshSplitWs_goalNodeText',
       goalPlaceholder: 'dshSplitWs_goalPlaceholder',
       goalTitle: 'dshSplitWs_goalTitle',
       goalWsSelect: 'dshSplitWs_goalWsSelect',
       goalTotal: 'dshSplitWs_goalTotal',
       goalTotalLabel: 'dshSplitWs_goalTotalLabel',
-      goalTotalRow: 'dshSplitWs_goalTotalRow',
       goalAddInline: 'dshSplitWs_goalAddInline',
       goalCardHead: 'dshSplitWs_goalCardHead',
       goalActionSlot: 'dshSplitWs_goalActionSlot',

@@ -19,9 +19,16 @@
  * @module @local/dsh-split-workspaces/host.tool.goalwall
  */
 
+import { randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 
-import { TASK_STATUSES, normalizeGoalTree, saveGoalWall } from './host.goalwall.js';
+import {
+  MAX_PHASES,
+  MAX_TASKS_PER_PHASE,
+  TASK_STATUSES,
+  normalizeGoalTree,
+  saveGoalWallOne,
+} from './host.goalwall.js';
 
 /** 工具名。 */
 export const GOAL_WALL_TOOL_NAME = 'goal_wall';
@@ -51,13 +58,22 @@ const TEXT_SOFT_LIMIT = 500;
  */
 function findPhase(tree, ref) {
   const phases = tree.phases ?? [];
-  if (typeof ref === 'number' && Number.isFinite(ref)) {
-    const index = Math.trunc(ref) - 1;
+  /* 只接受整数：`Math.trunc(1.9)` 会静默当成第 1 个，改错对象比报错更糟。 */
+  if (typeof ref === 'number' && Number.isInteger(ref)) {
+    const index = ref - 1;
     return index >= 0 && index < phases.length ? phases[index] : undefined;
   }
   if (typeof ref !== 'string') return undefined;
   const text = ref.trim();
   if (text === '') return undefined;
+  /*
+   * 纯数字字符串按序号理解：模型常把「第 1 个」写成 `"1"`，
+   * 而 id 是 uuid、正文是自然语言，三者不会冲突。
+   */
+  if (/^[0-9]+$/.test(text)) {
+    const index = Number(text) - 1;
+    if (index >= 0 && index < phases.length) return phases[index];
+  }
   const byId = phases.find((phase) => phase.id === text);
   if (byId !== undefined) return byId;
   return phases.find((phase) => phase.text === text);
@@ -72,13 +88,19 @@ function findPhase(tree, ref) {
  */
 function findTask(phase, ref) {
   const tasks = phase?.tasks ?? [];
-  if (typeof ref === 'number' && Number.isFinite(ref)) {
-    const index = Math.trunc(ref) - 1;
+  /* 同 `findPhase`：小数不猜，按「没找到」处理。 */
+  if (typeof ref === 'number' && Number.isInteger(ref)) {
+    const index = ref - 1;
     return index >= 0 && index < tasks.length ? tasks[index] : undefined;
   }
   if (typeof ref !== 'string') return undefined;
   const text = ref.trim();
   if (text === '') return undefined;
+  /* 同 `findPhase`：纯数字字符串按阶段内序号理解。 */
+  if (/^[0-9]+$/.test(text)) {
+    const index = Number(text) - 1;
+    if (index >= 0 && index < tasks.length) return tasks[index];
+  }
   return tasks.find((task) => task.id === text);
 }
 
@@ -126,7 +148,11 @@ function renderTree(workspaceId, tree) {
   }
   phases.forEach((phase, phaseIndex) => {
     lines.push('');
-    lines.push(String(phaseIndex + 1) + '. ' + phase.text.split('\n')[0] + '  [' + String(lineCount(phase.text)) + ' 行]');
+    const owner = typeof phase.ownerId === 'string' && phase.ownerId !== ''
+      ? '  [负责人: ' + (phase.ownerLabel !== undefined && phase.ownerLabel !== '' ? phase.ownerLabel : phase.ownerId.slice(0, 12)) + ']'
+      : '';
+    lines.push(String(phaseIndex + 1) + '. ' + phase.text.split('\n')[0]
+      + '  [' + String(lineCount(phase.text)) + ' 行]' + owner);
     const tasks = phase.tasks ?? [];
     if (tasks.length === 0) {
       lines.push('   （还没有执行目标）');
@@ -138,6 +164,21 @@ function renderTree(workspaceId, tree) {
     });
   });
   return lines.join('\n');
+}
+
+/**
+ * 造一个条目 id。
+ *
+ * 早期是 `前缀 + Date.now() + 序号`，同一毫秒内批量新增时序号可能撞；
+ * 加上随机后缀避免重复 —— id 重复会让 `remove`/`update` 一次动到两条。
+ *
+ * @param prefix - `p`（阶段）或 `t`（执行目标）。
+ * @param now - 时间戳。
+ * @param index - 本批序号。
+ * @returns 唯一 id。
+ */
+function newId(prefix, now, index) {
+  return prefix + String(now) + String(index) + '-' + randomUUID().slice(0, 8);
 }
 
 /**
@@ -263,21 +304,39 @@ function treeOf(service, workspaceId) {
  * @param workspaceId - 工作区 id。
  * @param tree - 目标树。
  */
-function commitTree(service, workspaceId, tree) {
-  if (tree.total.text === '' && tree.phases.length === 0) service.goalWall.delete(workspaceId);
-  else service.goalWall.set(workspaceId, tree);
-  saveGoalWall(Object.fromEntries(service.goalWall));
-}
-
 /**
- * 取当前调用的会话 id。
+ * 把树写回内存并落盘。
  *
- * @param exec - 工具执行上下文。
- * @returns 会话 id，或空串。
+ * @param service - PaneDispatchService。
+ * @param workspaceId - 工作区 id。
+ * @param tree - 目标树。
+ * @returns `{ ok, reason }`：落盘失败时 ok 为假，调用方必须把原因报给模型，
+ *   不能「内存写成功就回执成功」—— 那样重启后数据会凭空消失。
  */
-function ownerIdOf(exec) {
-  const id = exec?.agent?.id;
-  return typeof id === 'string' ? id : '';
+function commitTree(service, workspaceId, tree) {
+  const previous = service.goalWall.get(workspaceId);
+  const emptying = tree.total.text === '' && tree.phases.length === 0;
+  if (emptying) service.goalWall.delete(workspaceId);
+  else service.goalWall.set(workspaceId, tree);
+
+  /*
+   * **只写当前工作区**。
+   *
+   * 用 `saveGoalWall`（写全部）时，别的任何一个工作区写失败都会让这里的
+   * 布尔值为假，于是当前工作区被回滚、磁盘却已经写好了 —— 报「失败」但
+   * 数据其实在磁盘上，重启后又冒出来，重试还会写成两条。
+   * 单工作区写的结果才和这里的回滚一一对应。
+   */
+  const saved = saveGoalWallOne(workspaceId, emptying ? undefined : tree);
+  if (saved) return { ok: true, reason: '' };
+
+  /*
+   * 落盘失败必须回滚内存：否则模型看到「失败」，内存里却已经有了这条，
+   * 恢复写盘后重试同一次 add 就会写出两条。
+   */
+  if (previous === undefined) service.goalWall.delete(workspaceId);
+  else service.goalWall.set(workspaceId, previous);
+  return { ok: false, reason: emptying ? '删除目标墙文件失败' : '写入目标墙文件失败' };
 }
 
 /**
@@ -294,7 +353,7 @@ export function createGoalWallTool(service, agentId) {
       + '先用 action=list 看结构（每项标出正文行数，只给首行摘要），再用 action=read 按序号拉某一条的**完整正文**（含 Markdown）；'
       + '然后：add 登记新计划（可批量）、remove 删除（可批量）、'
       + 'update 改某一条的正文（单条）、status 改某个执行目标的状态（单条）。'
-      + '阶段目标若指定了负责人，只有该会话能往它下面加执行目标。'
+      + '阶段目标若指定了负责人，只有该会话能修改它（加/改/删执行目标、改正文、改状态）。'
       + '执行目标的五种状态是 todo（未开始）、doing（执行中）、done（已完成）、'
       + 'settled（已裁决）、closed（已关闭/作废）。'
       + '目标墙是给用户看的计划记录，不会自动派发任务，也不影响会话本身。',
@@ -308,24 +367,31 @@ export function createGoalWallTool(service, agentId) {
         },
         workspace: {
           type: 'string',
-          description: '目标墙所属工作区的 id 或名称。省略时按当前会话的工作目录推断；'
-            + '推断不出会报错并列出可选值。',
+          description: '目标墙所属工作区的 id。省略时按当前会话的归属自动推断；'
+            + '只能访问自己工作区（传别人的 id 会被拒绝）。',
         },
         items: {
           type: 'array',
-          description: '要处理的条目。list 时省略（列出全部工作区）或只给 workspace 列一个；'
+          description: '要处理的条目。list/read 只作用在当前工作区；'
             + 'add/remove 可给多条；update/status 必须且只能给一条。',
           items: {
             type: 'object',
             properties: {
+              /*
+               * 用 `oneOf` 而不是 `type: ['number','string']`：DSH 的工具 schema
+               * 只接受单一 type 字符串，type 数组会被判成
+               * 「type arrays are not supported」，工具直接注册不上。
+               */
               phase: {
-                type: ['number', 'string'],
+                oneOf: [{ type: 'number' }, { type: 'string' }],
                 description: '阶段定位：序号（从 1 开始，就是 list 里的 `1.`）或阶段 id。add 时省略表示新增一个阶段。',
               },
               task: {
-                type: ['number', 'string'],
+                oneOf: [{ type: 'number' }, { type: 'string' }],
                 description: '执行目标定位：阶段内序号（从 1 开始）或执行目标 id。'
-                  + 'add 时省略表示新增阶段；给了表示往该阶段加执行目标。remove/update/status 用它指定具体执行目标。',
+                  + 'add 时**忽略**本字段 —— 新增什么只看 phase：省略 phase 是加阶段目标，'
+                  + '给了 phase 就是往那个阶段加执行目标。'
+                  + 'remove/update/status 用它指定具体执行目标。',
               },
               text: {
                 type: 'string',
@@ -413,6 +479,12 @@ export function createGoalWallTool(service, agentId) {
         if (target.phase === undefined) {
           throw new Error('read 必须指定 phase：先 list 看结构，再按序号读某一条。');
         }
+        /*
+         * 只接受一条：早先会静默忽略多余 item，模型以为读了两条其实只有一条。
+         */
+        if (items.length !== 1) {
+          throw new Error('read 一次只能读一条：items 里给一个 { phase, task? }。');
+        }
         const phase = findPhase(tree, target.phase);
         if (phase === undefined) throw new Error('找不到阶段 ' + String(target.phase));
         if (target.task === undefined) {
@@ -445,9 +517,62 @@ export function createGoalWallTool(service, agentId) {
 
       const tree = treeOf(service, workspaceId);
       let applied = 0;
+      /*
+       * 已生效的目标 id，避免 `remove [{phase:1},{phase:1}]` 把 applied 计成 2
+       * 而树只删了一次（回执数字要能对上实际改动）。
+       */
+      const done = new Set();
 
-      for (const [index, item] of items.entries()) {
-        const label = '第 ' + String(index + 1) + ' 条';
+      /*
+       * **先把每条要操作的节点解析出来，再统一执行。**
+       *
+       * 序号是「调用前方看到的列表位置」。如果边删边解析，删掉第 1 个之后
+       * 原来的第 2 个就变成了第 1 个，`remove [{phase:1},{phase:2}]` 会删掉
+       * 第 1、3 个，留下第 2 个 —— 批量删除会静默删错对象。
+       * 所以这里按原始树快照一次算好，后面只按 id 动手。
+       */
+      const targets = items.map((item, index) => {
+        /*
+         * `add` 不预解析阶段：同一批里「先建阶段、再往它下面加任务」是常见用法，
+         * 预解析时那个阶段还不存在。它在循环里按当时的树现找（见下方）。
+         * 其余动作都按调用方看到的列表位置解析一次，避免边删边错位。
+         */
+        if (action === 'add') {
+          return { item, index, label: '第 ' + String(index + 1) + ' 条', phase: undefined, task: undefined };
+        }
+        const phase = item?.phase === undefined ? undefined : findPhase(tree, item.phase);
+        const task = phase !== undefined && item?.task !== undefined ? findTask(phase, item.task) : undefined;
+        return { item, index, label: '第 ' + String(index + 1) + ' 条', phase, task };
+      });
+
+      /**
+       * 负责人校验：阶段指定了负责人时，只有该会话能改它下面的东西。
+       *
+       * 早先只在 `add` 里查，于是非负责人照样能改正文、改状态、甚至删掉
+       * 整个阶段 —— 「只有负责人能拆解这个阶段」的边界就被架空了。
+       *
+       * @param phase - 目标阶段。
+       * @param label - 当前条目在回执里的序号说明。
+       * @returns 允许继续时 true；已记错误时 false。
+       */
+      const allowOwner = (phase, label) => {
+        const owner = typeof phase.ownerId === 'string' ? phase.ownerId : '';
+        if (owner === '' || owner === ownerId) return true;
+        errors.push(label + '：阶段「' + phase.text.split('\n')[0] + '」的负责人是 '
+          + (phase.ownerLabel !== undefined && phase.ownerLabel !== '' ? phase.ownerLabel : owner)
+          + '，当前会话无权修改');
+        return false;
+      };
+
+      for (const target of targets) {
+        const { item, index, label, task } = target;
+        /*
+         * `add` 现找阶段：这样「先建阶段、再往它下面加任务」可以在同一批完成。
+         * 其他动作用循环外快照好的 `target.phase`。
+         */
+        const phase = action === 'add'
+          ? (item?.phase === undefined ? undefined : findPhase(tree, item.phase))
+          : target.phase;
         const text = typeof item?.text === 'string' ? item.text.trim() : '';
 
         if (action === 'add') {
@@ -462,36 +587,32 @@ export function createGoalWallTool(service, agentId) {
              */
             console.warn('[split-workspaces] 目标正文偏长（' + String(text.length) + ' 字），已照常写入');
           }
-          const phase = item?.phase === undefined ? undefined : findPhase(tree, item.phase);
           if (item?.phase !== undefined && phase === undefined) {
             errors.push(label + '：找不到阶段 ' + String(item.phase));
             continue;
           }
           const now = Date.now();
           if (phase === undefined) {
-            /* 没有指定阶段 → 新增一个阶段目标。 */
+            /* 上限与 Host 存储一致：超了就报错，不能静默丢。 */
+            if (tree.phases.length >= MAX_PHASES) {
+              errors.push(label + '：阶段目标已达上限 ' + String(MAX_PHASES) + ' 个');
+              continue;
+            }
             tree.phases.push({
-              id: 'p' + String(now) + String(index),
+              id: newId('p', now, index),
               text,
               tasks: [],
               createdAt: now,
               updatedAt: now,
             });
           } else {
-            /*
-             * 阶段指定了负责人时，只有该会话能往里加执行目标。
-             *
-             * 这是「以目标为主维度协作」的最小权限边界：负责人负责拆解自己的
-             * 阶段，别的会话不该悄悄往里塞条目。没有负责人时保持宽口径。
-             */
-            const phaseOwner = typeof phase.ownerId === 'string' ? phase.ownerId : '';
-            if (phaseOwner !== '' && phaseOwner !== ownerIdOf(exec)) {
-              errors.push(label + '：阶段「' + phase.text.split('\n')[0]
-                + '」的负责人是 ' + (phase.ownerLabel || phaseOwner) + '，当前会话无权追加执行目标');
+            if (!allowOwner(phase, label)) continue;
+            if (phase.tasks.length >= MAX_TASKS_PER_PHASE) {
+              errors.push(label + '：该阶段的执行目标已达上限 ' + String(MAX_TASKS_PER_PHASE) + ' 个');
               continue;
             }
             phase.tasks.push({
-              id: 't' + String(now) + String(index),
+              id: newId('t', now, index),
               text,
               status: 'todo',
               createdAt: now,
@@ -504,21 +625,24 @@ export function createGoalWallTool(service, agentId) {
         }
 
         if (action === 'remove') {
-          const phase = item?.phase === undefined ? undefined : findPhase(tree, item.phase);
           if (phase === undefined) {
             errors.push(label + '：找不到阶段 ' + String(item?.phase));
             continue;
           }
+          if (!allowOwner(phase, label)) continue;
           if (item?.task === undefined) {
+            if (done.has('p:' + phase.id)) continue;
+            done.add('p:' + phase.id);
             tree.phases = tree.phases.filter((row) => row.id !== phase.id);
             applied += 1;
             continue;
           }
-          const task = findTask(phase, item.task);
           if (task === undefined) {
             errors.push(label + '：找不到执行目标 ' + String(item.task));
             continue;
           }
+          if (done.has('t:' + task.id)) continue;
+          done.add('t:' + task.id);
           phase.tasks = phase.tasks.filter((row) => row.id !== task.id);
           phase.updatedAt = Date.now();
           applied += 1;
@@ -530,18 +654,17 @@ export function createGoalWallTool(service, agentId) {
             errors.push(label + '：text 不能为空');
             continue;
           }
-          const phase = item?.phase === undefined ? undefined : findPhase(tree, item.phase);
           if (phase === undefined) {
             errors.push(label + '：找不到阶段 ' + String(item?.phase));
             continue;
           }
+          if (!allowOwner(phase, label)) continue;
           if (item?.task === undefined) {
             phase.text = text;
             phase.updatedAt = Date.now();
             applied += 1;
             continue;
           }
-          const task = findTask(phase, item.task);
           if (task === undefined) {
             errors.push(label + '：找不到执行目标 ' + String(item.task));
             continue;
@@ -558,12 +681,11 @@ export function createGoalWallTool(service, agentId) {
             errors.push(label + '：status 必须是 ' + TASK_STATUSES.join(' / '));
             continue;
           }
-          const phase = item?.phase === undefined ? undefined : findPhase(tree, item.phase);
           if (phase === undefined) {
             errors.push(label + '：找不到阶段 ' + String(item?.phase));
             continue;
           }
-          const task = findTask(phase, item.task);
+          if (!allowOwner(phase, label)) continue;
           if (task === undefined) {
             errors.push(label + '：找不到执行目标 ' + String(item.task));
             continue;
@@ -577,7 +699,17 @@ export function createGoalWallTool(service, agentId) {
         errors.push(label + '：未知 action ' + action);
       }
 
-      if (applied > 0) commitTree(service, workspaceId, tree);
+      if (applied > 0) {
+        /*
+         * 落盘失败必须报出来。内存写成功就回执成功的话，Host 一重启数据
+         * 就凭空消失，而模型以为自己登记好了 —— 这是最难排查的一类错。
+         */
+        const committed = commitTree(service, workspaceId, tree);
+        if (!committed.ok) {
+          errors.push(committed.reason);
+          applied = 0;
+        }
+      }
       if (applied === 0 && errors.length > 0) {
         throw new Error(errors.join('；'));
       }

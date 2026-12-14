@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.view.floating.js',
   factory(require) {
     const React = require('react');
-    const { useCallback, useRef, useState } = React;
+    const { useCallback, useEffect, useRef, useState } = React;
     const h = React.createElement;
 
     /**
@@ -83,14 +83,54 @@ window.__ModuleLoader__.load({
           : undefined;
         const panelWidth = rect !== undefined && rect.width > 0 ? rect.width : 1200;
         const panelHeight = rect !== undefined && rect.height > 0 ? rect.height : 800;
-        const width = Math.max(360, Math.min(760, Math.round(panelWidth - 120)));
-        const height = Math.max(320, Math.min(620, Math.round(panelHeight - 110)));
+        /*
+         * 默认尺寸占面板的绝大部分：会话窗口一打开就要能读代码和长段文字，
+         * 760×620 那种「小卡片」尺寸在宽屏上显得局促，用户每次都得先拉大。
+         * 上限放到 980×760，四周留出足够边距，能看见下面的画布。
+         */
+        const wanted = Math.round(Math.min(980, panelWidth - 160));
+        const wantedH = Math.round(Math.min(760, panelHeight - 150));
         const offset = (floatingPanes.length % 6) * 26;
-        const x = Math.max(12, Math.min(panelWidth - width - 12, Math.round((panelWidth - width) / 2 - 60 + offset)));
-        const y = Math.max(12, Math.min(panelHeight - height - 12, Math.round((panelHeight - height) / 2 - 30 + offset)));
+        const box = model.clampFloatingBox({
+          x: Math.round((panelWidth - wanted) / 2 - 60 + offset),
+          y: Math.round((panelHeight - wantedH) / 2 - 30 + offset),
+          width: wanted,
+          height: wantedH,
+        }, { width: panelWidth, height: panelHeight });
         const z = floatingZ.current++;
-        setFloatingPanes((current) => [...current, { paneKey, x, y, width, height, z }]);
+        setFloatingPanes((current) => [...current, { paneKey, ...box, z }]);
       }, [floatingPanes, panePlan, items, paneActions, bringFloatingToFront]);
+
+      /*
+       * 面板尺寸变化时把所有浮窗拉回可视区。
+       *
+       * 不做这件事的话，窗口从宽屏缩窄后浮窗会整块跑到面板外：标题栏和关闭
+       * 按钮都看不见，拖动也拖不回来（x 被夹住，宽度还是旧的）。
+       */
+      useEffect(() => {
+        if (typeof ResizeObserver !== 'function') return undefined;
+        const node = rootRef.current;
+        if (node === null || node === undefined) return undefined;
+        const observer = new ResizeObserver((entries) => {
+          const rect = entries[0]?.contentRect;
+          if (rect === undefined || rect.width <= 0 || rect.height <= 0) return;
+          setFloatingPanes((current) => {
+            let changed = false;
+            const next = current.map((entry) => {
+              const box = model.clampFloatingBox(entry, rect);
+              if (box.x === entry.x && box.y === entry.y && box.width === entry.width && box.height === entry.height) {
+                return entry;
+              }
+              changed = true;
+              return { ...entry, ...box };
+            });
+            /* 没变化就不换引用，避免无意义重渲染（拖动期间每帧都会触发）。 */
+            return changed ? next : current;
+          });
+        });
+        observer.observe(node);
+        return () => observer.disconnect();
+      }, [model, setFloatingPanes]);
 
       /** 按住浮窗顶部的拖动条移动它；限制在面板可视区域内。 */
       const startFloatingDrag = (event, paneKey) => {

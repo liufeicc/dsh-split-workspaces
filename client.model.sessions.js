@@ -99,6 +99,48 @@ window.__ModuleLoader__.load({
     const FLOATING_EDGE_MARGIN = 12;
 
     /**
+     * 把浮窗外框钳制回面板可视区。
+     *
+     * 窗口从宽屏缩小时浮窗的 state 不会变，于是它会跑到面板外、连关闭按钮都
+     * 看不见，拖动也拉不回来。这里统一处理「位置 + 尺寸」：
+     *   1. 宽高先缩到面板能容纳的范围（面板比最小尺寸还小时允许更小，
+     *      否则约束会互相打架、盒子必然越界）；
+     *   2. 再把 x/y 夹进 `[margin, 面板 - 尺寸 - margin]`。
+     *
+     * @param box - `{ x, y, width, height }`。
+     * @param bounds - `{ width, height }` 面板尺寸。
+     * @returns 钳制后的新盒子；入参不改。
+     */
+    function clampFloatingBox(box, bounds) {
+      const panelWidth = bounds !== undefined && bounds !== null && Number.isFinite(bounds.width) && bounds.width > 0
+        ? bounds.width
+        : 1200;
+      const panelHeight = bounds !== undefined && bounds !== null && Number.isFinite(bounds.height) && bounds.height > 0
+        ? bounds.height
+        : 800;
+      const room = (total) => Math.max(120, total - FLOATING_EDGE_MARGIN * 2);
+      const maxWidth = room(panelWidth);
+      const maxHeight = room(panelHeight);
+      const width = Math.round(Math.min(
+        Math.max(Number.isFinite(box?.width) ? box.width : 640, 240),
+        maxWidth,
+      ));
+      const height = Math.round(Math.min(
+        Math.max(Number.isFinite(box?.height) ? box.height : 480, 200),
+        maxHeight,
+      ));
+      const x = Math.round(Math.min(
+        Math.max(Number.isFinite(box?.x) ? box.x : FLOATING_EDGE_MARGIN, FLOATING_EDGE_MARGIN),
+        Math.max(FLOATING_EDGE_MARGIN, panelWidth - width - FLOATING_EDGE_MARGIN),
+      ));
+      const y = Math.round(Math.min(
+        Math.max(Number.isFinite(box?.y) ? box.y : FLOATING_EDGE_MARGIN, FLOATING_EDGE_MARGIN),
+        Math.max(FLOATING_EDGE_MARGIN, panelHeight - height - FLOATING_EDGE_MARGIN),
+      ));
+      return { x, y, width, height };
+    }
+
+    /**
      * 按拖动方向缩放一个浮窗盒子。
      *
      * 支持八个方向：n / e / s / w 四条边 + ne / nw / se / sw 四个角。
@@ -124,8 +166,9 @@ window.__ModuleLoader__.load({
       const panelHeight = bounds !== undefined && bounds !== null && Number.isFinite(bounds.height) ? bounds.height : 800;
       const originX = box !== undefined && box !== null && Number.isFinite(box.x) ? box.x : FLOATING_EDGE_MARGIN;
       const originY = box !== undefined && box !== null && Number.isFinite(box.y) ? box.y : FLOATING_EDGE_MARGIN;
-      const originWidth = box !== undefined && box !== null && Number.isFinite(box.width) ? box.width : 640;
-      const originHeight = box !== undefined && box !== null && Number.isFinite(box.height) ? box.height : 480;
+      /* 兜底尺寸与 `openFloatingPane` 的开窗默认值保持一致。 */
+      const originWidth = box !== undefined && box !== null && Number.isFinite(box.width) ? box.width : 960;
+      const originHeight = box !== undefined && box !== null && Number.isFinite(box.height) ? box.height : 700;
       const moveX = Number.isFinite(dx) ? dx : 0;
       const moveY = Number.isFinite(dy) ? dy : 0;
       const direction = typeof dir === 'string' ? dir : 'se';
@@ -187,6 +230,7 @@ window.__ModuleLoader__.load({
       reusableBlankSession,
       resolvePaneSessionId,
       resizeFloatingBox,
+      clampFloatingBox,
     };
   },
 });

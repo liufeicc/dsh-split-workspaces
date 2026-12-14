@@ -228,6 +228,70 @@ window.__ModuleLoader__.load({
         if (next !== undefined) setMeeting(next);
       }, [pullMeeting]);
 
+      /**
+       * 暂停时用户插话：说完立刻开下一轮。
+       *
+       * 一轮结束后最常见的动作就是「我补两句，再继续」，所以主入口是输入框
+       * 而不是一个干巴巴的「下一轮」按钮。
+       */
+      const sayAndContinue = useCallback(async () => {
+        const text = userInput.trim();
+        if (meeting === null || text === '') return;
+        setBusy(true);
+        const result = await actions.sayMeeting?.(meeting.id, text);
+        setBusy(false);
+        if (result === undefined || result === null || result.ok !== true) {
+          setFailure(typeof result?.reason === 'string' ? result.reason : t('meeting.sayFailed'));
+          return;
+        }
+        setFailure('');
+        setUserInput('');
+        if (result.meeting !== undefined && result.meeting !== null) setMeeting(result.meeting);
+        void refreshHistory();
+      }, [actions, meeting, refreshHistory, t, userInput]);
+
+      /** 用户不补充意见，直接推进下一轮。 */
+      const nextRound = useCallback(async () => {
+        if (meeting === null) return;
+        setBusy(true);
+        const result = await actions.continueMeeting?.(meeting.id);
+        setBusy(false);
+        if (result === undefined || result === null || result.ok !== true) {
+          setFailure(typeof result?.reason === 'string' ? result.reason : t('meeting.roundFailed'));
+          return;
+        }
+        setFailure('');
+        if (result.meeting !== undefined && result.meeting !== null) setMeeting(result.meeting);
+      }, [actions, meeting, t]);
+
+      /** 切换「自动继续」；打开时后端会顺手把下一轮跑起来。 */
+      const toggleAuto = useCallback(async (next) => {
+        if (meeting === null) return;
+        const result = await actions.setAutoContinue?.(meeting.id, next);
+        if (result === undefined || result === null || result.ok !== true) {
+          setFailure(typeof result?.reason === 'string' ? result.reason : t('meeting.roundFailed'));
+          return;
+        }
+        setFailure('');
+        if (result.meeting !== undefined && result.meeting !== null) setMeeting(result.meeting);
+        void refreshHistory();
+      }, [actions, meeting, refreshHistory, t]);
+
+      /** 结束会议并让主持人汇总。 */
+      const finish = useCallback(async () => {
+        if (meeting === null) return;
+        setBusy(true);
+        const result = await actions.finishMeeting?.(meeting.id);
+        setBusy(false);
+        if (result === undefined || result === null || result.ok !== true) {
+          setFailure(typeof result?.reason === 'string' ? result.reason : t('meeting.finishFailed'));
+          return;
+        }
+        setFailure('');
+        if (result.meeting !== undefined && result.meeting !== null) setMeeting(result.meeting);
+        void refreshHistory();
+      }, [actions, meeting, refreshHistory, t]);
+
       /* ── 渲染 ─────────────────────────────────────────────── */
 
       const wsSelect = (workspaceOptions ?? []).length <= 1 ? null : h('select', {
@@ -336,6 +400,11 @@ window.__ModuleLoader__.load({
             running
               ? h('button', { key: 'cancel', type: 'button', className: css.meetingDanger, onClick: () => void cancel() },
                   t('meeting.stop'))
+              : null,
+            /* 不想补充意见时，也要能直接推进下一轮。 */
+            canNext && meeting.autoContinue !== true
+              ? h('button', { key: 'next', type: 'button', className: css.meetingSecondary, disabled: busy, onClick: () => void nextRound() },
+                  t('meeting.nextRound'))
               : null,
             canFinish
               ? h('button', { key: 'finish', type: 'button', className: css.meetingPrimary, disabled: busy, onClick: () => void finish() },

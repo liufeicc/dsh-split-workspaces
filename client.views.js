@@ -303,7 +303,14 @@ window.__ModuleLoader__.load({
          * 自己画一排小方框（悬停看问题、点击跳转并按需加载）。
          */
         const bridge = useMemo(() => ensureTurnRailBridge(), []);
-        const [rail, setRail] = useState(null);
+        const [rail, setRail] = useState(null);        /*
+         * 轮次栏的可见性与标签栏**无关**。
+         *
+         * 平台默认只有 chat 一个视图时 `showTabs` 是 false，早先整条轨道嵌在
+         * 标签栏里，于是「没有第二个 view 插件」的部署等于没有轮次导航。
+         */
+        const showRail = !settling && blank !== true
+          && rail !== null && Array.isArray(rail.items) && rail.items.length > 1;
         const railRef = useRef(null);
         /* 对话区右键菜单：位置、选中文本、所属窗格。 */
         const [menu, setMenu] = useState(null);
@@ -465,7 +472,7 @@ window.__ModuleLoader__.load({
          */
         const sendPlain = (text) => {
           const sessionId = props.sessionId;
-          console.warn('[split-workspaces] sendPlain 调用:', typeof sessionId, typeof ctx);
+
           if (typeof sessionId !== 'string' || sessionId === '') return;
           /*
            * 直接走 Host 的 session.prompt，不经过 composer。
@@ -508,20 +515,31 @@ window.__ModuleLoader__.load({
             console.warn('[split-workspaces] 发送普通消息失败:', error);
           });
         };
-        const content = h('div', { className: css.paneViewContent, onContextMenu: openContextMenu },
+        /*
+         * `data-turnrail="ready"` 让 CSS 知道「自定义轮次栏真的显示了」。
+         * 补丁没打、只有一轮、或者正在 settling 时它不存在，那时必须保留平台
+         * 自带的「加载更早」按钮作为兜底 —— 早先是无条件隐藏，三者任一不成立
+         * 就再也加载不了更早的历史。
+         */
+        const content = h('div', {
+          className: css.paneViewContent,
+          'data-turnrail': showRail ? 'ready' : undefined,
+          onContextMenu: openContextMenu,
+        },
           props.renderFactorySlot('conversation.content', {
             variant: 'embedded',
             phase: settling ? 'settling' : 'active',
             hero: false,
           }, factoryOptions));
         return h('div', { className: css.paneViewShell },
-          showTabs
+          showTabs || showRail
             ? h('div', {
                 className: css.paneViewTabs,
-                role: 'tablist',
+                role: showTabs ? 'tablist' : undefined,
                 'aria-label': props.t('pane.views'),
               },
-                h('div', { key: 'tabs', className: css.paneViewTabList },
+                /* 单视图时不渲染标签列表，但轨道照常显示。 */
+                showTabs ? h('div', { key: 'tabs', className: css.paneViewTabList },
                   tabs.map((tab) => h('button', {
                     key: tab.id,
                     type: 'button',
@@ -529,8 +547,8 @@ window.__ModuleLoader__.load({
                     'aria-selected': tab.id === activeId,
                     className: cx(css.paneViewTab, tab.id === activeId && css.paneViewTabActive),
                     onClick: () => setSelectedId(tab.id),
-                  }, tab.label))),
-                rail !== null && Array.isArray(rail.items) && rail.items.length > 1
+                  }, tab.label))) : null,
+                showRail
                   ? h('div', { key: 'railwrap', className: css.turnRailWrap },
                     h('button', {
                       key: 'prev',
@@ -635,7 +653,28 @@ window.__ModuleLoader__.load({
                           if (element !== null) element.scrollLeft = element.scrollWidth;
                         });
                       },
-                    }, '»'))
+                    }, '»'),
+                    /*
+                     * 回合计数：`当前 / 总数`。
+                     *
+                     * 「当前」优先取用户固定的那一轮；没有固定时就是自动跟到的最新轮，
+                     * 此时显示 `总数 / 总数` —— 和右侧高亮的最后一格是同一个含义。
+                     */
+                    (() => {
+                      const total = rail.items.length;
+                      const fixed = typeof bridge.getSelected === 'function'
+                        ? bridge.getSelected(props.sessionId)
+                        : undefined;
+                      const hit = fixed === undefined
+                        ? -1
+                        : rail.items.findIndex((item) => item.turn === fixed);
+                      const current = hit >= 0 ? hit + 1 : total;
+                      return h('span', {
+                        key: 'count',
+                        className: cx(css.turnRailCount, hit >= 0 && css.turnRailCountPinned),
+                        title: props.t('pane.turnsCountHint', { current: String(current), total: String(total) }),
+                      }, String(current) + ' / ' + String(total));
+                    })())
                   : null)
             : null,
           content,

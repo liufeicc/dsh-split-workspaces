@@ -389,6 +389,7 @@ export class PaneDispatchService {
   setAutoContinue(request) { return meetingState.setAutoContinue(this, request); }
   finishMeeting(request) { return meetingState.finishMeeting(this, request); }
   cancelMeeting(request) { return meetingState.cancelMeeting(this, request); }
+  recoverMeetings() { return meetingState.recoverMeetings(this); }
   forgetMeeting(request) { return meetingState.forgetMeeting(this, request); }
 
   addNote(request) { return notesState.createNote(this, request); }

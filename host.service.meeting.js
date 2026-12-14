@@ -23,16 +23,121 @@
 
 import {
   MEETING_MAX_PARTICIPANTS,
+  MEETING_SPEAK_MAX_CHARS,
   MEETING_TOPIC_MAX_CHARS,
   createMeeting,
   listMeetings as listMeetingRows,
   loadMeeting,
+  removeMeeting,
   saveMeeting,
 } from './host.meeting.js';
 import { cancelMeeting as cancelMeetingRun, isSessionRunning, runRound, runSummary } from './host.meeting.run.js';
 
-/** 正在跑发言循环的会议 id，防止同一场会议被并发推进。 */
-const running = new Set();
+/**
+ * 正在跑的会议：`meetingId → { controller, done }`。
+ *
+ * `controller` 让取消能真正中断正在等待的回合；`done` 是循环结束的 Promise，
+ * 取消时要等它落地再改状态 —— 否则循环的收尾写入会把 `cancelled` 覆盖回
+ * `paused`（早先就是这样，停止按钮等于没用）。
+ */
+const active = new Map();
+
+/**
+ * 启动一场会议的发言循环。
+ *
+ * @param service - PaneDispatchService。
+ * @param meeting - 会议记录（会被就地修改）。
+ * @param runner - 跑哪一段：`round` 或 `summary`。
+ * @returns 结束时的 Promise。
+ */
+function launch(service, meeting, runner) {
+  const controller = new AbortController();
+  const done = (runner === 'summary'
+    ? runSummary(service.ctx, meeting, meeting.participants[0]?.sessionId ?? '', controller.signal)
+    : runRound(service.ctx, meeting, controller.signal))
+    .catch((reason) => {
+      /* 被取消时不要覆盖终态，也不要标 failed。 */
+      if (controller.signal.aborted) return meeting;
+      meeting.status = 'failed';
+      meeting.note = (reason instanceof Error ? reason.message : String(reason)).slice(0, 500);
+      saveMeeting(meeting);
+      return meeting;
+    })
+    .finally(() => {
+      active.delete(meeting.id);
+    });
+  active.set(meeting.id, { controller, done });
+  return done;
+}
+
+/**
+ * 把会议标记为「正在跑」并落盘。
+ *
+ * 客户端轮询只对 running/summarizing 生效，不写这一笔的话界面看起来像停了。
+ *
+ * @param meeting - 会议记录。
+ * @param status - 目标状态。
+ */
+function markRunning(meeting, status) {
+  meeting.status = status;
+  saveMeeting(meeting);
+}
+
+/**
+ * 启动时回收「上次没跑完」的会议。
+ *
+ * Host 在发言或汇总途中被杀掉时，磁盘上的会议还停在 `running`/`summarizing`，
+ * 而它 fork 出来的临时副本也还在会话列表里 —— 没人会再去删它们。这里在插件
+ * 加载时扫一遍，把副本删掉、状态改成 `paused` 并留一条说明，用户可以接着跑
+ * 或者直接取消。
+ *
+ * 做成幂等：重复调用只会处理真正卡住的那些。
+ *
+ * @param service - PaneDispatchService。
+ * @returns `{ recovered, removed }`：恢复了几场、删掉了几个副本。
+ */
+export async function recoverMeetings(service) {
+  let recovered = 0;
+  let removed = 0;
+  const rows = listMeetingRows(undefined, 200);
+  for (const row of rows) {
+    if (row.status !== 'running' && row.status !== 'summarizing') continue;
+    /* 内存里还在跑的（热重载场景）不要动。 */
+    if (active.has(row.id)) continue;
+    const meeting = loadMeeting(row.id);
+    if (meeting === undefined) continue;
+
+    for (const participant of meeting.participants) {
+      if (typeof participant.forkId !== 'string' || participant.forkId === '') continue;
+      const error = await dropOrphan(service.ctx, participant.forkId);
+      if (error === '') removed += 1;
+      else participant.forkId = '';
+    }
+    meeting.status = 'paused';
+    meeting.note = ('上次运行被中断（Host 重启），' + String(removed) + ' 个临时副本已清理；可以继续或取消').slice(0, 500);
+    saveMeeting(meeting);
+    recovered += 1;
+  }
+  return { recovered, removed };
+}
+
+/**
+ * 删一个孤儿副本（没有会议记录能约束它了，尽力而为）。
+ *
+ * @param ctx - 插件上下文。
+ * @param forkId - 副本会话 id。
+ * @returns 空串表示删成功。
+ */
+async function dropOrphan(ctx, forkId) {
+  const deleter = typeof ctx?.get === 'function' ? ctx.get('sessionDelete') : undefined;
+  if (deleter === undefined || deleter === null || typeof deleter.delete !== 'function') return '没有会话删除服务';
+  try {
+    const result = await deleter.delete({ sessionId: forkId, stopActivity: true });
+    return result?.deleted === true ? '' : String(result?.reason ?? '删除被拒');
+  } catch (reason) {
+    return reason instanceof Error ? reason.message : String(reason);
+  }
+}
 
 /**
  * 列会议历史。
@@ -134,16 +239,8 @@ export function startMeeting(service, request) {
     maxRounds: request?.maxRounds,
   });
   saveMeeting(meeting);
-
-  running.add(meeting.id);
-  void runRound(service.ctx, meeting, new AbortController().signal)
-    .catch((reason) => {
-      meeting.status = 'failed';
-      meeting.note = (reason instanceof Error ? reason.message : String(reason)).slice(0, 500);
-      saveMeeting(meeting);
-    })
-    .finally(() => running.delete(meeting.id));
-
+  markRunning(meeting, 'running');
+  void launch(service, meeting, 'round');
   return { ok: true, meeting };
 }
 
@@ -162,7 +259,7 @@ export function sayMeeting(service, request) {
   const text = typeof request?.text === 'string' ? request.text.trim() : '';
   if (meetingId === '') return { ok: false, reason: 'meetingId 不能为空' };
   if (text === '') return { ok: false, reason: '说点什么再继续' };
-  if (running.has(meetingId)) return { ok: false, reason: '这场会议正在发言中，等这一轮结束' };
+  if (active.has(meetingId)) return { ok: false, reason: '这场会议正在发言中，等这一轮结束' };
   const meeting = loadMeeting(meetingId);
   if (meeting === undefined) return { ok: false, reason: '会议不存在' };
   if (meeting.status !== 'paused') return { ok: false, reason: '会议不在暂停状态，没法插话' };
@@ -177,17 +274,8 @@ export function sayMeeting(service, request) {
     status: 'ok',
     at: Date.now(),
   });
-  meeting.status = 'running';
-  saveMeeting(meeting);
-
-  running.add(meetingId);
-  void runRound(service.ctx, meeting, new AbortController().signal)
-    .catch((reason) => {
-      meeting.status = 'failed';
-      meeting.note = (reason instanceof Error ? reason.message : String(reason)).slice(0, 500);
-      saveMeeting(meeting);
-    })
-    .finally(() => running.delete(meetingId));
+  markRunning(meeting, 'running');
+  void launch(service, meeting, 'round');
   return { ok: true, meeting };
 }
 
@@ -208,17 +296,9 @@ export function setAutoContinue(service, request) {
   meeting.autoContinue = request?.autoContinue === true;
   saveMeeting(meeting);
 
-  if (meeting.autoContinue && meeting.status === 'paused' && !running.has(meetingId)) {
-    meeting.status = 'running';
-    saveMeeting(meeting);
-    running.add(meetingId);
-    void runRound(service.ctx, meeting, new AbortController().signal)
-      .catch((reason) => {
-        meeting.status = 'failed';
-        meeting.note = (reason instanceof Error ? reason.message : String(reason)).slice(0, 500);
-        saveMeeting(meeting);
-      })
-      .finally(() => running.delete(meetingId));
+  if (meeting.autoContinue && meeting.status === 'paused' && !active.has(meetingId)) {
+    markRunning(meeting, 'running');
+    void launch(service, meeting, 'round');
   }
   return { ok: true, meeting };
 }
@@ -233,19 +313,14 @@ export function setAutoContinue(service, request) {
 export function continueMeeting(service, request) {
   const meetingId = typeof request?.meetingId === 'string' ? request.meetingId : '';
   if (meetingId === '') return { ok: false, reason: 'meetingId 不能为空' };
-  if (running.has(meetingId)) return { ok: false, reason: '这场会议正在发言中，等这一轮结束' };
+  if (active.has(meetingId)) return { ok: false, reason: '这场会议正在发言中，等这一轮结束' };
   const meeting = loadMeeting(meetingId);
   if (meeting === undefined) return { ok: false, reason: '会议不存在' };
   if (meeting.status !== 'paused') return { ok: false, reason: '这场会议已经结束了' };
 
-  running.add(meetingId);
-  void runRound(service.ctx, meeting, new AbortController().signal)
-    .catch((reason) => {
-      meeting.status = 'failed';
-      meeting.note = (reason instanceof Error ? reason.message : String(reason)).slice(0, 500);
-      saveMeeting(meeting);
-    })
-    .finally(() => running.delete(meetingId));
+  /* 必须先置 running：客户端只对 running/summarizing 轮询进度。 */
+  markRunning(meeting, 'running');
+  void launch(service, meeting, 'round');
   return { ok: true, meeting };
 }
 
@@ -259,7 +334,7 @@ export function continueMeeting(service, request) {
 export function finishMeeting(service, request) {
   const meetingId = typeof request?.meetingId === 'string' ? request.meetingId : '';
   if (meetingId === '') return { ok: false, reason: 'meetingId 不能为空' };
-  if (running.has(meetingId)) return { ok: false, reason: '这场会议正在发言中，等这一轮结束' };
+  if (active.has(meetingId)) return { ok: false, reason: '这场会议正在发言中，等这一轮结束' };
   const meeting = loadMeeting(meetingId);
   if (meeting === undefined) return { ok: false, reason: '会议不存在' };
   if (meeting.status === 'done' || meeting.status === 'cancelled') {
@@ -267,14 +342,8 @@ export function finishMeeting(service, request) {
   }
   if (meeting.turns.length === 0) return { ok: false, reason: '还没有任何发言，无法生成结论' };
 
-  running.add(meetingId);
-  void runSummary(service.ctx, meeting, meeting.participants[0]?.sessionId ?? '')
-    .catch((reason) => {
-      meeting.status = 'failed';
-      meeting.note = (reason instanceof Error ? reason.message : String(reason)).slice(0, 500);
-      saveMeeting(meeting);
-    })
-    .finally(() => running.delete(meetingId));
+  markRunning(meeting, 'summarizing');
+  void launch(service, meeting, 'summary');
   return { ok: true, meeting };
 }
 
@@ -285,16 +354,30 @@ export function finishMeeting(service, request) {
  * @param request - `{ meetingId }`。
  * @returns `{ ok: true, meeting }` 或 `{ ok: false, reason }`。
  */
-export function cancelMeeting(service, request) {
+export async function cancelMeeting(service, request) {
   const meetingId = typeof request?.meetingId === 'string' ? request.meetingId : '';
   if (meetingId === '') return { ok: false, reason: 'meetingId 不能为空' };
   const meeting = loadMeeting(meetingId);
   if (meeting === undefined) return { ok: false, reason: '会议不存在' };
   if (meeting.status === 'cancelled') return { ok: false, reason: '这场会议已经取消了' };
 
-  running.delete(meetingId);
-  void cancelMeetingRun(service.ctx, meeting).catch(() => {});
-  return { ok: true, meeting };
+  const entry = active.get(meetingId);
+  if (entry !== undefined) {
+    /*
+     * 先真正中断正在等待的回合，再**等循环落地**。
+     *
+     * 早先只把锁删掉、异步删副本，结果是：等待中的回合继续跑满 300 秒，
+     * 循环收尾时又把状态写回 paused，`cancelled` 被覆盖 —— 停止按钮等于
+     * 没用，而且后台还在持续烧模型调用。
+     */
+    entry.controller.abort();
+    await entry.done.catch(() => undefined);
+  }
+
+  /* 循环停了才清副本、写终态，这时不会再有别人覆盖它。 */
+  const cancelled = await cancelMeetingRun(service.ctx, meeting);
+  active.delete(meetingId);
+  return { ok: true, meeting: cancelled };
 }
 
 /**
@@ -307,10 +390,12 @@ export function cancelMeeting(service, request) {
 export function forgetMeeting(service, request) {
   const meetingId = typeof request?.meetingId === 'string' ? request.meetingId : '';
   if (meetingId === '') return { ok: false, reason: 'meetingId 不能为空' };
-  if (running.has(meetingId)) return { ok: false, reason: '这场会议正在发言中' };
+  if (active.has(meetingId)) return { ok: false, reason: '这场会议正在发言中' };
   const meeting = loadMeeting(meetingId);
-  if (meeting !== undefined && meeting.status !== 'done' && meeting.status !== 'cancelled' && meeting.status !== 'failed') {
+  if (meeting === undefined) return { ok: true };
+  if (meeting.status !== 'done' && meeting.status !== 'cancelled' && meeting.status !== 'failed') {
     return { ok: false, reason: '这场会议还没结束，先取消再删除' };
   }
-  return { ok: true };
+  /* 真的删文件：早先只做了校验就返回 ok，列表刷新后记录还在。 */
+  return removeMeeting(meetingId) ? { ok: true } : { ok: false, reason: '删除失败' };
 }

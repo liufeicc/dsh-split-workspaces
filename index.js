@@ -398,6 +398,12 @@ export function apply(ctx) {
       }
     }));
 
+    /*
+     * 启动时回收上次被中断的会议：Host 在发言途中被杀掉会留下临时副本，
+     * 没人会再去清它们。失败不影响插件加载。
+     */
+    void Promise.resolve(service.recoverMeetings?.()).catch(() => undefined);
+
     const unregister = ctx.tools.register(createDispatchTool(service));
     const unregisterGoalWall = ctx.tools.register(createGoalWallTool(service, undefined));
 

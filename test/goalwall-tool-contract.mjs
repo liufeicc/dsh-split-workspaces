@@ -255,4 +255,33 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
   check('workspaceId 字段也能识别', alt.workspace === 'ws-alt', alt.workspace);
 }
 
+{
+  /*
+   * Host 侧真实服务名是 `workspaceRegistry`（不是 `workspaces`）——
+   * 早期写错名字导致所有会话都解析不到工作区，这里钉住这条契约。
+   */
+  saveGoalWall({});
+  const registry = {
+    list: () => [
+      { id: 'ws-reg', path: '/tmp/proj-reg', title: '注册表项目', sessionIds: ['s-in-reg'] },
+    ],
+  };
+  const service = new PaneDispatchService({
+    get: (key) => (key === 'workspaceRegistry' ? registry : undefined),
+  });
+  const tool = createGoalWallTool(service);
+  const viaRegistry = await tool.execute(
+    { action: 'list' },
+    { agent: { id: 's-in-reg', session: { header: { cwd: '/tmp/proj-reg' } } } },
+  );
+  check('workspaceRegistry 服务名可解析', viaRegistry.workspace === 'ws-reg', viaRegistry.workspace);
+
+  /* 即使 cwd 与 path 不一致，靠 sessionIds 也能认出归属。 */
+  const viaSession = await tool.execute(
+    { action: 'list' },
+    { agent: { id: 's-in-reg', session: { header: { cwd: '/somewhere/else' } } } },
+  );
+  check('cwd 不匹配时用会话 id 反查', viaSession.workspace === 'ws-reg', viaSession.workspace);
+}
+
 report();

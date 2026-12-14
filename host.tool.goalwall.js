@@ -19,6 +19,8 @@
  * @module @local/dsh-split-workspaces/host.tool.goalwall
  */
 
+import { realpathSync } from 'node:fs';
+
 import { TASK_STATUSES, normalizeGoalTree, saveGoalWall } from './host.goalwall.js';
 
 /** 工具名。 */
@@ -150,40 +152,90 @@ function renderTree(workspaceId, tree) {
  * @param cwd - 会话的工作目录。
  * @returns 工作区 id。
  */
-function resolveWorkspace(service, ctx, explicit, cwd) {
+function resolveWorkspace(service, ctx, explicit, sessionId, cwd) {
   /*
    * 隔离原则：会话只能碰**自己工作区**的目标墙。
    *
-   * 权威来源是会话 header 里的 cwd —— 工作区在 DSH 里就是按 cwd 挂会话的
-   * （`dsh-workspace` 在 attach 时会校验 `header.cwd === record.path`），
-   * 所以 cwd 精确等于某个工作区的 path，就说明这个会话属于它。
+   * 归属判定按可信度从高到低：
+   *   1. 会话 id 反查 —— `workspaceRegistry` 的每个工作区带 `sessionIds`，
+   *      这是平台自己维护的「谁属于谁」，最权威；
+   *   2. cwd 精确等于工作区 path；
+   *   3. cwd 与 path 经 realpath 规范化后相等（处理软链接、尾斜杠）。
    *
-   * 任何「猜」的兜底都去掉：以前用过「只有一个目标墙就直接给它」「id 里
-   * 包含 cwd 就算匹配」，在目标给 agent 干活之后都成了越权入口。
+   * 三条都不成立就报错，不做「只有一个目标墙就给它」这类猜测 —— 那种兜底
+   * 在目标开始给 agent 干活之后就是越权入口。
    */
-  const workspaces = typeof ctx?.get === 'function' ? ctx.get('workspaces') : undefined;
-  const list = workspaces !== undefined && workspaces !== null && typeof workspaces.list === 'function'
-    ? workspaces.list()
-    : undefined;
-  const rows = Array.isArray(list) ? list : [];
+  /*
+   * 服务名踩过坑：Host 侧真实名字是 `workspaceRegistry`
+   * （`ctx.workspaceRegistry.list()`），早期写成 `workspaces` 导致取不到任何
+   * 工作区，所有会话都被判成「无法解析」。这里两个都试，兼容不同版本。
+   */
+  const pick = (key) => {
+    try {
+      return typeof ctx?.get === 'function' ? ctx.get(key) : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const registry = pick('workspaceRegistry') ?? pick('workspaces');
+  let rows = [];
+  if (registry !== undefined && registry !== null && typeof registry.list === 'function') {
+    try {
+      const listed = registry.list();
+      if (Array.isArray(listed)) rows = listed;
+    } catch {
+      rows = [];
+    }
+  }
 
   /*
-   * 工作区记录的 id 字段在不同版本里叫过 `id` / `workspaceId`，
-   * 两种都认，避免因为字段改名把所有会话都锁死。
+   * 工作区记录的 id 字段在不同层面叫法不同：实体上是 `id`，
+   * 视图层（workspaceView）是 `workspaceId`。两种都认。
    */
   const idOf = (item) => {
     if (typeof item?.id === 'string' && item.id !== '') return item.id;
     if (typeof item?.workspaceId === 'string' && item.workspaceId !== '') return item.workspaceId;
     return '';
   };
-  const own = typeof cwd === 'string' && cwd !== ''
-    ? rows.find((item) => item?.path === cwd || item?.root === cwd)
-    : undefined;
-  const ownId = own === undefined ? '' : idOf(own);
 
+  /* 1. 会话 id 反查：最权威，不依赖 cwd 是否规范化。 */
+  let own;
+  if (typeof sessionId === 'string' && sessionId !== '') {
+    own = rows.find((item) => Array.isArray(item?.sessionIds) && item.sessionIds.includes(sessionId));
+  }
+
+  /* 2. cwd 精确匹配。 */
+  if (own === undefined && typeof cwd === 'string' && cwd !== '') {
+    own = rows.find((item) => item?.path === cwd || item?.root === cwd);
+  }
+
+  /* 3. realpath 规范化后再比一次。 */
+  if (own === undefined && typeof cwd === 'string' && cwd !== '') {
+    let real = '';
+    try {
+      real = realpathSync(cwd);
+    } catch {
+      real = '';
+    }
+    if (real !== '') {
+      own = rows.find((item) => {
+        const path = typeof item?.path === 'string' ? item.path : '';
+        if (path === '') return false;
+        try {
+          return realpathSync(path) === real;
+        } catch {
+          return false;
+        }
+      });
+    }
+  }
+
+  const ownId = own === undefined ? '' : idOf(own);
   if (ownId === '') {
+    const known = rows.map((item) => item?.title ?? idOf(item)).filter((name) => name !== '');
     throw new Error('无法确定当前会话属于哪个工作区（cwd: ' + String(cwd || '空')
-      + '）：目标墙按工作区隔离，请在某个工作区的会话里调用。');
+      + '）。目标墙按工作区隔离，请在某个工作区的会话里调用。'
+      + (known.length === 0 ? '' : '已知工作区：' + known.join('、')));
   }
 
   const wanted = typeof explicit === 'string' ? explicit.trim() : '';
@@ -323,7 +375,7 @@ export function createGoalWallTool(service, agentId) {
       const items = Array.isArray(args?.items) ? args.items : [];
       const ownerId = exec?.agent?.id;
       const cwd = exec?.agent?.session?.header?.cwd;
-      const workspaceId = resolveWorkspace(service, service.ctx, args?.workspace, cwd);
+      const workspaceId = resolveWorkspace(service, service.ctx, args?.workspace, ownerId, cwd);
       const errors = [];
 
       /* ── list：只读，可以一次列多个工作区 ───────────────────────────── */

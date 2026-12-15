@@ -40,6 +40,7 @@ function homedirOf() {
       {
         id: 'p1',
         text: '拆分大文件',
+        status: 'doing',
         tasks: [
           { id: 't1', text: '拆 client.view', status: 'done' },
           { id: 't2', text: '拆 host.service', status: 'doing' },
@@ -53,10 +54,22 @@ function homedirOf() {
   check('总目标去首尾空白', tree.total.text === '把插件做成产品级', tree.total.text);
   check('正文为空的阶段被丢弃', tree.phases.length === 1, String(tree.phases.length));
   check('正文为空的执行目标被丢弃', tree.phases[0].tasks.length === 3, String(tree.phases[0].tasks.length));
+  check('阶段目标状态原样保留', tree.phases[0].status === 'doing', String(tree.phases[0].status));
   check('合法状态原样保留',
     tree.phases[0].tasks[0].status === 'done' && tree.phases[0].tasks[1].status === 'doing');
   check('未知状态退回未开始', tree.phases[0].tasks[2].status === 'todo', tree.phases[0].tasks[2].status);
   check('缺时间戳时补当前时间', Number.isFinite(tree.phases[0].createdAt) && tree.phases[0].createdAt > 0);
+}
+
+{
+  const tree = normalizeGoalTree({
+    phases: [
+      { id: 'p1', text: '旧阶段' },
+      { id: 'p2', text: '未知状态阶段', status: 'weird' },
+    ],
+  });
+  check('旧阶段缺状态时补未开始', tree.phases[0].status === 'todo', String(tree.phases[0].status));
+  check('阶段未知状态退回未开始', tree.phases[1].status === 'todo', String(tree.phases[1].status));
 }
 
 {
@@ -108,15 +121,30 @@ function homedirOf() {
   const written = service.writeGoalWall({
     workspaceId: 'ws-a',
     total: { text: '总目标 A' },
-    phases: [{ id: 'p1', text: '阶段一', tasks: [{ id: 't1', text: '执行一', status: 'doing' }] }],
+    phases: [{ id: 'p1', text: '阶段一', status: 'doing', tasks: [{ id: 't1', text: '执行一', status: 'doing' }] }],
   });
   check('写入目标树成功', written.ok === true && written.tree.total.text === '总目标 A', JSON.stringify(written));
   check('读回目标树', service.readGoalWall().workspaces['ws-a'].phases[0].tasks[0].status === 'doing');
+  check('读回阶段目标状态', service.readGoalWall().workspaces['ws-a'].phases[0].status === 'doing');
+
+  /*
+   * 旧客户端不带阶段 status 整树覆盖时，不能把已有状态重置成「未开始」。
+   * 这里模拟一次不带 status 的写入，验证按阶段 id 继承旧状态。
+   */
+  const oldClientWrite = service.writeGoalWall({
+    workspaceId: 'ws-a',
+    total: { text: '总目标 A' },
+    phases: [{ id: 'p1', text: '阶段一', tasks: [{ id: 't1', text: '执行一', status: 'doing' }] }],
+  });
+  check('旧客户端整树写入保留阶段状态',
+    oldClientWrite.ok === true && oldClientWrite.tree.phases[0].status === 'doing',
+    JSON.stringify(oldClientWrite));
 
   const addedPhase = service.addGoalPhase({ workspaceId: 'ws-a', text: '阶段二' });
   check('追加阶段成功', addedPhase.ok === true && addedPhase.tree.phases.length === 2, JSON.stringify(addedPhase));
   check('追加阶段返回新阶段 id',
     typeof addedPhase.tree.phases[1].id === 'string' && addedPhase.tree.phases[1].id !== '');
+  check('追加阶段默认未开始', addedPhase.tree.phases[1].status === 'todo', String(addedPhase.tree.phases[1].status));
 
   const phaseId = addedPhase.tree.phases[1].id;
   const addedTask = service.addGoalTask({ workspaceId: 'ws-a', phaseId, text: '执行二' });
@@ -146,13 +174,15 @@ function homedirOf() {
   saveGoalWall({
     'ws-file': {
       total: { text: '落盘总目标' },
-      phases: [{ id: 'p9', text: '落盘阶段', tasks: [{ id: 't9', text: '落盘任务', status: 'done' }] }],
+      phases: [{ id: 'p9', text: '落盘阶段', status: 'settled', tasks: [{ id: 't9', text: '落盘任务', status: 'done' }] }],
     },
   });
   const loaded = loadGoalWall();
   check('落盘后能读回总目标', loaded['ws-file']?.total?.text === '落盘总目标', JSON.stringify(loaded));
   check('落盘后能读回执行目标状态',
     loaded['ws-file']?.phases?.[0]?.tasks?.[0]?.status === 'done');
+  check('落盘后能读回阶段目标状态',
+    loaded['ws-file']?.phases?.[0]?.status === 'settled');
 
   saveGoalWall({ 'ws-empty': { total: { text: '' }, phases: [] } });
   check('空树不写进文件', loadGoalWall()['ws-empty'] === undefined);

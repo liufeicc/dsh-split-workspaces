@@ -152,6 +152,7 @@ function renderTree(workspaceId, tree) {
       ? '  [负责人: ' + (phase.ownerLabel !== undefined && phase.ownerLabel !== '' ? phase.ownerLabel : phase.ownerId.slice(0, 12)) + ']'
       : '';
     lines.push(String(phaseIndex + 1) + '. ' + phase.text.split('\n')[0]
+      + '  [' + statusLabel(phase.status) + ']'
       + '  [' + String(lineCount(phase.text)) + ' 行]' + owner);
     const tasks = phase.tasks ?? [];
     if (tasks.length === 0) {
@@ -315,6 +316,11 @@ function treeOf(service, workspaceId) {
  */
 function commitTree(service, workspaceId, tree) {
   const previous = service.goalWall.get(workspaceId);
+  /*
+   * 每次工具写入都推进版本：浏览器端靠 rev 判断有没有远端新树，
+   * 客户端整树写入的乐观并发校验也依赖它识别别的写入方。
+   */
+  tree.rev = (Number.isFinite(previous?.rev) ? previous.rev : 0) + 1;
   const emptying = tree.total.text === '' && tree.phases.length === 0;
   if (emptying) service.goalWall.delete(workspaceId);
   else service.goalWall.set(workspaceId, tree);
@@ -352,9 +358,9 @@ export function createGoalWallTool(service, agentId) {
     description: '读写当前工作区的「目标墙」：一棵三级计划树（总目标 → 阶段目标 → 执行目标）。'
       + '先用 action=list 看结构（每项标出正文行数，只给首行摘要），再用 action=read 按序号拉某一条的**完整正文**（含 Markdown）；'
       + '然后：add 登记新计划（可批量）、remove 删除（可批量）、'
-      + 'update 改某一条的正文（单条）、status 改某个执行目标的状态（单条）。'
-      + '阶段目标若指定了负责人，只有该会话能修改它（加/改/删执行目标、改正文、改状态）。'
-      + '执行目标的五种状态是 todo（未开始）、doing（执行中）、done（已完成）、'
+      + 'update 改某一条的正文（单条）、status 改某一条的状态（单条；只给 phase 改阶段状态，给 phase+task 改执行目标状态）。'
+      + '阶段目标若指定了负责人，只有该会话能修改它（改阶段状态、加/改/删执行目标、改正文、改执行目标状态）。'
+      + '阶段目标和执行目标共用五种状态：todo（未开始）、doing（执行中）、done（已完成）、'
       + 'settled（已裁决）、closed（已关闭/作废）。'
       + '目标墙是给用户看的计划记录，不会自动派发任务，也不影响会话本身。',
     parameters: {
@@ -363,7 +369,7 @@ export function createGoalWallTool(service, agentId) {
         action: {
           type: 'string',
           enum: ['list', 'read', 'add', 'remove', 'update', 'status'],
-          description: 'list 查看；add 新增；remove 删除；update 改正文（单条）；status 改状态（单条）。',
+          description: 'list 查看；add 新增；remove 删除；update 改正文（单条）；status 改阶段或执行目标状态（单条）。',
         },
         workspace: {
           type: 'string',
@@ -391,7 +397,8 @@ export function createGoalWallTool(service, agentId) {
                 description: '执行目标定位：阶段内序号（从 1 开始）或执行目标 id。'
                   + 'add 时**忽略**本字段 —— 新增什么只看 phase：省略 phase 是加阶段目标，'
                   + '给了 phase 就是往那个阶段加执行目标。'
-                  + 'remove/update/status 用它指定具体执行目标。',
+                  + 'remove 时省略它会删除整个阶段，update 时省略它改阶段正文；'
+                  + 'status 时省略它改阶段状态；给了 task 则操作对应执行目标。',
               },
               text: {
                 type: 'string',
@@ -400,7 +407,7 @@ export function createGoalWallTool(service, agentId) {
               status: {
                 type: 'string',
                 enum: ['todo', 'doing', 'done', 'settled', 'closed'],
-                description: 'status 动作要设置的新状态。',
+                description: 'status 动作要设置的新状态（阶段目标与执行目标共用）。',
               },
             },
             additionalProperties: false,
@@ -491,7 +498,8 @@ export function createGoalWallTool(service, agentId) {
           return {
             action,
             workspace: workspaceId,
-            text: '# ' + phase.text + '\n\n（本阶段执行目标：' + String(phase.tasks.length) + ' 个）',
+            text: '# ' + phase.text + '\n\n状态：' + statusLabel(phase.status)
+              + '\n\n（本阶段执行目标：' + String(phase.tasks.length) + ' 个）',
             applied: 1,
             failed: 0,
             errors,
@@ -601,6 +609,7 @@ export function createGoalWallTool(service, agentId) {
             tree.phases.push({
               id: newId('p', now, index),
               text,
+              status: 'todo',
               tasks: [],
               createdAt: now,
               updatedAt: now,
@@ -686,6 +695,17 @@ export function createGoalWallTool(service, agentId) {
             continue;
           }
           if (!allowOwner(phase, label)) continue;
+          /*
+           * 只给 phase、不给 task：修改阶段目标自己的状态。
+           * 给了 task 却找不到时仍按错误处理，不能把拼错的执行目标
+           * 悄悄理解成改阶段状态。
+           */
+          if (item?.task === undefined) {
+            phase.status = status;
+            phase.updatedAt = Date.now();
+            applied += 1;
+            continue;
+          }
           if (task === undefined) {
             errors.push(label + '：找不到执行目标 ' + String(item.task));
             continue;

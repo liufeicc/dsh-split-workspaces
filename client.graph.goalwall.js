@@ -298,7 +298,13 @@ window.__ModuleLoader__.load({
           .catch((reason) => {
             if (alive) setFailure(reason instanceof Error ? reason.message : tRef.current('graph.goals.loadFailed'));
           });
-        return () => { alive = false; };
+        /* 轮询远端变化：agent 的 goal_wall 写入不经过本面板，界面靠 rev 跟上。 */
+        const timer = setInterval(() => void Promise.resolve(actionsRef.current.loadGoalWall?.(activeWorkspace)).then((result) => {
+          if (!alive || result?.ok !== true || result.tree === undefined || result.tree === null) return;
+          const localRev = Number.isFinite(treeRef.current?.rev) ? treeRef.current.rev : -1;
+          if ((Number.isFinite(result.tree.rev) ? result.tree.rev : 0) > localRev) applyTree(result.tree);
+        }), 800);
+        return () => { alive = false; clearInterval(timer); };
       }, [activeWorkspace]);
 
       /**
@@ -581,6 +587,7 @@ window.__ModuleLoader__.load({
 
           phases.map((phase, phaseIndex) => {
             const open = expanded.has(phase.id);
+            const phaseStatus = typeof phase.status === 'string' ? phase.status : 'todo';
             return h('div', {
               key: phase.id,
               className: cx(css.goalNode, css.goalPhaseCard, open ? css.goalPhaseCardOpen : null),
@@ -596,6 +603,7 @@ window.__ModuleLoader__.load({
                   'aria-label': open ? t('graph.goals.collapseNode') : t('graph.goals.expandNode'),
                   onClick: () => togglePhase(phase.id),
                 }, open ? '▾' : '▸'),
+                h('span', { key: 'status', className: cx(css.goalStatus, css.goalPhaseStatus), 'data-status': phaseStatus, title: t('graph.goals.status.' + phaseStatus), 'aria-label': t('graph.goals.status.' + phaseStatus), role: 'img' }),
                 h('span', { key: 'label', className: cx(css.goalCardLabel, css.goalPhaseLabel) },
                   t('graph.goals.phaseLabel') + String(phaseIndex + 1)),
                 h('button', {

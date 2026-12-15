@@ -15,7 +15,7 @@
  *     [workspaceId]: {
  *       total: { text, updatedAt },              // 总目标：每个工作区只有一个
  *       phases: [                                 // 阶段目标：≤ MAX_PHASES 个
- *         { id, text, createdAt, updatedAt,
+ *         { id, text, status, createdAt, updatedAt, ownerId, ownerLabel,
  *           tasks: [{ id, text, status, createdAt, updatedAt }] }  // 执行目标：数量多
  *       ]
  *     }
@@ -51,14 +51,16 @@ export const MAX_TASKS_PER_PHASE = 500;
  */
 export const GOAL_TEXT_SOFT_LIMIT = 500;
 
-/** 执行目标的三种状态。 */
 /**
- * 执行目标的五种状态：
+ * 阶段目标与执行目标共用的五种状态：
  *   - `todo`    未开始
  *   - `doing`   执行中
  *   - `done`    已完成
  *   - `settled` 已裁决（评审/验收通过，定案）
  *   - `closed`  已关闭（不做了 / 作废，与「未完成」区分）
+ *
+ * 常量名保留 `TASK_STATUSES`，因为工具层、旧测试和已有插件都按这个名字引用；
+ * 新代码把它理解为两类目标共用的状态集合即可。
  */
 export const TASK_STATUSES = Object.freeze(['todo', 'doing', 'done', 'settled', 'closed']);
 
@@ -115,10 +117,10 @@ function normalizeText(value) {
 }
 
 /**
- * 把任意输入收成一个合法状态。
+ * 把任意输入收成一个合法状态（阶段目标与执行目标共用）。
  *
  * @param value - 用户/客户端传来的状态。
- * @returns 三种状态之一，未知值退回「未开始」。
+ * @returns 五种状态之一，未知值退回「未开始」。
  */
 function normalizeStatus(value) {
   return TASK_STATUSES.includes(value) ? value : 'todo';
@@ -169,6 +171,11 @@ function normalizePhase(row, now) {
   return {
     id,
     text,
+    /*
+     * 阶段状态：界面只读显示，由拥有权限的会话通过 goal_wall 工具写入。
+     * 旧数据没有这个字段时按「未开始」处理，保证升级后读取不报错。
+     */
+    status: normalizeStatus(row.status),
     tasks,
     /*
      * 负责人：这个阶段由哪个会话来拆解和执行。
@@ -341,7 +348,7 @@ export function addPhase(phases, text) {
   const body = normalizeText(text);
   if (body === '') return undefined;
   const now = Date.now();
-  const phase = { id: randomUUID(), text: body, tasks: [], createdAt: now, updatedAt: now };
+  const phase = { id: randomUUID(), text: body, status: 'todo', tasks: [], createdAt: now, updatedAt: now };
   phases.push(phase);
   return phase;
 }

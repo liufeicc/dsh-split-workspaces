@@ -38,7 +38,10 @@ window.__ModuleLoader__.load({
       // 本面板的强调色变量：优先用主题的蓝色强调 token，取不到时退回同色系的静态蓝，
       // 绝不退回 --dsw-alias-brand-primary（它在深色主题里是近白的中性填充色，会白底白字）。
       // 平铺面板的标题、按钮、菜单也用这套字体；会话正文由上面那条全局规则统一负责。
-      '.dshSplitWs_root{--dshSplitWs-accent:var(--dsw-alias-brand-primary-new-colorprimary-new-color,var(--dsw-static-deepseek-500));--dsw-font-family:"SplitWorkspaceKuaile","ZCOOL KuaiLe","Noto Sans CJK SC","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;box-sizing:border-box;position:relative;display:flex;flex-direction:column;height:100%;min-width:0;min-height:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family)}',
+      // 平铺面板根节点必须建立独立层叠上下文：浮窗 z-index 会持续递增，
+      // 否则会越界盖住 shell.overlay（删除/重置会话等所有二次确认框）。
+      // 锁成 z-index:0 后，浮窗只在面板内部比较层级，确认框始终在面板之上。
+      '.dshSplitWs_root{--dshSplitWs-accent:var(--dsw-alias-brand-primary-new-colorprimary-new-color,var(--dsw-static-deepseek-500));--dsw-font-family:"SplitWorkspaceKuaile","ZCOOL KuaiLe","Noto Sans CJK SC","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;box-sizing:border-box;position:relative;z-index:0;display:flex;flex-direction:column;height:100%;min-width:0;min-height:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-family:var(--dsw-font-family)}',
       // 任务分派浮窗：绝对定位在面板内，拖动条负责移动，PaneFrame 负责全部会话交互。
       '.dshSplitWs_floatingPane{position:absolute;display:flex;flex-direction:column;border:1px solid rgba(94,231,255,.35);border-radius:14px;background:var(--dsw-alias-bg-layer-1,#0b1422);box-shadow:0 24px 60px rgba(0,0,0,.55),0 0 0 1px rgba(94,231,255,.08);overflow:hidden}',
       // 最上层浮窗：很淡的香槟金细边框，不加外发光，避免抢对话内容的注意力。
@@ -539,6 +542,8 @@ window.__ModuleLoader__.load({
        *   已裁决 = 实心方 + 白横杠
        */
       '.dshSplitWs_goalStatus{position:relative;flex:none;width:13px;height:13px;margin-top:3px;padding:0;box-sizing:border-box;border:1.5px solid var(--sw-muted,#7c98b3);border-radius:3px;background:transparent;cursor:pointer;transition:border-color .12s ease,background .12s ease}',
+      /* 阶段目标的状态只读显示：由负责人会话通过 goal_wall 修改，不提供点击控件。 */
+      '.dshSplitWs_goalPhaseStatus{margin-top:0;cursor:default}',
       '.dshSplitWs_goalStatus[data-status="doing"]{border-color:#ffd27a}',
       '.dshSplitWs_goalStatus[data-status="doing"]::before{content:"";position:absolute;left:1.5px;top:1.5px;right:1.5px;bottom:1.5px;border-radius:1px;background:linear-gradient(135deg,#ffd27a 0 50%,transparent 50% 100%)}',
       '.dshSplitWs_goalStatus[data-status="done"]{border-color:#6ee7a8;background:#6ee7a8}',
@@ -1803,6 +1808,7 @@ window.__ModuleLoader__.load({
       goalLeafText: 'dshSplitWs_goalLeafText',
       goalSeq: 'dshSplitWs_goalSeq',
       goalStatus: 'dshSplitWs_goalStatus',
+      goalPhaseStatus: 'dshSplitWs_goalPhaseStatus',
       goalNode: 'dshSplitWs_goalNode',
       goalPlaceholder: 'dshSplitWs_goalPlaceholder',
       goalTitle: 'dshSplitWs_goalTitle',

@@ -60,7 +60,24 @@ export function writeGoalWall(service, request) {
       return { ok: false, reason: `单个阶段的执行目标最多 ${MAX_TASKS_PER_PHASE} 个` };
     }
   }
-  const tree = normalizeGoalTree({ total: request?.total, phases: rawPhases });
+  /*
+   * 兼容旧客户端：阶段 status 是后加字段，旧客户端整树覆盖写时不带它。
+   * 直接 normalize 会把已有阶段状态重置为 todo；这里按阶段 id 继承旧状态，
+   * 只有新客户端显式传 status 时才采用新值。新阶段仍由 normalize 补 todo。
+   */
+  const currentTree = service.goalWall.get(workspaceId);
+  const inheritedStatus = new Map(
+    (currentTree?.phases ?? [])
+      .filter((phase) => typeof phase?.id === 'string' && typeof phase?.status === 'string')
+      .map((phase) => [phase.id, phase.status]),
+  );
+  const phasesWithStatus = rawPhases.map((phase) => {
+    if (phase === null || typeof phase !== 'object') return phase;
+    if (phase.status !== undefined) return phase;
+    const previousStatus = typeof phase.id === 'string' ? inheritedStatus.get(phase.id) : undefined;
+    return previousStatus === undefined ? phase : { ...phase, status: previousStatus };
+  });
+  const tree = normalizeGoalTree({ total: request?.total, phases: phasesWithStatus });
   /*
    * 乐观并发校验：调用方带 `baseRev` 时必须与当前版本一致。
    *

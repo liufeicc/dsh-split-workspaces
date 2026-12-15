@@ -210,6 +210,10 @@ check('强调色变量本身带静态蓝兜底，不会退回那支中性填充�
     && decl[1].includes('--dsw-static-deepseek-500')
     && !decl[1].includes('--dsw-alias-brand-primary,');
 })());
+check('平铺面板根节点隔离层叠上下文，浮窗不会盖住确认弹层', (() => {
+  const rule = /\.dshSplitWs_root\{([^}]*)\}/.exec(mods.styles.CSS);
+  return rule !== null && rule[1].includes('position:relative;z-index:0');
+})());
 check('渐变两端都把蓝压深（白字才有对比度）', (activeHead.match(/color-mix\(in srgb,var\(--dshSplitWs-accent\) \d+%,var\(--dsw-static-neutral-1000\)\)/g) ?? []).length >= 3, activeHead);
 check('标题栏文字是白色 token（用户明确要求白字）', /color:var\(--dsw-static-neutral-00\)/.test(activeHead), activeHead);
 check('焦点样式里没有写死的白字/黑字', !/color:#fff/.test(mods.styles.CSS) && !/color:rgba\(255,255,255/.test(mods.styles.CSS) && !/color:#000/.test(mods.styles.CSS));

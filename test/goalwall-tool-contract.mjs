@@ -169,6 +169,28 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
 }
 
 {
+  const { service, call } = makeService();
+  await call({ action: 'add', items: [{ text: '阶段一' }] });
+
+  const beforeRev = service.readGoalWall().workspaces['ws-a'].rev;
+  const doing = await call({ action: 'status', items: [{ phase: 1, status: 'doing' }] });
+  check('只给 phase 改阶段状态', doing.applied === 1 && doing.text.includes('阶段一  [执行中]'), doing.text);
+  check('工具写入推进目标墙版本',
+    service.readGoalWall().workspaces['ws-a'].rev === beforeRev + 1,
+    String(beforeRev) + ' -> ' + String(service.readGoalWall().workspaces['ws-a'].rev));
+
+  const phaseRead = await call({ action: 'read', items: [{ phase: 1 }] });
+  check('read 阶段返回阶段状态', phaseRead.text.includes('状态：执行中'), phaseRead.text);
+
+  const missingTask = await call({ action: 'status', items: [{ phase: 1, task: 9, status: 'done' }] })
+    .catch((error) => error);
+  check('指定不存在的执行目标不会误改阶段状态',
+    missingTask instanceof Error
+    && service.readGoalWall().workspaces['ws-a'].phases[0].status === 'doing',
+    String(missingTask));
+}
+
+{
   const { call } = makeService();
   await call({ action: 'add', items: [{ text: '阶段一' }, { text: '阶段二' }] });
   await call({ action: 'add', items: [{ phase: 1, text: '任务甲' }, { phase: 1, text: '任务乙' }] });
@@ -319,9 +341,17 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
     { action: 'add', items: [{ phase: 1, text: '任务X' }] },
     { agent: { id: 's-1', session: { header: { cwd: '/tmp/proj-a' } } } },
   );
+  const ownerChangedStatus = await createGoalWallTool(service).execute(
+    { action: 'status', items: [{ phase: 1, status: 'doing' }] },
+    { agent: { id: 's-1', session: { header: { cwd: '/tmp/proj-a' } } } },
+  );
+  check('负责人可以改阶段状态',
+    ownerChangedStatus.applied === 1 && ownerChangedStatus.text.includes('阶段甲  [执行中]'),
+    ownerChangedStatus.text);
 
   for (const [name, args] of [
     ['update 改阶段正文', { action: 'update', items: [{ phase: 1, text: '改了' }] }],
+    ['status 改阶段状态', { action: 'status', items: [{ phase: 1, status: 'done' }] }],
     ['update 改任务正文', { action: 'update', items: [{ phase: 1, task: 1, text: '改了' }] }],
     ['status 替人验收', { action: 'status', items: [{ phase: 1, task: 1, status: 'settled' }] }],
     ['remove 删任务', { action: 'remove', items: [{ phase: 1, task: 1 }] }],
@@ -330,9 +360,13 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
     const denied = await asOutsider(args).catch((error) => error);
     check('非负责人被拒：' + name, denied instanceof Error && denied.message.includes('负责人'), String(denied));
   }
+  check('非负责人改阶段状态未落盘',
+    service.readGoalWall().workspaces['ws-a'].phases[0].status === 'doing');
 
   const openAdd = await asOutsider({ action: 'add', items: [{ phase: 2, text: '无主阶段可加' }] });
   check('无负责人的阶段任何会话都能加', openAdd.applied === 1, JSON.stringify(openAdd));
+  const openStatus = await asOutsider({ action: 'status', items: [{ phase: 2, status: 'done' }] });
+  check('无负责人的阶段任何会话都能改状态', openStatus.applied === 1, JSON.stringify(openStatus));
 }
 
 {

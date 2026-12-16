@@ -73,7 +73,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道。视图块通过 `createView({ build })` 拿到它，
      * 不自己再存一份 —— 两处手写正是版本号漂移的来源。
      */
-    const CLIENT_BUILD = '2026-12-15k';
+    const CLIENT_BUILD = '2026-12-16c';
 
     /*
      * 「用文件管理器打开目录」用的是 dsh 自带的 Session 远端命名空间
@@ -227,6 +227,75 @@ window.__ModuleLoader__.load({
     const chunks = loadChunks(require);
 
     /**
+     * 在任务分派画布的空白处按住拖动，平移画布视角（上下左右均可）。
+     *
+     * 为什么挂在文档上：画布由 GraphBoard 渲染，入口拿不到它的节点；事件委托还能
+     * 同时覆盖所有画布实例。只处理主指针、只认画布内容上的按下，卡片、连线按钮、
+     * 箭头编辑面板和表单控件都留给原交互。拖动过程用窗口监听，松手即清理。
+     * 同时处理纵向滚动：宽窗口下画布横向可能没有溢出，但纵向仍可能还有卡片。
+     *
+     * @param doc - 文档对象。
+     * @param win - 窗口对象。
+     * @returns 卸载函数；缺少 DOM 时返回空函数。
+     */
+    function installGraphPan(doc, win) {
+      if (doc === null || doc === undefined || win === null || win === undefined) return () => {};
+      if (typeof doc.addEventListener !== 'function' || typeof win.addEventListener !== 'function') return () => {};
+      /** 当前这次拖动的收尾函数；没有拖动时为 null。 */
+      let stopActive = null;
+
+      const onPointerDown = (event) => {
+        if (event === null || event === undefined) return;
+        if (event.isPrimary === false) return;
+        if (event.button !== undefined && event.button !== 0) return;
+        const target = event.target;
+        if (target === null || target === undefined || typeof target.closest !== 'function') return;
+        /* 只认画布内容里的按下；滚动条、面板 padding 等不参与。 */
+        if (target.closest('.dshSplitWs_graphCanvas') === null) return;
+        /*
+         * 卡片、连线删除按钮、箭头编辑面板、说明标签和所有表单控件都不抢：
+         * 用户是在操作那个元素，不是在拖画布。说明标签本身 pointer-events:none，
+         * 留在这里作为浏览器差异的兜底。
+         */
+        if (target.closest('.dshSplitWs_graphCard, .dshSplitWs_graphEdgeEdit, .dshSplitWs_graphEdgeNote, .dshSplitWs_graphEdgeEditor, [role="button"], button, a, input, textarea, select, label') !== null) return;
+        if (stopActive !== null) return;
+        const scroll = target.closest('.dshSplitWs_graphScroll');
+        if (scroll === null || scroll === undefined) return;
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const startLeft = scroll.scrollLeft;
+        const startTop = scroll.scrollTop;
+        if (!Number.isFinite(startX) || !Number.isFinite(startY) || !Number.isFinite(startLeft) || !Number.isFinite(startTop)) return;
+        event.preventDefault();
+        if (scroll.dataset !== undefined) scroll.dataset.panning = 'true';
+        const move = (moveEvent) => {
+          if (moveEvent === null || typeof moveEvent !== 'object') return;
+          if (!Number.isFinite(moveEvent.clientX) || !Number.isFinite(moveEvent.clientY)) return;
+          /* 内容跟着指针走：向右/下拖露出左侧/上方内容，反之露出右侧/下方内容。 */
+          scroll.scrollLeft = startLeft - (moveEvent.clientX - startX);
+          scroll.scrollTop = startTop - (moveEvent.clientY - startY);
+        };
+        const finish = () => {
+          stopActive = null;
+          if (scroll.dataset !== undefined) delete scroll.dataset.panning;
+          win.removeEventListener('pointermove', move);
+          win.removeEventListener('pointerup', finish);
+          win.removeEventListener('pointercancel', finish);
+        };
+        stopActive = finish;
+        win.addEventListener('pointermove', move);
+        win.addEventListener('pointerup', finish);
+        win.addEventListener('pointercancel', finish);
+      };
+
+      doc.addEventListener('pointerdown', onPointerDown);
+      return () => {
+        doc.removeEventListener('pointerdown', onPointerDown);
+        if (stopActive !== null) stopActive();
+      };
+    }
+
+    /**
      * 客户端主流程。
      *
      * 这是一个 async 函数：插件注册插槽前先等代码块到位，这样插槽的 `inject`
@@ -318,6 +387,12 @@ window.__ModuleLoader__.load({
           tag.remove();
         };
       }, 'split-workspaces: styles');
+
+      /* 任务分派画布空白处的左右拖动平移；事件委托在文档上，插件卸载时一并清理。 */
+      ctx.effect(() => installGraphPan(
+        typeof document === 'undefined' ? undefined : document,
+        typeof window === 'undefined' ? undefined : window,
+      ), 'split-workspaces: graph pan');
 
       ctx.effect(() => ctx.locale.register(NS, { zh: mods.dicts.zh, en: mods.dicts.en }), 'split-workspaces: dictionaries');
       const t = ctx.locale.bind(NS);
@@ -695,6 +770,7 @@ window.__ModuleLoader__.load({
         NS,
         PANE_FOCUS_SHORTCUTS,
         loadChunks,
+        installGraphPan,
         SESSION_REMOTE_KEY,
         SESSION_DELETE_UI_KEY,
         OPEN_ERROR_KEYS,

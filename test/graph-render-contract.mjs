@@ -552,4 +552,65 @@ check('会话被删除时才清掉它牵涉的箭头', injected.graphStore.getSn
     && floatInjected.paneStore.getSnapshot().panes.every((pane) => pane.floating !== true));
 }
 
+/*
+ * 画布空白处左右拖动：文档级事件委托要能识别空白目标、更新 scrollLeft，
+ * 并在松手/卸载时清理窗口监听；卡片上的按下必须放行给原交互。
+ */
+{
+  const installGraphPan = mod.test.installGraphPan;
+  const docListeners = new Map();
+  const winListeners = new Map();
+  const doc = {
+    addEventListener: (type, handler) => { docListeners.set(type, handler); },
+    removeEventListener: (type, handler) => { if (docListeners.get(type) === handler) docListeners.delete(type); },
+  };
+  const win = {
+    addEventListener: (type, handler) => { winListeners.set(type, handler); },
+    removeEventListener: (type, handler) => { if (winListeners.get(type) === handler) winListeners.delete(type); },
+  };
+  const scroll = { scrollLeft: 120, scrollTop: 80, dataset: {} };
+  const canvas = {};
+  const targetFor = (interactive) => ({
+    closest: (selector) => {
+      if (selector === '.dshSplitWs_graphCanvas') return canvas;
+      if (selector === '.dshSplitWs_graphScroll') return scroll;
+      if (selector.includes('dshSplitWs_graphCard')) return interactive === true ? {} : null;
+      return null;
+    },
+  });
+  const dispose = installGraphPan(doc, win);
+  let prevented = 0;
+  docListeners.get('pointerdown')({
+    target: targetFor(false),
+    button: 0,
+    clientX: 100,
+    clientY: 100,
+    isPrimary: true,
+    preventDefault: () => { prevented += 1; },
+  });
+  winListeners.get('pointermove')({ clientX: 160, clientY: 140 });
+  check('空白处拖动会平移画布',
+    scroll.scrollLeft === 60 && scroll.scrollTop === 40 && prevented === 1,
+    JSON.stringify({ left: scroll.scrollLeft, top: scroll.scrollTop }));
+  check('拖动中设置 panning 标记', scroll.dataset.panning === 'true');
+  winListeners.get('pointerup')();
+  check('松手后清理拖动监听与标记',
+    winListeners.size === 0 && scroll.dataset.panning === undefined,
+    String(winListeners.size));
+  const before = scroll.scrollLeft;
+  docListeners.get('pointerdown')({
+    target: targetFor(true),
+    button: 0,
+    clientX: 100,
+    clientY: 100,
+    isPrimary: true,
+    preventDefault: () => {},
+  });
+  check('卡片上的按下不会启动画布平移',
+    winListeners.size === 0 && scroll.scrollLeft === before,
+    String(scroll.scrollLeft));
+  dispose();
+  check('卸载后移除文档委托监听', docListeners.size === 0, String(docListeners.size));
+}
+
 report();

@@ -833,7 +833,10 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_graphPickerItem:focus-visible{outline:2px solid var(--dshSplitWs-accent);outline-offset:1px}',
       '.dshSplitWs_graphScroll{flex:1;min-width:0;min-height:0;overflow:auto;padding:10px}',
       '.dshSplitWs_graphScroll[data-drop=true]{outline:2px dashed var(--dshSplitWs-accent);outline-offset:-4px}',
-      '.dshSplitWs_graphCanvas{position:relative;min-width:100%;min-height:100%}',
+      '.dshSplitWs_graphCanvas{position:relative;min-width:100%;min-height:100%;cursor:grab}',
+      /* 按住空白处左右拖动时切到抓取状态，并禁止误选画布文字。 */
+      '.dshSplitWs_graphScroll[data-panning=true]{user-select:none}',
+      '.dshSplitWs_graphScroll[data-panning=true] .dshSplitWs_graphCanvas{cursor:grabbing}',
       // SVG 层是纯装饰（不接收指针），所以整块 `pointer-events:none`；唯一例外是每条边
       // 中点那个删除按钮 —— 它要能点，单独把指针事件打开。
       '.dshSplitWs_graphSvg{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}',

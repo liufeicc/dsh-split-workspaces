@@ -11,9 +11,18 @@
  *
  * ## 怎麼修
  *
- * 保留 seq / time / surfaceOp / sourceEventSeqs，只把這一行的 `type` + `data`
+ * 保留 seq / time / surfaceOp / sourceEventSeqs，只把这一行的 `type` + `data`
  * 換成新版寫法（`user/message` + `source.kind = 'work-note'`）。seq 仍然連續、
  * surface 鏈不變，不需要重排任何引用；改完之後模型也能真正看到說明。
+ *
+ * ## 另一種壞法：工作說明在系統頭之前
+ *
+ * 新會話在首個 `system/message` 之前先設了工作說明，會寫成
+ * `user/message(work-note) → step/start → system/message`。v4 要求首個 surface
+ * 節點是受保護的系統頭，重啟後就報 `system/message requires a protected first
+ * surface head`。這種日誌不能簡單把工作說明往後搬：後續壓縮記錄的 shadowedSeqs
+ * 會因此對不上。修法是在它前面補一個空的系統頭，只移動最初的 step/system 事件
+ * 並重映射 seq 引用，歷史壓縮區間保持原樣。空系統頭不會出現在 deriveMessages()。
  *
  * ## 為什麼放在啟動時
  *
@@ -25,6 +34,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
@@ -50,8 +60,10 @@ const WORK_NOTE_SOURCE = Object.freeze({ kind: 'work-note', form: 'instructions'
  *
  * 1 -> 2：第一版把标记写成繁体「說明」，永远匹配不到简体正文，扫了 6 个文件却
  * 报了 0 条并写了标记；递增版本让这些机器重新扫一遍。
+ * 3 -> 4：修复「首次工作说明先于系统提示写入」的会话——补一个空的受保护系统头、
+ * 调整最初几步事件的顺序与 seq 引用，让历史压缩记录保持有效。
  */
-const REPAIR_VERSION = 3;
+const REPAIR_VERSION = 4;
 
 /** DSH 主目錄。 */
 function dshHome() {
@@ -103,6 +115,171 @@ function isConvertedWorkNote(event) {
     && block.type === 'text'
     && typeof block.text === 'string'
     && block.text.includes(MARKER));
+}
+
+/**
+ * 找出「首个工作说明写在系统头之前」的会话日志。
+ *
+ * 工作说明是在 `agent/pre-step` 追加的，而 `step/start` 和首个 `system/message`
+ * 在那之后才写入。新会话如果先设了工作说明，日志会变成：
+ *
+ *   user/message(work-note) → step/start → system/message
+ *
+ * 但 v4 要求首个 surface 节点是受保护的系统头；重启加载就会报
+ * `system/message requires a protected first surface head`，并连带让历史中那些
+ * 压缩记录（它们会遮住系统提示）也无法通过校验。
+ *
+ * 修法不是重排工作说明（那会让历史压缩记录的 shadowedSeqs 失效），而是给它
+ * 前面补一个**空系统头**：
+ *
+ *   step/start → 空 system/message → user/message(work-note) → 原 system/message
+ *
+ * 空系统头不出现在 `deriveMessages()` 里，模型看到的上下文与修复前一致；
+ * 它又不在任何旧压缩区间内，因此原来的压缩记录仍然成立。
+ *
+ * @param events - 不含 header 的日志事件数组。
+ * @returns `{ workSeq, stepSeq, systemSeq }`，不需要修复时返回 null。
+ */
+export function findWorkNoteHeadIssue(events) {
+  if (!Array.isArray(events)) return null;
+  const firstSystem = events.find((event) => event?.type === 'system/message');
+  if (firstSystem === undefined || !Number.isInteger(firstSystem.seq)) return null;
+  if (firstSystem.surfaceOp !== 'append') return null;
+  const leading = events.filter((event) => Number.isInteger(event?.seq)
+    && event.seq < firstSystem.seq
+    && event.surfaceOp !== undefined
+    && event.surfaceOp !== null);
+  if (leading.length !== 1) return null;
+  const work = leading[0];
+  if (work.type !== 'user/message'
+    || work.surfaceOp !== 'append'
+    || work.data?.source?.kind !== 'work-note') return null;
+  const workSeq = firstSystem.seq - 2;
+  if (work.seq !== workSeq) return null;
+  const step = events.find((event) => event?.seq === firstSystem.seq - 1);
+  if (step?.type !== 'step/start') return null;
+  if (step.data?.turn !== firstSystem.data?.turn || step.data?.step !== firstSystem.data?.step) return null;
+  return { workSeq, stepSeq: firstSystem.seq - 1, systemSeq: firstSystem.seq };
+}
+
+/**
+ * 上面那种修复的 seq 映射。
+ *
+ * 旧顺序是 [工作说明 w, step/start s, 系统提示 y]；新顺序是
+ * [step/start, 空系统头, 工作说明, 系统提示]。编号连续，所以插入一条事件后，
+ * y 之后的全部事件向后挪一位；事件内部引用这些 seq 的字段也要一起改写。
+ *
+ * @param issue - `findWorkNoteHeadIssue()` 的结果。
+ * @returns 旧 seq 到新 seq 的函数。
+ */
+function headSeqMap(issue) {
+  const { workSeq, stepSeq, systemSeq } = issue;
+  return (value) => {
+    if (!Number.isInteger(value)) return value;
+    if (value < workSeq) return value;
+    if (value === stepSeq) return workSeq;
+    if (value === workSeq) return workSeq + 2;
+    if (value === systemSeq) return workSeq + 3;
+    if (value > systemSeq) return value + 1;
+    throw new Error(`工作说明头修复遇到未知 seq：${String(value)}`);
+  };
+}
+
+/** 改写数组里的 session seq 引用；不是整数的值原样保留。 */
+function headRemapArray(values, mapSeq) {
+  return values.map((value) => (Number.isInteger(value) ? mapSeq(value) : value));
+}
+
+/**
+ * 改写一条事件内部所有 session seq 引用。
+ *
+ * 只改有明确语义的字段，绝不动 `data.turn` / `data.step` / 流式 index 等
+ * 与事件 seq 无关的小整数；踩错这些字段会把正常对话改坏。
+ *
+ * @param event - 旧事件。
+ * @param mapSeq - 旧 seq 到新 seq 的映射。
+ * @returns 新事件（不修改入参）。
+ */
+function headRemapEvent(event, mapSeq) {
+  const next = { ...event, seq: mapSeq(event.seq) };
+  if (event.surfaceOp !== null && typeof event.surfaceOp === 'object') {
+    next.surfaceOp = { ...event.surfaceOp };
+    for (const key of ['startSeq', 'endSeq']) {
+      if (Number.isInteger(next.surfaceOp[key])) next.surfaceOp[key] = mapSeq(next.surfaceOp[key]);
+    }
+  }
+  if (Array.isArray(event.sourceEventSeqs)) {
+    next.sourceEventSeqs = headRemapArray(event.sourceEventSeqs, mapSeq);
+  }
+  if (event.data !== null && typeof event.data === 'object' && !Array.isArray(event.data)) {
+    const data = { ...event.data };
+    for (const key of ['shadowedSeqs', 'messageSeqs', 'sourceEventSeqs']) {
+      if (Array.isArray(data[key])) data[key] = headRemapArray(data[key], mapSeq);
+    }
+    if (data.shadowedRange !== null && typeof data.shadowedRange === 'object') {
+      const range = { ...data.shadowedRange };
+      for (const key of ['start', 'end']) {
+        if (Number.isInteger(range[key])) range[key] = mapSeq(range[key]);
+      }
+      data.shadowedRange = range;
+    }
+    for (const key of ['headerSeq', 'throughSeq', 'sourceEventSeq']) {
+      if (Number.isInteger(data[key])) data[key] = mapSeq(data[key]);
+    }
+    /*
+     * image/offload 把「哪条 surface 消息里的第几张图被卸载」记在
+     * data.targets[].seq。它不是一个名字里带 Seq 的散列字段，最容易被漏掉；
+     * 漏改后加载会在 ImageOffloadProjection 里报 target seq 不在当前 surface。
+     */
+    if (event.type === 'image/offload' && Array.isArray(data.targets)) {
+      data.targets = data.targets.map((target) => (
+        target !== null && typeof target === 'object' && Number.isInteger(target.seq)
+          ? { ...target, seq: mapSeq(target.seq) }
+          : target
+      ));
+    }
+    next.data = data;
+  }
+  return next;
+}
+
+/**
+ * 把「工作说明先于系统头」的日志事件改成合法 v4 顺序。
+ *
+ * @param events - 不含 header 的日志事件数组。
+ * @param sessionId - 会话 id，用于生成可追踪的空系统消息 id。
+ * @returns 新事件数组；不需要修复时返回 null。
+ */
+export function repairProtectedHeadEvents(events, sessionId) {
+  const issue = findWorkNoteHeadIssue(events);
+  if (issue === null) return null;
+  const mapSeq = headSeqMap(issue);
+  const step = events.find((event) => event?.seq === issue.stepSeq);
+  if (step === undefined) throw new Error('工作说明头修复找不到初始 step/start');
+  const next = events.map((event) => headRemapEvent(event, mapSeq));
+  next.push({
+    type: 'system/message',
+    seq: issue.workSeq + 1,
+    time: step.time,
+    data: {
+      turn: step.data.turn,
+      step: step.data.step,
+      message: {
+        id: `work-note-head-${typeof sessionId === 'string' && sessionId !== '' ? sessionId : randomUUID()}`,
+        role: 'system',
+        content: [],
+        source: { kind: 'system-prompt' },
+      },
+    },
+    surfaceOp: 'append',
+  });
+  next.sort((left, right) => left.seq - right.seq);
+  for (let index = 0; index < next.length; index += 1) {
+    if (next[index].seq !== index) {
+      throw new Error(`工作说明头修复后 seq 不连续：第 ${String(index)} 条是 ${String(next[index].seq)}`);
+    }
+  }
+  return next;
 }
 
 /**
@@ -171,12 +348,6 @@ function logsOf(sessionId) {
 }
 
 /**
- * 改寫一份日誌：逐行替換、校驗 seq 連續、原子替換並保留備份。
- *
- * @param file - 日誌路徑。
- * @returns 改寫的事件數。
- */
-/**
  * 读一份 zstd 文件有几帧。
  *
  * 用来判断「已经改写过但帧布局不对」的文件要不要重新打包：第 2 版输出单帧，
@@ -197,41 +368,59 @@ function frameCount(file) {
 }
 
 /**
- * 改写一份日志：逐行替换、校验 seq 连续、原子替换并保留备份。
+ * 改写一份日志：先迁移旧版事件，再处理系统头之前的工作说明，校验 seq 连续，
+ * 最后原子替换并保留备份。
  *
  * @param file - 日志路径。
  * @returns 改写的记录数（0 表示不需要动）。
  */
 function repairFile(file) {
   const lines = readLines(file);
-  const out = [];
+  const records = lines.map((line) => JSON.parse(line));
+  const header = records[0];
+  const headerLine = lines[0];
+  const sourceEvents = records.slice(1);
   let legacy = 0;
   let converted = 0;
-  let lastSeq = -1;
-  for (const line of lines) {
-    const event = JSON.parse(line);
-    const next = isLegacyWorkNote(event) ? rewrite(event) : event;
-    if (isLegacyWorkNote(event)) legacy += 1;
+  /*
+   * 先把旧版 developer/message 改成 user/message。顺序很重要：改完之后可能正好
+   * 暴露「工作说明在首个系统提示之前」的形态，后面的系统头修复会一并处理。
+   */
+  const rewritten = sourceEvents.map((event) => {
+    const legacyEvent = isLegacyWorkNote(event);
+    if (legacyEvent) legacy += 1;
     else if (isConvertedWorkNote(event)) converted += 1;
-    /*
-     * seq 必須嚴格連續。改寫不改變任何 seq，但寫盤前校驗一次：
-     * 真有問題就拋錯停下，而不是把壞檔案覆蓋回去。
-     */
-    if (typeof next.seq === 'number') {
-      if (lastSeq >= 0 && next.seq !== lastSeq + 1) {
-        throw new Error(`${file} 的 seq 不連續：${lastSeq} -> ${next.seq}`);
-      }
-      lastSeq = next.seq;
+    return legacyEvent ? rewrite(event) : event;
+  });
+  let events = rewritten;
+  let headRepaired = 0;
+  if (header?.type === 'session' && header.version === 4) {
+    const repaired = repairProtectedHeadEvents(rewritten, typeof header.id === 'string' ? header.id : '');
+    if (repaired !== null) {
+      events = repaired;
+      headRepaired = 1;
     }
-    out.push(JSON.stringify(next));
   }
   /*
    * 没有旧事件、也没有已改写事件：这份日志与工作说明无关，不动。
    * 有已改写事件时要看帧布局：第 2 版留下的是单帧文件（第一帧不是 header 一行），
    * DSH 会判成损坏；已经是多帧的说明第 3 版修过，跳过。
    */
-  if (legacy === 0 && converted === 0) return 0;
-  if (legacy === 0 && frameCount(file) !== 1) return 0;
+  if (legacy === 0 && converted === 0 && headRepaired === 0) return 0;
+  if (legacy === 0 && headRepaired === 0 && frameCount(file) !== 1) return 0;
+
+  /*
+   * seq 必须严格连续。旧写法修复不改 seq；系统头修复会重排 seq，所以统一在
+   * 写盘前校验一次，真有偏差就抛错停下，而不是把坏文件覆盖回去。
+   */
+  let lastSeq = -1;
+  for (const event of events) {
+    if (typeof event.seq !== 'number') continue;
+    if (event.seq !== lastSeq + 1) {
+      throw new Error(`${file} 的 seq 不连续：${lastSeq} -> ${event.seq}`);
+    }
+    lastSeq = event.seq;
+  }
 
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   copyFileSync(file, file + '.bak-worknote-' + stamp);
@@ -248,8 +437,7 @@ function repairFile(file) {
      * 所以这里拆成两帧：header 一帧、其余一帧。zstd 多帧拼接是合法的，DSH 的
      * `scanZstdFrames` 也按帧遍历，之后 Host 继续 append 的新帧接在后面即可。
      */
-    const headerLine = out[0];
-    const bodyText = out.slice(1).map((line) => line + '\n').join('');
+    const bodyText = events.map((event) => JSON.stringify(event) + '\n').join('');
     const headerPlain = join(tempDir, 'header.jsonl');
     const bodyPlain = join(tempDir, 'body.jsonl');
     writeFileSync(headerPlain, headerLine + '\n', 'utf8');
@@ -260,8 +448,8 @@ function repairFile(file) {
     execFileSync('zstd', ['-q', '-f', '-o', bodyFrame, bodyPlain], { maxBuffer: 64 * 1024 * 1024 });
     writeFileSync(packed, Buffer.concat([readFileSync(headerFrame), readFileSync(bodyFrame)]));
     /*
-     * 先複製到同目錄的臨時名再 rename：rename 在同一檔案系統內是原子的，
-     * 進程中途被殺只會留下上一份完整日誌。
+     * 先复制到同目录的临时名再 rename：rename 在同一文件系统内是原子的，
+     * 进程中途被杀只会留下上一份完整日志。
      */
     const staged = file + '.tmp-' + process.pid;
     copyFileSync(packed, staged);
@@ -269,7 +457,7 @@ function repairFile(file) {
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }
-  return legacy + converted;
+  return legacy + converted + headRepaired;
 }
 
 /**
@@ -279,12 +467,14 @@ function repairFile(file) {
  *
  * @param sessionIds - 已設置工作說明的會話 id。
  * @param logger - 可選的 Host logger。
+ * @param options - `{ force?: boolean }`；手动修复时忽略标记档。
  * @returns `{ scanned, repaired, events }` 統計。
  */
-export function repairLegacyWorkNoteLogs(sessionIds, logger) {
+export function repairLegacyWorkNoteLogs(sessionIds, logger, options = {}) {
   const marker = markerPath();
+  const force = options?.force === true;
   try {
-    if (existsSync(marker)) {
+    if (!force && existsSync(marker)) {
       const record = JSON.parse(readFileSync(marker, 'utf8'));
       if (record?.version === REPAIR_VERSION) return { scanned: 0, repaired: 0, events: 0, skipped: true };
     }
@@ -304,7 +494,7 @@ export function repairLegacyWorkNoteLogs(sessionIds, logger) {
         if (count > 0) {
           repaired += 1;
           events += count;
-          logger?.info?.('split-workspaces: 已修复旧版工作说明日志 ' + file + '（' + String(count) + ' 条）');
+          logger?.info?.('split-workspaces: 已修复工作说明日志 ' + file + '（' + String(count) + ' 条）');
         }
       } catch (error) {
         failures += 1;

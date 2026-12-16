@@ -895,7 +895,8 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
   - `host.notes.js` —— 便签墙的落盘与增删改查；
   - `host.activity.js` —— 活动流：内存环 + 最近 50 条落盘；
   - `host.worknotes.repair.js` —— 启动时修复被旧版写坏的会话日志（旧写法把
-    `developer/message` 落在 step 之外，会让整个会话打不开）；
+    `developer/message` 落在 step 之外；以及首次工作说明先于系统头写入，补空系统头
+    并重排初始 seq，否则整个会话加载时报 `SessionFormatError`）；
   - `host.worknotes.js` —— 每张卡片的工作说明：落盘、按会话注入一条
     `user/message`（`source.kind = 'work-note'`、`form = 'instructions'`，与
     AGENTS.md 同一条通道，模型一定看得到），文字变化时用 surface replace 替换旧节点；

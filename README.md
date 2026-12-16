@@ -987,9 +987,10 @@ the whole implementation.
   - `client.graph.rail.js` — the canvas right rail: sticky notes and the activity feed;
   - `host.notes.js` — sticky-note persistence and CRUD;
   - `host.activity.js` — activity feed: memory ring plus the latest 50 persisted;
-  - `host.worknotes.repair.js` — repairs session logs corrupted by the earlier
-    `developer/message` writer at startup (that event landed outside a step, so the whole
-    session refused to load);
+  - `host.worknotes.repair.js` — repairs session logs corrupted by earlier writers at
+    startup: the old `developer/message` form landed outside a step, and a first work note
+    written before the system head breaks v4 loading; the repair adds an empty protected
+    system head and remaps the earliest seq references;
   - `host.worknotes.js` — per-card work notes: persist them, inject one `user/message` per
     session (`source.kind = 'work-note'`, `form = 'instructions'` — the same channel as
     AGENTS.md, which the model is guaranteed to see), and replace the old node with a surface

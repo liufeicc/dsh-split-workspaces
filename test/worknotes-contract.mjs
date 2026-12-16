@@ -2,7 +2,7 @@
  * 「工作说明」契约测试。
  *
  * 覆盖：保存/读回、2000 字截断、首次注入、修改后替换、清空后占位、无说明时不动。
- * 注入用真实的 DSH Session（空 seed）验证 developer/message 确实进入 deriveMessages。
+ * 注入用真实的 DSH Session 验证：新会话先等系统头落地，再写入 work-note 消息。
  */
 
 import { createRequire } from 'node:module';
@@ -132,26 +132,83 @@ check('清空后写入占位消息，旧规则不再出现',
 check('没有工作说明时注入是 no-op',
   applyWorkNote(session, service.workNoteOf('s-missing')) === null);
 
-// 验证 index.js 用的 agent/pre-step 监听器确实把说明写进了会话。
+// 验证 index.js 用的 pre-step / session/event 监听器不会把说明写到系统头之前。
 service.setWorkNote({ sessionId: 's-inject', text: '注入测试规则' });
 const injectedSession = Session.create('s-inject', []);
-const listeners = [];
+const preStepListeners = [];
+const sessionListeners = [];
 const fakeCtx = {
   on(name, handler) {
-    if (name === 'agent/pre-step') listeners.push(handler);
+    if (name === 'agent/pre-step') preStepListeners.push(handler);
+    else if (name === 'session/event') sessionListeners.push(handler);
     return () => {};
   },
 };
 installWorkNoteInjection(fakeCtx, service);
-const decision = await listeners[0](
+const decision = await preStepListeners[0](
   { agent: { session: injectedSession }, turn: 1, step: 1 },
   async () => ({ kind: 'enter', messages: [] }),
 );
-check('pre-step 监听器会注入工作说明',
+check('没有系统头时 pre-step 不写工作说明，避免写坏会话',
   decision.kind === 'enter'
-    && injectedSession.deriveMessages().some((message) => message.source?.kind === 'work-note'
+    && injectedSession.surface.nodes.length === 0
+    && injectSessionHasNoWorkNote(injectedSession),
+  JSON.stringify(injectedSession.surface.nodes));
+
+/*
+ * 模拟 agent loop 先写首个系统提示。真实 Cordis 会同步触发 session/event；
+ * 这里手动把事件交给监听器，模拟同一个调用顺序。
+ */
+const systemEvent = injectedSession.append('system/message', {
+  turn: 1,
+  step: 1,
+  message: {
+    id: 'sys-head',
+    role: 'system',
+    content: [],
+    source: { kind: 'system-prompt' },
+  },
+}, { surfaceOp: 'append' });
+for (const listener of sessionListeners) listener(injectedSession, systemEvent);
+const injectedMessages = injectedSession.deriveMessages();
+check('首个系统提示落地后，监听器将工作说明追加在它后面',
+  injectedSession.surface.nodes.length === 2
+    && injectedSession.surface.nodes[0] === systemEvent.seq
+    && injectedSession.surface.nodes[1] > systemEvent.seq
+    && injectedMessages.some((message) => message.source?.kind === 'work-note'
       && JSON.stringify(message.content).includes('注入测试规则')),
-  JSON.stringify(injectedSession.deriveMessages().map((message) => message.role)));
+  JSON.stringify({
+    nodes: injectedSession.surface.nodes,
+    roles: injectedMessages.map((message) => message.role),
+  }));
+
+// 已有系统头的老会话仍按原逻辑在 pre-step 注入（不依赖 session/event）。
+service.setWorkNote({ sessionId: 's-pre', text: '已有系统头规则' });
+const preSession = Session.create('s-pre', []);
+const preHead = preSession.append('system/message', {
+  turn: 1,
+  step: 1,
+  message: {
+    id: 'pre-head',
+    role: 'system',
+    content: [],
+    source: { kind: 'system-prompt' },
+  },
+}, { surfaceOp: 'append' });
+await preStepListeners[0](
+  { agent: { session: preSession }, turn: 1, step: 1 },
+  async () => ({ kind: 'enter', messages: [] }),
+);
+check('已有系统头时 pre-step 仍会注入工作说明',
+  preSession.surface.nodes[0] === preHead.seq
+    && preSession.surface.nodes.length === 2
+    && preSession.deriveMessages().some((message) => message.source?.kind === 'work-note'
+      && JSON.stringify(message.content).includes('已有系统头规则')),
+  JSON.stringify(preSession.surface.nodes));
+
+function injectSessionHasNoWorkNote(target) {
+  return !target.deriveMessages().some((message) => message.source?.kind === 'work-note');
+}
 
 /*
  * 升级兼容：旧版把工作说明写成 developer/message。同一个 messageId 的旧节点

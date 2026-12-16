@@ -19,6 +19,8 @@
  *
  * 注入点选 `agent/pre-step`：每个回合开始前检查一次；文本没变就什么都不做，
  * 变了才替换。这样「每次模型请求都带上」成立，又不会每一步都往日志里追加。
+ * 全新会话会先等首个系统提示写入，再由 `session/event` 监听器补上工作说明，
+ * 避免工作说明跑到受保护的系统头之前。
  *
  * @module @local/dsh-split-workspaces/host-worknotes
  */
@@ -334,21 +336,47 @@ export function applyWorkNote(session, record) {
 }
 
 /**
- * 注册 `agent/pre-step` 注入点。
+ * 当前 surface 的第一个节点是否已经是系统提示头。
  *
- * 在 `next()` 之前同步追加/替换：pre-step 之后请求才会从 surface 派生消息，
- * 所以同一轮的请求就能看到最新说明。异常一律吞掉：工作说明坏了不能阻断会话。
+ * v4 要求首个 surface 节点是受保护的系统提示。工作说明如果在首个系统提示之前
+ * 追加，会写出合法的运行中状态、但重启后无法加载的日志（见 host.worknotes.repair.js）。
+ * 所以 pre-step 注入只在已有系统头时直接做；全新会话等首个 `system/message`
+ * 写进 surface 后，由下面的 session/event 监听器补上工作说明。
+ *
+ * @param session - 会话对象。
+ * @returns 第一个 surface 节点是否为 system/message。
+ */
+function hasSystemHead(session) {
+  const nodes = session?.surface?.nodes;
+  if (!Array.isArray(nodes) || nodes.length === 0) return false;
+  try {
+    return session.eventAt?.(nodes[0])?.type === 'system/message';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 注册工作说明注入点。
+ *
+ * 两条路径：
+ *   - 已有系统头：`agent/pre-step` 里按原逻辑追加/替换；pre-step 在请求前，同一轮
+ *     就能看到最新说明；
+ *   - 全新会话尚无系统头：pre-step 先不写，等首个 `system/message` 落入 surface
+ *     后，由 `session/event` 立即补上工作说明，保证它在用户消息之前、系统头之后。
+ *
+ * 异常一律吞掉：工作说明坏了不能阻断会话。
  *
  * @param ctx - 宿主上下文。
  * @param service - 提供 `workNoteOf` / `recordWorkNoteMessage` 的服务。
  * @returns 取消订阅函数。
  */
 export function installWorkNoteInjection(ctx, service) {
-  return ctx.on('agent/pre-step', (payload, next) => {
+  const offPreStep = ctx.on('agent/pre-step', (payload, next) => {
     try {
       const session = payload?.agent?.session;
       const sessionId = session?.id;
-      if (typeof sessionId === 'string' && sessionId !== '') {
+      if (typeof sessionId === 'string' && sessionId !== '' && hasSystemHead(session)) {
         const record = service.workNoteOf(sessionId);
         if (record !== undefined && record !== null) {
           const applied = applyWorkNote(session, record);
@@ -360,4 +388,29 @@ export function installWorkNoteInjection(ctx, service) {
     }
     return next();
   });
+  /*
+   * 首个系统提示写入后立刻补工作说明。只处理「surface 里正好只有这一个节点」
+   * 的情况：这时它一定是空会话的第一个系统头，不会误伤后续的系统提示替换。
+   */
+  const offSystemHead = ctx.on('session/event', (session, event) => {
+    try {
+      if (event?.type !== 'system/message') return;
+      const nodes = session?.surface?.nodes;
+      if (!Array.isArray(nodes) || nodes.length !== 1 || nodes[0] !== event.seq) return;
+      const sessionId = session?.id;
+      if (typeof sessionId !== 'string' || sessionId === '') return;
+      const record = service.workNoteOf(sessionId);
+      if (record === undefined || record === null) return;
+      const desired = typeof record.text === 'string' ? record.text.trim() : '';
+      if (desired === '' || findWorkNoteNode(session, record.messageId) !== null) return;
+      const appended = appendWorkNote(session, formatWorkNote(desired), null);
+      service.recordWorkNoteMessage(sessionId, appended);
+    } catch {
+      /* 工作说明注入失败不该阻断这一轮 */
+    }
+  });
+  return () => {
+    offPreStep?.();
+    offSystemHead?.();
+  };
 }

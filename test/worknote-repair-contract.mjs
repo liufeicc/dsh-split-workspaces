@@ -89,6 +89,109 @@ check('修过之后写标记，第二次启动不再扫描',
   second.skipped === true && second.scanned === 0,
   JSON.stringify(second));
 
+/*
+ * 首个工作说明写在系统提示之前的日志：补空系统头，并把最初三条事件按
+ * step/start → 空系统头 → 工作说明 → 原系统提示 的顺序重排；同时验证
+ * 压缩/替换记录里的 seq 引用被同步改写。
+ */
+const headDir = join(home, 'sessions', '--demo--', 'session-head');
+mkdirSync(headDir, { recursive: true });
+const headFile = join(headDir, 'session.v4.jsonl.zstd');
+const HEAD_HEADER = {
+  type: 'session', version: 4, id: 'session-head',
+  createdAt: 1796113000000, cwd: '/tmp', isSeeded: false, delegationDepth: 0,
+};
+const HEAD_EVENTS = [
+  { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+  {
+    type: 'user/message', seq: 1, time: 2, surfaceOp: 'append',
+    data: {
+      id: 'head-note', role: 'user',
+      content: [{ type: 'text', text: '[工作说明 · 长期规则]\n头前规则' }],
+      source: { kind: 'work-note', form: 'instructions' },
+    },
+  },
+  { type: 'step/start', seq: 2, time: 3, data: { turn: 1, step: 1 } },
+  {
+    type: 'system/message', seq: 3, time: 4, surfaceOp: 'append',
+    data: {
+      turn: 1, step: 1,
+      message: { id: 'head-sys', role: 'system', content: [], source: { kind: 'system-prompt' } },
+    },
+  },
+  {
+    type: 'user/message', seq: 4, time: 5, surfaceOp: 'append',
+    data: {
+      id: 'head-user', role: 'user',
+      content: [{ type: 'text', text: '你好' }],
+      source: { kind: 'user' },
+    },
+  },
+  {
+    type: 'compaction/summary', seq: 5, time: 6,
+    data: {
+      shadowedSeqs: [1, 3, 4],
+      shadowedRange: { start: 1, end: 4 },
+      messageSeqs: [4],
+    },
+  },
+  {
+    type: 'user/message', seq: 6, time: 7,
+    surfaceOp: { op: 'replace', startSeq: 1, endSeq: 4 },
+    sourceEventSeqs: [1, 3, 4],
+    data: {
+      id: 'head-replace', role: 'user',
+      content: [{ type: 'text', text: '替换' }],
+      source: { kind: 'compact-checkpoint' },
+    },
+  },
+  {
+    type: 'image/offload', seq: 7, time: 8,
+    data: { targets: [{ seq: 4, imageIndexes: [0] }] },
+  },
+];
+const headPlain = join(home, 'head.jsonl');
+writeFileSync(headPlain, [HEAD_HEADER, ...HEAD_EVENTS].map((line) => JSON.stringify(line)).join('\n') + '\n', 'utf8');
+execFileSync('zstd', ['-q', '-f', '-o', headFile, headPlain], { maxBuffer: 16 * 1024 * 1024 });
+const headResult = repairLegacyWorkNoteLogs(['session-head'], {}, { force: true });
+const headLines = execFileSync('zstdcat', [headFile], { maxBuffer: 16 * 1024 * 1024 })
+  .toString('utf8').split('\n').filter((line) => line.trim() !== '').map((line) => JSON.parse(line));
+const repairedHead = headLines.slice(1);
+check('工作说明先于系统头时补出受保护的空系统头并重排',
+  headResult.repaired === 1
+    && repairedHead.length === HEAD_EVENTS.length + 1
+    && repairedHead.every((event, index) => event.seq === index)
+    && repairedHead[0].type === 'turn/start'
+    && repairedHead[1].type === 'step/start'
+    && repairedHead[2].type === 'system/message'
+    && repairedHead[2].data.message.role === 'system'
+    && repairedHead[2].data.message.content.length === 0
+    && repairedHead[3].data.source?.kind === 'work-note'
+    && repairedHead[4].data.message?.id === 'head-sys',
+  JSON.stringify({ result: headResult, types: repairedHead.map((event) => event.type) }));
+const refSummary = repairedHead.find((event) => event.type === 'compaction/summary');
+const refReplace = repairedHead.find((event) => event.type === 'user/message' && event.data?.id === 'head-replace');
+const refOffload = repairedHead.find((event) => event.type === 'image/offload');
+check('重排后压缩和替换记录的 seq 引用同步改写',
+  JSON.stringify(refSummary?.data?.shadowedSeqs) === JSON.stringify([3, 4, 5])
+    && refSummary?.data?.shadowedRange?.start === 3
+    && refSummary?.data?.shadowedRange?.end === 5
+    && JSON.stringify(refSummary?.data?.messageSeqs) === JSON.stringify([5])
+    && refReplace?.surfaceOp?.startSeq === 3
+    && refReplace?.surfaceOp?.endSeq === 5
+    && JSON.stringify(refReplace?.sourceEventSeqs) === JSON.stringify([3, 4, 5])
+    && refOffload?.data?.targets?.[0]?.seq === 5,
+  JSON.stringify({
+    summary: refSummary?.data,
+    replace: refReplace?.surfaceOp,
+    sources: refReplace?.sourceEventSeqs,
+    offload: refOffload?.data,
+  }));
+const headFrameInfo = execFileSync('zstd', ['-lv', headFile], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+check('系统头修复后仍然是两帧 zstd',
+  /# Zstandard Frames:\s*2/.test(headFrameInfo),
+  headFrameInfo.split('\n').filter((line) => line.includes('Frames')).join(' '));
+
 // 失败路径：文件损坏时不写标记，下次还会重试。
 rmSync(join(home, 'storages'), { recursive: true, force: true });
 writeFileSync(file, 'not a zstd file', 'utf8');

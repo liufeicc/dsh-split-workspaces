@@ -1,15 +1,8 @@
 /**
- * 画布右侧「目标墙」：每个工作区一棵三级目标树。
- *
- * 层级固定为 总目标 → 阶段目标 → 执行目标：
- *   - 总目标恒为一个，只编辑、不增删；
- *   - 阶段目标不超过 30 个，手风琴折叠，标题显示执行目标进度；
- *   - 执行目标数量多，默认折叠，展开后限高滚动。
- *
- * 执行目标有三种状态（未开始 / 进行中 / 已完成），点击状态圆点循环切换。
- * 删除阶段或执行目标都要二次确认 —— 目标是计划，误删的代价比便签高。
- *
- * 加载方式：入口 `client.js` 用 `require.async('./client.graph.goalwall.js')` 取得本块。
+ * 画布右侧「目标墙」：总目标 → 阶段目标 → 执行目标。
+ * 阶段手风琴折叠，标题右侧显示五种状态的任务数量；执行目标默认折叠。
+ * 执行目标五种状态，点击状态图标循环切换；删除阶段/目标都要二次确认。
+ * 加载方式：入口 `client.js` 用 `require.async('./client.graph.goalwall.js')`。
  */
 window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.graph.goalwall.js',
@@ -35,24 +28,11 @@ window.__ModuleLoader__.load({
       }
     })();
 
-    /** 状态展示顺序：点击一次切到下一个。 */
+    /** 状态展示顺序：点击一次切到下一个；统计也按这个顺序排列。 */
     const STATUS_CYCLE = Object.freeze({ todo: 'doing', doing: 'done', done: 'settled', settled: 'closed', closed: 'todo' });
+    const STATUS_ORDER = Object.freeze(['todo', 'doing', 'done', 'settled', 'closed']);
 
-    /**
-     * 大编辑弹框：总目标和阶段目标的内容通常很长，单行输入框放不下。
-     *
-     * 用 `position: fixed` 居中：右栏最窄只有 240px，长段落没地方写。
-     * 点遮罩或 Esc 取消，`Ctrl/Cmd + Enter` 保存。
-     *
-     * @param props.title - 弹框标题（「编辑总目标」/「编辑阶段目标」）。
-     * @param props.value - 初始正文。
-     * @param props.placeholder - 占位提示。
-     * @param props.onSave - 保存回调，收到新正文。
-     * @param props.onCancel - 取消回调。
-     * @param props.t - 文案函数。
-     * @param props.css - class 名。
-     * @returns React 元素。
-     */
+    /** 总目标/阶段目标的大编辑弹框：fixed 居中，Esc 取消，Ctrl/Cmd+Enter 保存。 */
     function GoalEditor(props) {
       const { title, value, placeholder, onSave, onCancel, t, css } = props;
       const [draft, setDraft] = useState(value);
@@ -66,28 +46,14 @@ window.__ModuleLoader__.load({
           if (typeof node.setSelectionRange === 'function') node.setSelectionRange(end, end);
         }
       }, []);
-      /**
-       * 保存。
-       *
-       * 原文非空、草稿为空时**不允许保存**：那等于删除这条目标，而删除另有
-       * 二次确认的路径。这里直接禁用按钮，避免用户以为「清空标题」是改格式。
-       */
+      /* 原文非空时不允许保存空草稿；删除走二次确认，不靠清空。 */
       const empty = draft.trim() === '';
       const blocksEmpty = empty && String(value ?? '').trim() !== '';
       const save = () => {
         if (blocksEmpty) return;
         onSave(empty ? '' : draft.trim());
       };
-      /*
-       * 必须 portal 到 `document.body`。
-       *
-       * 弹框渲染在右侧栏内部，而右侧栏的祖先可能带 `transform` / `filter`
-       * （拖拽、动画期间很常见），那会给它造出一个新的 stacking context：
-       * `position: fixed` 连同 `z-index` 一起失效，弹框就被夹在窗格下面了 ——
-       * 现象是「看着像被别的窗口盖住」。
-       *
-       * 挂到 body 之后不再受任何祖先约束，`z-index` 才真的生效。
-       */
+      /* 必须挂到 body：右栏祖先的 transform 会造 stacking context，fixed/z-index 会失效。 */
       const mask = h('div', {
         className: css.goalEditorMask,
         role: 'presentation',
@@ -136,18 +102,7 @@ window.__ModuleLoader__.load({
       return portal === null ? mask : portal(mask, document.body);
     }
 
-    /**
-     * 内联删除确认条。
-     *
-     * 不用 portal：确认条就贴在要删的那一项下面，用户视线不用跳走，也不会
-     * 被窗格的 overflow 裁掉。
-     *
-     * @param props.onConfirm - 确认删除。
-     * @param props.onCancel - 取消。
-     * @param props.t - 文案函数。
-     * @param props.css - class 名。
-     * @returns React 元素。
-     */
+    /** 内联删除确认条：贴在待删项下面，不走 portal，避免被窗格 overflow 裁掉。 */
     function DeleteConfirm(props) {
       const { onConfirm, onCancel, t, css } = props;
       return h('div', { className: css.goalConfirm, role: 'alertdialog' },
@@ -588,13 +543,17 @@ window.__ModuleLoader__.load({
           phases.map((phase, phaseIndex) => {
             const open = expanded.has(phase.id);
             const phaseStatus = typeof phase.status === 'string' ? phase.status : 'todo';
+            const tasks = Array.isArray(phase.tasks) ? phase.tasks : [];
+            const counts = { todo: 0, doing: 0, done: 0, settled: 0, closed: 0 };
+            for (const task of tasks) counts[STATUS_ORDER.includes(task?.status) ? task.status : 'todo'] += 1;
+            const countSummary = STATUS_ORDER.map((status) => t('graph.goals.status.' + status) + ' ' + String(counts[status])).join(' · ');
             return h('div', {
               key: phase.id,
               className: cx(css.goalNode, css.goalPhaseCard, open ? css.goalPhaseCardOpen : null),
               'data-open': open ? 'true' : 'false',
             },
               /* 第一行：展开箭头 + 「阶段目标」标签 + 操作按钮，和总目标同一套骨架。 */
-              h('div', { key: 'head', className: css.goalCardHead },
+              h('div', { key: 'head', className: cx(css.goalCardHead, css.goalPhaseHead) },
                 h('button', {
                   key: 'twisty',
                   type: 'button',
@@ -606,6 +565,25 @@ window.__ModuleLoader__.load({
                 h('span', { key: 'status', className: cx(css.goalStatus, css.goalPhaseStatus), 'data-status': phaseStatus, title: t('graph.goals.status.' + phaseStatus), 'aria-label': t('graph.goals.status.' + phaseStatus), role: 'img' }),
                 h('span', { key: 'label', className: cx(css.goalCardLabel, css.goalPhaseLabel) },
                   t('graph.goals.phaseLabel') + String(phaseIndex + 1)),
+                h('span', {
+                  key: 'counts',
+                  className: css.goalPhaseCounts,
+                  role: 'group',
+                  'aria-label': t('graph.goals.taskCounts') + '：' + countSummary,
+                  title: t('graph.goals.taskCounts') + '：' + countSummary,
+                },
+                  STATUS_ORDER.map((status) => h('span', {
+                    key: status,
+                    className: css.goalCountItem,
+                    'data-status': status,
+                    'data-zero': counts[status] === 0 ? 'true' : undefined,
+                    title: t('graph.goals.status.' + status) + '：' + String(counts[status]),
+                    'aria-label': t('graph.goals.status.' + status) + '：' + String(counts[status]),
+                    role: 'img',
+                  },
+                    h('span', { key: 'dot', className: cx(css.goalStatus, css.goalCountDot), 'data-status': status, 'aria-hidden': 'true' }),
+                    h('span', { key: 'n', className: css.goalCountNumber }, String(counts[status]))))),
+                h('span', { key: 'spacer', className: css.goalPhaseSpacer, 'aria-hidden': 'true' }),
                 h('button', {
                   key: 'add-task',
                   type: 'button',
@@ -717,7 +695,7 @@ window.__ModuleLoader__.load({
                */
               open
                 ? h('div', { key: 'children', className: css.goalChildren },
-                    phase.tasks.map((task, taskIndex) => h('div', {
+                    tasks.map((task, taskIndex) => h('div', {
                       key: task.id,
                       className: css.goalLeaf,
                       'data-status': task.status,

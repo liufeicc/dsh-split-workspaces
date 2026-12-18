@@ -1063,6 +1063,8 @@ the whole implementation.
   `dsh-mcp-workspace-policy`).
 - `client.graph.model.js` — the pure model: the four edge checks, layered layout, drop
   resolution, and the graph → bindings conversion. No React, so it runs under Node.
+- `client.graph.store.js` — the dispatch graph store (edges + the "unwired" staged set):
+  plugin-level state, so staged cards survive a main-panel switch (SplitPanel unmount/remount).
 - `client.graph.view.js` — design mode: the collapsible workspace/session picker that drags
   cards onto the canvas, plus cards, bezier arrows, drag-to-connect, delete buttons, and the
   **rename dialog** shared by both pencils (card and picker row).

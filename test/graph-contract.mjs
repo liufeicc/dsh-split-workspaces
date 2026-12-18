@@ -277,6 +277,36 @@ check('整批替换会丢掉非法项与重复项', (() => {
   return edges.length === 1 && edges[0].from === 'x' && edges[0].to === 'y';
 })());
 
+/*
+ * 待连线集合（staged）住在 graphStore 里：主面板切走再切回时组件会卸载重挂，
+ * 放在组件 state 里会丢。这里覆盖它的增删、清洗、以及与边/删除会话的互不影响。
+ */
+check('图 store 快照默认带空的待连线集合',
+  graphStore.getSnapshot().staged instanceof Set && graphStore.getSnapshot().staged.size === 0);
+check('stageSession 把一个会话放进待连线集合',
+  graphStore.stageSession('t-1') === true && graphStore.getSnapshot().staged.has('t-1'));
+const stagedAfterAdd = graphStore.getSnapshot();
+check('重复 stage 返回 false 且快照不变',
+  graphStore.stageSession('t-1') === false && graphStore.getSnapshot() === stagedAfterAdd);
+check('stageSession 忽略非法 id',
+  graphStore.stageSession('') === false && graphStore.stageSession(null) === false);
+check('unstageSession 把会话移出待连线集合',
+  graphStore.unstageSession('t-1') === true && graphStore.getSnapshot().staged.has('t-1') === false);
+check('unstageSession 对不存在的 id 返回 false', graphStore.unstageSession('nope') === false);
+graphStore.setStaged(['t-1', 't-1', '', null, 42, 't-2']);
+check('setStaged 清洗坏值并去重', (() => {
+  const staged = graphStore.getSnapshot().staged;
+  return staged.size === 2 && staged.has('t-1') && staged.has('t-2');
+})());
+graphStore.addEdge('t-1', 't-2');
+check('加边不会清掉待连线集合',
+  graphStore.getSnapshot().staged.has('t-1') && graphStore.getSnapshot().staged.has('t-2'));
+graphStore.removeSession('t-2');
+check('删除会话时待连线集合也一起清掉',
+  graphStore.getSnapshot().staged.has('t-2') === false && graphStore.getSnapshot().staged.has('t-1') === true);
+graphStore.setEdges([]);
+check('整批替换边不会清掉待连线集合', graphStore.getSnapshot().staged.has('t-1'));
+
 const modeStore = graph.createViewModeStore();
 check('面板默认是平铺模式', modeStore.getSnapshot().mode === graph.MODE_TILES);
 modeStore.setMode('nonsense');

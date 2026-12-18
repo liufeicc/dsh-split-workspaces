@@ -121,119 +121,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 委派边的存储。
-     *
-     * 只存 `{ from, to }` 两个窗格 key。快照是不可变的，每次改动换一个新数组 ——
-     * 与 `paneStore` 同款，React 才能靠引用变化判断要不要重画。
-     */
-    function createGraphStore() {
-      let snapshot = { edges: [] };
-      const listeners = new Set();
-      const publish = (edges) => {
-        snapshot = { edges };
-        for (const listener of [...listeners]) listener();
-      };
-      return {
-        getSnapshot: () => snapshot,
-        subscribe: (listener) => {
-          listeners.add(listener);
-          return () => {
-            listeners.delete(listener);
-          };
-        },
-
-        /**
-         * 加一条边。**不做校验** —— 校验在 `validateEdge`，由调用方先做。
-         * 这里只保护最底线的一条：不重复、不自连。
-         * @returns 是否真的加了。
-         */
-        addEdge(from, to) {
-          if (typeof from !== 'string' || typeof to !== 'string') return false;
-          if (from === to) return false;
-          if (snapshot.edges.some((edge) => edge.from === from && edge.to === to)) return false;
-          publish([...snapshot.edges, { from, to }]);
-          return true;
-        },
-
-        /**
-         * 写/清一条边的说明。
-         *
-         * 这段文字是**写给发起方的模型看的**：说明这个目标会话是做什么的、什么情况下
-         * 该把活派给它。它会随绑定一起送到 Host，最终出现在那个会话的工具描述里
-         * （见 Host 的 `dispatchDescription`）。
-         *
-         * @param from - 派出方会话 id。
-         * @param to - 目标会话 id。
-         * @param note - 说明文字；空白表示清掉。
-         * @returns 是否找到并更新了那条边。
-         */
-        setNote(from, to, note) {
-          const text = typeof note === 'string' ? note.trim().slice(0, EDGE_NOTE_MAX) : '';
-          let touched = false;
-          const next = snapshot.edges.map((edge) => {
-            if (edge.from !== from || edge.to !== to) return edge;
-            touched = true;
-            if (text === '') {
-              const stripped = { from: edge.from, to: edge.to };
-              return stripped;
-            }
-            return { from: edge.from, to: edge.to, note: text };
-          });
-          if (!touched) return false;
-          publish(next);
-          return true;
-        },
-
-        /** 删一条边（按两端精确匹配）；返回是否删掉了。 */
-        removeEdge(from, to) {
-          const next = snapshot.edges.filter((edge) => !(edge.from === from && edge.to === to));
-          if (next.length === snapshot.edges.length) return false;
-          publish(next);
-          return true;
-        },
-
-        /**
-         * 整个替换边集合（用于从 Host 重建，或者窗格被关掉之后的清理）。
-         * @param edges - 完整的新边集合；非法项被丢掉而不是让整批失败。
-         */
-        setEdges(edges) {
-          const next = [];
-          const seen = new Set();
-          for (const edge of Array.isArray(edges) ? edges : []) {
-            if (edge === null || typeof edge !== 'object') continue;
-            if (typeof edge.from !== 'string' || typeof edge.to !== 'string') continue;
-            if (edge.from === edge.to) continue;
-            const id = edge.from + '\u0000' + edge.to;
-            if (seen.has(id)) continue;
-            seen.add(id);
-            const item = { from: edge.from, to: edge.to };
-            if (typeof edge.note === 'string' && edge.note.trim() !== '') item.note = edge.note.trim().slice(0, EDGE_NOTE_MAX);
-            next.push(item);
-          }
-          publish(next);
-        },
-
-        /**
-         * 某个会话被**删除**时，把它牵涉的边一起清掉。
-         *
-         * 注意与「关窗格」的区别：关窗格**不清边** —— 节点是会话，窗口关掉不影响
-         * 「谁能派给谁」。只有会话本身没了，那条边才真的失去意义（留着也只是悬空）。
-         * @param sessionId - 被删掉的会话 id。
-         */
-        removeSession(sessionId) {
-          const next = snapshot.edges.filter((edge) => edge.from !== sessionId && edge.to !== sessionId);
-          if (next.length === snapshot.edges.length) return;
-          publish(next);
-        },
-
-        /** 某个会话作为派出方的全部目标。 */
-        edgesFrom(sessionId) {
-          return snapshot.edges.filter((edge) => edge.from === sessionId);
-        },
-      };
-    }
-
-    /**
      * 从 `start` 沿边能不能走到 `goal`（用来判环）。
      *
      * 迭代式 DFS + 已访问集合：图很小，但**绝不能递归** —— 一旦哪天真有环漏进来，
@@ -757,7 +644,6 @@ window.__ModuleLoader__.load({
       MODE_TILES,
       MODE_GRAPH,
       createViewModeStore,
-      createGraphStore,
       hasPath,
       validateEdge,
       sanitizeEdges,

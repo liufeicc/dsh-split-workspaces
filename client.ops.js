@@ -142,6 +142,11 @@ window.__ModuleLoader__.load({
             graph = true;
             // 恢复「已拖入画布、还没连线」的节点；没有这个字段的旧布局按空处理。
             staged = Array.isArray(restored.graph.staged) ? restored.graph.staged : [];
+            /*
+             * 待连线集合同样写进模块级 graphStore（而不是组件 state）：主面板切走
+             * 再切回来时组件会卸载重挂，只有 store 里的这份不会丢（见 createGraphStore）。
+             */
+            graphStore.setStaged(staged);
           } catch {
             graph = false;
             staged = [];

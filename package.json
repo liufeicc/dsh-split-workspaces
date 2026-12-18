@@ -60,6 +60,7 @@
     "client.graph.view.js",
     "client.graph.rail.js",
     "client.graph.model.js",
+    "client.graph.store.js",
     "client.dispatch.js",
     "client.dispatch.remote.js",
     "client.targets.js",

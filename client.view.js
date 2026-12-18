@@ -125,18 +125,18 @@ window.__ModuleLoader__.load({
         /**
          * 用户从左侧选择器拖进画布、但还没连线的会话。
          *
-         * 放在组件顶部（而不是图数据之后）是因为布局恢复的 effect 也要写它；
-         * 声明必须早于所有 effect 注册，否则测试环境同步执行 effect 时会撞上 TDZ。
-         * 这份状态会随「保存画布」写进 graph.staged，刷新后恢复。
+         * 它住在模块级 graphStore 里（和边同级），**不再用组件 state**：主面板切到
+         * 别的页面时本组件会被卸载，切回重新挂载时只有 store 里的这份不会丢；
+         * 这份状态也会随「保存画布」写进 graph.staged，刷新后恢复。
          */
-        const [stagedSessions, setStagedSessions] = useState(() => new Set());
+        const stagedSessions = graphState.staged;
         /*
          * 启动流程（布局读取、清单等待、播种/恢复）在独立 hook 里，
-         * 这里只接收它算好的状态；恢复出的 staged 集合直接写回本组件的 state。
+         * 这里只接收它算好的状态（待连线节点已由 restoreSavedLayout 写回 graphStore）。
          */
         const bootState = boot.useLayoutBoot({
           paneActions, paneState, items, sessionState, archivedSessionIds,
-          presetState, setStagedSessions,
+          presetState,
         });
         const {
           savedLayoutAvailable, setSavedLayoutAvailable, layoutLookupDone,
@@ -429,23 +429,13 @@ window.__ModuleLoader__.load({
           const knownTarget = targetIds.has(sessionId);
           if (!knownTarget && (summary === undefined || summary.origin === 'subagent')) return;
           if (archivedSessionIds.includes(sessionId)) return;
-          setStagedSessions((current) => {
-            if (current.has(sessionId)) return current;
-            const next = new Set(current);
-            next.add(sessionId);
-            return next;
-          });
-        }, [sessionState, archivedSessionIds, targetIds]);
+          graphStore.stageSession(sessionId);
+        }, [sessionState, archivedSessionIds, targetIds, graphStore]);
 
         /** 把待连线会话移出画布；已连线的会话不在这里移除（那要删箭头）。 */
         const unstageSession = useCallback((sessionId) => {
-          setStagedSessions((current) => {
-            if (!current.has(sessionId)) return current;
-            const next = new Set(current);
-            next.delete(sessionId);
-            return next;
-          });
-        }, []);
+          graphStore.unstageSession(sessionId);
+        }, [graphStore]);
 
         /**
          * 画布布局：左边是**用户从选择器拖进来的待连线会话**，右边是已经连成树的会话。

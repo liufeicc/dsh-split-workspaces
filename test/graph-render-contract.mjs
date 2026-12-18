@@ -218,6 +218,8 @@ const transferFor = (id) => ({
 });
 scrollNode.props.onDrop({ preventDefault: () => {}, dataTransfer: transferFor('s-a') });
 panel.flush();
+// 待连线集合在 graphStore 里，测试替身的 useSyncExternalStore 不订阅，显式 render 读新快照。
+panel.render();
 const stagedBoard = graphBoardOf(panel.tree);
 const stagedCards = findCards(stagedBoard);
 check('拖入一个会话后画布出现一张卡片', stagedCards.length === 1 && stagedCards[0].props['data-session'] === 's-a',
@@ -230,8 +232,7 @@ panel.flush();
 graphActions.addEdge('s-a', 's-b');
 /*
  * 外部 graphStore 的变化不会让父组件变成 dirty（测试替身的 useSyncExternalStore
- * 不订阅），所以这里用 render() 强制再跑一次组件函数、重新读快照 —— 不能重新
- * mount，否则待连线集合会丢。
+ * 不订阅），所以这里用 render() 强制再跑一次组件函数、重新读快照。
  */
 panel.render();
 const mixedBoard = graphBoardOf(panel.tree);
@@ -267,6 +268,8 @@ check('已加入画布的会话从左侧选择器消失',
 const removeStaged = findAll(mixedBoard.tree, (node) => typeof node.props?.className === 'string' && node.props.className.split(' ').includes('dshSplitWs_graphCardRemove'))[0];
 removeStaged.props.onClick({ stopPropagation: () => {} });
 panel.flush();
+// 移出画布改的是 graphStore 的待连线集合，测试替身不订阅，显式 render 读新快照。
+panel.render();
 const afterUnstage = graphBoardOf(panel.tree);
 const pickerAfter = findAll(afterUnstage.tree, byName('GraphPicker'))[0];
 const pickerKeysAfter = pickerAfter.props.groups.flatMap((group) => group.items).map((item) => item.key);
@@ -436,7 +439,10 @@ check('会话被删除时才清掉它牵涉的箭头', injected.graphStore.getSn
   check('目标删除按钮把目标会话 id 交给删除服务', deletedSession === 's-blank', String(deletedSession));
   const targetScroll = findAll(targetDom.tree, (node) => typeof node.props?.className === 'string' && node.props.className.split(' ').includes('dshSplitWs_graphScroll'))[0];
   targetScroll.props.onDrop({ preventDefault: () => {}, dataTransfer: transferFor('s-blank') });
-  const targetStagedBoard = graphBoardOf(targetPanel.flush());
+  targetPanel.flush();
+  // 待连线集合在 graphStore 里，测试替身的 useSyncExternalStore 不订阅，显式 render 读新快照。
+  targetPanel.render();
+  const targetStagedBoard = graphBoardOf(targetPanel.tree);
   const targetCards = findCards(targetStagedBoard);
   check('目标可以被拖进画布成为待连线卡片',
     targetCards.length === 1

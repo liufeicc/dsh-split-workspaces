@@ -920,6 +920,8 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
   发起方**推给 Host（手写远端描述符，范式同 `dsh-mcp-workspace-policy`）。
 - `client.graph.model.js` —— 纯模型：树的四条校验、分层布局、落点判定、图 → 绑定换算。
   不依赖 React，可在 Node 里直接测。
+- `client.graph.store.js` —— 派单图 store（边 + 「待连线」节点集合）：插件级状态，
+  主面板切走再切回来（组件卸载重挂）时待连线卡片不会丢。
 - `client.graph.view.js` —— 设计模式：左侧按工作区折叠的二级会话选择器（可拖到画布）、画布卡片、贝塞尔箭头、拖动连线、删除按钮，以及两处共用的**改名弹层**（铅笔 → 输入新名字 → 走平台会话重命名）。
 - `REVIEW-2026-11-01.md` / `REVIEW-2026-11-03.md` —— 两轮代码 Review 报告（问题、修复状态与统计）。
 - `cordis.patch.yml` —— 插入唯一的 Host 行。

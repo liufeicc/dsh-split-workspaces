@@ -141,7 +141,7 @@ try {
     },
   });
 
-  const panel = board.render();
+  let panel = board.render();
   await settle();
   panel.flush();
 
@@ -161,6 +161,11 @@ try {
    * 允许它进画布，并且 `graphCards` 会因为它已在 `stagedSessions` 而保留它。
    */
   graphBoard.props.actions.stageSession('s-blank-old');
+  /*
+   * graphStore 的快照变化不会让离线替身自动重渲染（替身的 useSyncExternalStore
+   * 不订阅，见 harness），这里像模式切换那样显式 render 一次来读新快照。
+   */
+  panel.render();
   panel.flush();
   await settle();
   panel.flush();
@@ -174,6 +179,24 @@ try {
     JSON.stringify(cardsOf(freshGraph.tree, 's-blank-old').map((card) => card.props['data-session'])));
   check('加入画布后它从左侧选择器消失',
     !freshBoard.props.pickerGroups.some((group) => group.items.some((item) => item.key === 's-blank-old')));
+
+  /*
+   * 关键回归：DSH 主面板是 keyed 槽，切到别的面板（比如插件页）时本面板会被
+   * **卸载**，切回来时用同一份插件级 store **重新挂载**。待连线集合住在
+   * graphStore 里（不是组件的 useState），重挂后必须还在画布上；否则用户拖进
+   * 画布、还没保存的卡片一呼吸就没了。这里卸载后用 board.render() 重新挂载。
+   */
+  panel.unmount();
+  panel = board.render();
+  panel.flush();
+  await settle();
+  panel.flush();
+  const remountedGraph = graphDomOf(panel.tree);
+  check('切走再切回（组件卸载重挂）后未连线卡片仍在画布上',
+    remountedGraph !== undefined
+    && cardsOf(remountedGraph.tree, 's-blank-old').length === 1
+    && cardsOf(remountedGraph.tree, 's-blank-old')[0].props['data-staged'] === 'true',
+    JSON.stringify(cardsOf(remountedGraph?.tree, 's-blank-old').map((card) => card.props['data-session'])));
 
   // 等保存按钮可用（dispatch 绑定表读回 + 图快照就绪），再点真实按钮。
   let saveButton = findAll(panel.tree, (node) => node.props?.['data-action'] === 'save-layout')[0];

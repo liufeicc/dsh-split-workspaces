@@ -33,13 +33,12 @@ window.__ModuleLoader__.load({
      * @param deps.sessionState - 会话表快照。
      * @param deps.archivedSessionIds - 已归档会话 id。
      * @param deps.presetState - Agent 模式 store 快照。
-     * @param deps.setStagedSessions - 写入「已拖进画布」集合（恢复图时用）。
      * @returns 启动状态与恢复出的工作区列表。
      */
     function useLayoutBoot(deps) {
       const {
         paneActions, paneState, items, sessionState, archivedSessionIds,
-        presetState, setStagedSessions,
+        presetState,
       } = deps;
 
       const savedGraphOwned = useRef(false);
@@ -184,11 +183,8 @@ window.__ModuleLoader__.load({
          */
         savedGraphOwned.current = result?.graph === true;
         // 保存结构里真的有图时，它本身就是可靠快照；不必再等 Host 绑定表。
-        if (result?.graph === true) {
-          setGraphReadyForSave(true);
-          // 恢复「已拖入画布、还没连线」的节点；旧布局没有这个字段就是空集。
-          setStagedSessions(new Set(Array.isArray(result.staged) ? result.staged : []));
-        }
+        // 待连线节点已在 restoreSavedLayout 里写回模块级 graphStore，这里不再碰组件状态。
+        if (result?.graph === true) setGraphReadyForSave(true);
         // 没有可用窗格（例如保存的工作区全被删了）时，仍按原有规则播种默认布局。
         if (result?.panes !== true) paneActions.ensureInitialized(currentWorkspaceId, workspaceIds);
       }, [

@@ -109,6 +109,8 @@ try {
 
   // 把一张卡片拖进画布：只有画布上真的有卡片，才有「卡片上的铅笔」。
   graph.props.actions.stageSession('s-a');
+  // 待连线集合在 graphStore 里，测试替身的 useSyncExternalStore 不订阅，显式 render 读新快照。
+  panel.render();
   panel.flush();
   await settle();
   panel.flush();
@@ -171,6 +173,8 @@ try {
   failingBoard.stub.setSessionList({ 's-a': { id: 's-a', title: 'a', blank: false } });
   const failingOpen = await openGraph(failingBoard);
   failingOpen.graph.props.actions.stageSession('s-a');
+  // 待连线集合在 graphStore 里，测试替身的 useSyncExternalStore 不订阅，显式 render 读新快照。
+  failingOpen.panel.render();
   failingOpen.panel.flush();
   await settle();
   failingOpen.panel.flush();
@@ -288,6 +292,8 @@ try {
   });
   const untitledOpen = await openGraph(untitledBoard);
   untitledOpen.graph.props.actions.stageSession('s-blank');
+  // 待连线集合在 graphStore 里，测试替身的 useSyncExternalStore 不订阅，显式 render 读新快照。
+  untitledOpen.panel.render();
   untitledOpen.panel.flush();
   await settle();
   untitledOpen.panel.flush();
@@ -354,6 +360,8 @@ try {
   const legacyOpen = await openGraph(legacyBoard);
   const legacyGraph = graphBoardOf(legacyOpen.panel.tree);
   legacyGraph.props.actions.stageSession('s-a');
+  // 待连线集合在 graphStore 里，测试替身的 useSyncExternalStore 不订阅，显式 render 读新快照。
+  legacyOpen.panel.render();
   legacyOpen.panel.flush();
   await settle();
   legacyOpen.panel.flush();

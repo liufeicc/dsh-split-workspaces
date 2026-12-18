@@ -73,7 +73,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道。视图块通过 `createView({ build })` 拿到它，
      * 不自己再存一份 —— 两处手写正是版本号漂移的来源。
      */
-    const CLIENT_BUILD = '2026-12-17d';
+    const CLIENT_BUILD = '2026-12-18a';
 
     /*
      * 「用文件管理器打开目录」用的是 dsh 自带的 Session 远端命名空间
@@ -169,6 +169,7 @@ window.__ModuleLoader__.load({
       './client.workspace-api.js',
       './client.ops.js',
       './client.graph.model.js',
+      './client.graph.store.js',
       './client.graph.icons.js',
       './client.graph.picker.js',
       './client.graph.dialogs.js',
@@ -209,7 +210,7 @@ window.__ModuleLoader__.load({
         return Promise.reject(new Error('client module loader 不支持包内代码块（require.async 缺失）'));
       }
       return Promise.all(CHUNK_FILES.map((file) => require.async(file)))
-        .then(([shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view]) => {
+        .then(([shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphStoreChunk, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view]) => {
           const mods = {
             shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view,
           };
@@ -220,6 +221,12 @@ window.__ModuleLoader__.load({
            * 内部，测试拿到的 `mod.test.chunks` 才会包含拆分出去的函数。
            */
           Object.assign(mods.model, mods.modelTints, mods.modelChoices, mods.modelSessions);
+          /*
+           * 图的 store 从 `client.graph.model.js` 拆出（原文件超过 800 行上限），
+           * 同样合并回 `mods.graphModel`：调用方与测试仍只认
+           * `mods.graphModel.createGraphStore`，签名不变。
+           */
+          Object.assign(mods.graphModel, graphStoreChunk);
           return mods;
         });
     }

@@ -32,6 +32,7 @@ import {
   saveGoalWallOne,
 } from './host.goalwall.js';
 import { ownerText, renderTree, statusLabel } from './host.tool.goalwall.text.js';
+import { applyAcceptance, validateAcceptanceTargets } from './host.tool.goalwall.acceptance.js';
 
 /** 工具名。 */
 export const GOAL_WALL_TOOL_NAME = 'goal_wall';
@@ -301,9 +302,12 @@ export function createGoalWallTool(service, agentId) {
       + '新增阶段目标（add 且省略 phase）时，**强烈建议**在 item 里一并写 acceptance（怎么验收这个阶段，支持 Markdown），'
       + '但不是必填：不写也能建，目标墙会显示「未填写验收」；add 往已有阶段加执行目标时忽略 acceptance。'
       + '然后：add 登记新计划（可批量）、remove 删除（可批量）、'
-      + 'update 改某一条的正文（单条）、status 改阶段或执行目标状态（可批量，每条自带 status；'
+      + 'update 改某一条的正文（单条）、'
+      + 'acceptance 单独新增或修改阶段目标的「验收」内容（可批量，每条给 { phase, text }；'
+      + 'text 传空串表示清空验收、保留验收负责人），'
+      + 'status 改阶段或执行目标状态（可批量，每条自带 status；'
       + '任一条校验失败则整批不生效；只给 phase 改阶段状态，给 phase+task 改执行目标状态）。'
-      + '阶段目标若指定了负责人，只有该会话能修改它（改阶段状态、加/改/删执行目标、改正文、改执行目标状态）。'
+      + '阶段目标若指定了负责人，只有该会话能修改它（改阶段状态、加/改/删执行目标、改正文、改验收内容、改执行目标状态）。'
       + '阶段目标和执行目标共用五种状态：todo（未开始）、doing（执行中）、done（已完成）、'
       + 'settled（已裁决）、closed（已关闭/作废）。'
       + '目标墙是给用户看的计划记录，不会自动派发任务，也不影响会话本身。',
@@ -312,8 +316,10 @@ export function createGoalWallTool(service, agentId) {
       properties: {
         action: {
           type: 'string',
-          enum: ['list', 'read', 'add', 'remove', 'update', 'status'],
-          description: 'list 查看；add 新增；remove 删除；update 改正文（单条）；status 改阶段或执行目标状态（可批量）。',
+          enum: ['list', 'read', 'add', 'remove', 'update', 'status', 'acceptance'],
+          description: 'list 查看；add 新增；remove 删除；update 改正文（单条）；'
+            + 'acceptance 新增/修改阶段目标的验收内容（可批量，每条给 { phase, text }，内容放 text；空串清空）；'
+            + 'status 改阶段或执行目标（可批量）。',
         },
         workspace: {
           type: 'string',
@@ -323,7 +329,7 @@ export function createGoalWallTool(service, agentId) {
         items: {
           type: 'array',
           description: '要处理的条目。list/read 只作用在当前工作区；'
-            + 'add/remove 可给多条；status 可给多条（每条必须带自己的 status）；'
+            + 'add/remove/acceptance/status 可给多条（acceptance 每条带 phase 与 text；status 每条必须带自己的 status）；'
             + 'update 必须且只能给一条。',
           items: {
             type: 'object',
@@ -335,7 +341,8 @@ export function createGoalWallTool(service, agentId) {
                */
               phase: {
                 oneOf: [{ type: 'number' }, { type: 'string' }],
-                description: '阶段定位：序号（从 1 开始，就是 list 里的 `1.`）或阶段 id。add 时省略表示新增一个阶段。',
+                description: '阶段定位：序号（从 1 开始，就是 list 里的 `1.`）或阶段 id。'
+                  + 'add 时省略表示新增一个阶段；acceptance 时必填，用来定位要改验收的阶段。',
               },
               task: {
                 oneOf: [{ type: 'number' }, { type: 'string' }],
@@ -347,14 +354,16 @@ export function createGoalWallTool(service, agentId) {
               },
               text: {
                 type: 'string',
-                description: '正文。add/update 必填；支持 Markdown（标题、列表、引用等）。',
+                description: '正文。add/update/acceptance 必填；支持 Markdown（标题、列表、引用等）。'
+                  + 'acceptance 动作时 text 是验收内容，传空串表示清空验收。',
               },
               acceptance: {
                 type: 'string',
                 description: '验收描述：怎么验收这个阶段目标（支持 Markdown）。'
                   + 'add 新建阶段目标（省略 phase）时可一并填写 —— **强烈建议填写**，但不是必填；'
                   + '省略或留空时目标墙显示「未填写验收」，之后可在界面补。'
-                  + 'add 往已有阶段加执行目标（给了 phase）时忽略本字段；其他动作不使用。',
+                  + 'add 往已有阶段加执行目标（给了 phase）时忽略本字段；其他动作不使用本字段'
+                  + '（acceptance 动作的验收内容放在 text）。',
               },
               status: {
                 type: 'string',
@@ -560,6 +569,12 @@ export function createGoalWallTool(service, agentId) {
         if (errors.length > 0) throw new Error(errors.join('；'));
       }
 
+      if (action === 'acceptance') {
+        /* 整批校验：任一条非法就抛错且不落盘，避免改了一半。 */
+        validateAcceptanceTargets(targets, allowOwner, errors);
+        if (errors.length > 0) throw new Error(errors.join('；'));
+      }
+
       for (const target of targets) {
         const { item, index, label, task } = target;
         /*
@@ -713,6 +728,20 @@ export function createGoalWallTool(service, agentId) {
           task.status = status;
           task.updatedAt = Date.now();
           applied += 1;
+          continue;
+        }
+
+        if (action === 'acceptance') {
+          if (phase === undefined) {
+            errors.push(label + '：找不到阶段 ' + String(item?.phase));
+            continue;
+          }
+          if (!allowOwner(phase, label)) continue;
+          /*
+           * 只改验收正文：验收负责人原样保留，空串表示清空验收内容。
+           * 与界面共用 host.goalwall.js 的 setAcceptance，保证 trim/清洗一致。
+           */
+          if (applyAcceptance({ item, phase }, TEXT_SOFT_LIMIT)) applied += 1;
           continue;
         }
 

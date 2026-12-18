@@ -104,6 +104,7 @@
     "test/goalwall-render-contract.mjs",
     "host.tool.goalwall.js",
     "host.tool.goalwall.text.js",
+    "host.tool.goalwall.acceptance.js",
     "test/goalwall-tool-contract.mjs",
     "host.meeting.js",
     "host.meeting.run.js",

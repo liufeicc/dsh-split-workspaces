@@ -161,6 +161,26 @@ function normalizeAcceptance(row, now) {
 }
 
 /**
+ * 写入 / 修改一个阶段的验收正文（不修改入参阶段对象以外的数据）。
+ *
+ * 只替换验收描述：验收负责人（ownerId / ownerLabel）原样保留；`text` 传空串
+ * 表示清空验收内容，不会删除阶段。工具层与界面层共用同一套规范化口径，
+ * 避免两边各自 trim/清洗后行为不一致。
+ *
+ * @param phase - 阶段目标（就地修改）。
+ * @param text - 新的验收描述（可为空串表示清空）。
+ * @param now - 更新时间；省略时用当前时间。
+ * @returns 更新后的验收对象；phase 不合法时返回 undefined。
+ */
+export function setAcceptance(phase, text, now) {
+  if (phase === null || typeof phase !== 'object') return undefined;
+  const previous = phase.acceptance !== null && typeof phase.acceptance === 'object' ? phase.acceptance : {};
+  const stamp = Number.isFinite(now) ? now : Date.now();
+  phase.acceptance = normalizeAcceptance({ ...previous, text, updatedAt: stamp }, stamp);
+  return phase.acceptance;
+}
+
+/**
  * 规范化一个执行目标。
  *
  * @param row - 磁盘或客户端给的对象。

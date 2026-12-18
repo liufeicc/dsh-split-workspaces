@@ -1,7 +1,12 @@
 /**
  * 画布右侧「目标墙」：总目标 → 阶段目标 → 执行目标。
  * 阶段手风琴折叠，标题右侧显示五种状态的任务数量；执行目标默认折叠。
+ * 阶段卡片内、负责人下面是「验收」：一段验收描述 + 验收负责人。
  * 执行目标五种状态，点击状态图标循环切换；删除阶段/目标都要二次确认。
+ *
+ * 展示组件（编辑弹框 / 删除确认 / 验收块）由 `client.graph.goalwall.parts.js`
+ * 提供、在入口 `client.js` 组装时传入 —— 包内代码块之间不能互相 require。
+ *
  * 加载方式：入口 `client.js` 用 `require.async('./client.graph.goalwall.js')`。
  */
 window.__ModuleLoader__.load({
@@ -11,117 +16,19 @@ window.__ModuleLoader__.load({
     const { memo, useCallback, useEffect, useRef, useState } = React;
     const h = React.createElement;
 
-    /**
-     * 弹框要挂到 `document.body` 才能突破祖先的 stacking context。
-     *
-     * 取不到 `react-dom` 时退化成原处渲染：宁可弹框可能被窗格压住，
-     * 也不能因为一个可选依赖缺失让整个视图崩掉（真崩过一次，整页黑屏）。
-     */
-    const portal = (() => {
-      try {
-        const dom = require('react-dom');
-        return dom !== null && dom !== undefined && typeof dom.createPortal === 'function'
-          ? dom.createPortal
-          : null;
-      } catch {
-        return null;
-      }
-    })();
-
     /** 状态展示顺序：点击一次切到下一个；统计也按这个顺序排列。 */
     const STATUS_CYCLE = Object.freeze({ todo: 'doing', doing: 'done', done: 'settled', settled: 'closed', closed: 'todo' });
     const STATUS_ORDER = Object.freeze(['todo', 'doing', 'done', 'settled', 'closed']);
 
-    /** 总目标/阶段目标的大编辑弹框：fixed 居中，Esc 取消，Ctrl/Cmd+Enter 保存。 */
-    function GoalEditor(props) {
-      const { title, value, placeholder, onSave, onCancel, t, css } = props;
-      const [draft, setDraft] = useState(value);
-      const ref = useRef(null);
-      useEffect(() => {
-        const node = ref.current;
-        if (node !== null && node !== undefined && typeof node.focus === 'function') {
-          node.focus();
-          /* 光标放到末尾：用户多半是接着写，不是从头改。 */
-          const end = node.value.length;
-          if (typeof node.setSelectionRange === 'function') node.setSelectionRange(end, end);
-        }
-      }, []);
-      /* 原文非空时不允许保存空草稿；删除走二次确认，不靠清空。 */
-      const empty = draft.trim() === '';
-      const blocksEmpty = empty && String(value ?? '').trim() !== '';
-      const save = () => {
-        if (blocksEmpty) return;
-        onSave(empty ? '' : draft.trim());
-      };
-      /* 必须挂到 body：右栏祖先的 transform 会造 stacking context，fixed/z-index 会失效。 */
-      const mask = h('div', {
-        className: css.goalEditorMask,
-        role: 'presentation',
-        onMouseDown: (event) => { if (event.target === event.currentTarget) onCancel(); },
-      },
-        h('div', { className: css.goalEditor, role: 'dialog', 'aria-modal': 'true' },
-          h('div', { key: 'title', className: css.goalEditorTitle }, title),
-          /*
-           * 编辑区只放纯文本源码，不做 Markdown 预览：
-           * 写的时候要看的是结构和缩进，预览留到卡片上呈现。
-           */
-          h('textarea', {
-            key: 'input',
-            ref,
-            className: css.goalEditorInput,
-            value: draft,
-            placeholder,
-            spellCheck: false,
-            onChange: (event) => setDraft(event.target.value),
-            onKeyDown: (event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                onCancel();
-              } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                event.preventDefault();
-                save();
-              }
-            },
-          }),
-          h('div', { key: 'actions', className: css.goalEditorActions },
-            h('span', { key: 'hint', className: css.goalEditorHint }, t('graph.goals.editorHint')),
-            h('button', {
-              key: 'cancel',
-              type: 'button',
-              className: css.goalEditorCancel,
-              onClick: onCancel,
-            }, t('graph.goals.cancel')),
-            h('button', {
-              key: 'save',
-              type: 'button',
-              className: css.goalEditorSave,
-              disabled: blocksEmpty,
-              title: blocksEmpty ? t('graph.goals.emptyBlocked') : undefined,
-              onClick: save,
-            }, t('graph.goals.save')))));
-      return portal === null ? mask : portal(mask, document.body);
-    }
-
-    /** 内联删除确认条：贴在待删项下面，不走 portal，避免被窗格 overflow 裁掉。 */
-    function DeleteConfirm(props) {
-      const { onConfirm, onCancel, t, css } = props;
-      return h('div', { className: css.goalConfirm, role: 'alertdialog' },
-        h('span', { key: 'text', className: css.goalConfirmText }, t('graph.goals.confirmDelete')),
-        h('span', { key: 'actions', className: css.goalConfirmActions },
-          h('button', {
-            key: 'yes',
-            type: 'button',
-            className: css.goalConfirmYes,
-            onClick: onConfirm,
-          }, t('graph.goals.deleteYes')),
-          h('button', {
-            key: 'no',
-            type: 'button',
-            className: css.goalConfirmNo,
-            onClick: onCancel,
-          }, t('graph.goals.deleteNo'))));
-    }
-
+    /**
+     * 创建目标墙组件。
+     *
+     * @param parts - 展示组件：`{ GoalEditor, DeleteConfirm, GoalAcceptance }`，
+     *   由入口从 `client.graph.goalwall.parts.js` 传入。
+     * @returns 目标墙组件（props 与原签名一致）。
+     */
+    function createGoalWall(parts) {
+      const { GoalEditor, DeleteConfirm, GoalAcceptance, withAcceptanceText, withAcceptanceOwner } = parts;
     /**
      * 目标墙面板。
      *
@@ -201,8 +108,17 @@ window.__ModuleLoader__.load({
        * 负责人平时只显示名字，点齿轮才切成下拉。
        */
       const [ownerEditing, setOwnerEditing] = useState('');
+      /**
+       * 正在编辑验收负责人的阶段 id；空串表示都不在编辑态。
+       *
+       * 与阶段负责人分开一份状态：同一张卡片里两行负责人可以各自展开，
+       * 但用不同 key（阶段 id 相同），若共用状态会一起被打开。
+       */
+      const [acceptanceOwnerEditing, setAcceptanceOwnerEditing] = useState('');
       /** 展开的阶段 id 集合：默认只展开第一个。 */
       const [expanded, setExpanded] = useState(() => new Set());
+      /** 阶段目标的显示顺序；默认倒序，点击排序按钮后切换。 */
+      const [phaseOrder, setPhaseOrder] = useState('desc');
       /** 待确认删除：`{ kind, phaseId?, taskId? }`。 */
       const [pendingDelete, setPendingDelete] = useState(null);
       const [busy, setBusy] = useState(false);
@@ -237,6 +153,8 @@ window.__ModuleLoader__.load({
         let alive = true;
         applyTree(null);
         setExpanded(new Set());
+        setOwnerEditing('');
+        setAcceptanceOwnerEditing('');
         void Promise.resolve(actionsRef.current.loadGoalWall?.(activeWorkspace))
           .then((result) => {
             if (!alive) return;
@@ -336,6 +254,38 @@ window.__ModuleLoader__.load({
             ? { ...phase, ownerId, ownerLabel, updatedAt: Date.now() }
             : phase)),
         });
+      }, [persist]);
+
+      /**
+       * 给阶段的验收指定 / 清除负责人。
+       *
+       * 与阶段负责人同一套交互与存储方式；验收对象始终存在，这里只改
+       * 它的负责人字段，验收正文和 updatedAt 一起保留。
+       *
+       * @param phaseId - 阶段 id。
+       * @param ownerId - 会话 id；空串表示清除。
+       * @param ownerLabel - 会话标题（只用于显示与让模型看懂，不参与判断）。
+       */
+      const persistAcceptanceOwner = useCallback(async (phaseId, ownerId, ownerLabel) => {
+        /* 读 ref 而不是 state：连点两次时 state 还是旧值。 */
+        const base = treeRef.current ?? { total: { text: '', updatedAt: 0 }, phases: [] };
+        await persist(withAcceptanceOwner(base, phaseId, ownerId, ownerLabel, Date.now()));
+      }, [persist]);
+
+      /**
+       * 改阶段的验收正文（怎么验收这个阶段）。
+       *
+       * 允许清空：清空只表示「还没写验收」，不代表删除阶段；这一点与
+       * 阶段正文/执行目标正文不同（那两者清空会被 Host 丢掉整个节点）。
+       *
+       * @param phaseId - 阶段 id。
+       * @param text - 验收正文。
+       */
+      const commitAcceptance = useCallback(async (phaseId, text) => {
+        setEditor(null);
+        /* 读 ref 而不是 state：连点两次时 state 还是旧值。 */
+        const base = treeRef.current ?? { total: { text: '', updatedAt: 0 }, phases: [] };
+        await persist(withAcceptanceText(base, phaseId, text.trim(), Date.now()));
       }, [persist]);
 
       /** 打开总目标的编辑弹框。 */
@@ -484,6 +434,12 @@ window.__ModuleLoader__.load({
       }
 
       const phases = tree.phases ?? [];
+      /*
+       * 只改变显示顺序；标签仍用原始 phaseIndex，否则倒序后「阶段目标1」
+       * 会跑到最前面的另一条上，序号就和内容错位了。
+       */
+      const orderedPhases = phases.map((phase, phaseIndex) => ({ phase, phaseIndex }));
+      if (phaseOrder === 'desc') orderedPhases.reverse();
       return h('div', { className: css.goalWall },
         /* 头部：标题 + 工作区下拉框（目标墙按工作区区分）。 */
         h('div', { key: 'head', className: css.goalHead },
@@ -534,19 +490,37 @@ window.__ModuleLoader__.load({
             : firstLineOf(tree.total.text)),
         ),
 
+        /* 排序控件：放在总目标与阶段树之间，最右侧；默认倒序，点一下切正序。 */
+        phases.length === 0 ? null : h('div', { key: 'sort', className: css.goalSortBar },
+          h('button', {
+            type: 'button', className: css.goalSort, 'data-order': phaseOrder,
+            title: t('graph.goals.sortHint.' + phaseOrder), 'aria-label': t('graph.goals.sortHint.' + phaseOrder),
+            onClick: () => setPhaseOrder((current) => (current === 'desc' ? 'asc' : 'desc')),
+          }, h('svg', { width: 18, height: 18, viewBox: '0 0 20 20', fill: 'none', 'aria-hidden': true },
+            h('path', { d: 'M2.5 2.5h8L14 6.5v11H2.5zM10.5 2.5v4h3.5M5.2 9.5h5.5M5.2 12.5h4', stroke: 'currentColor', strokeWidth: 1.3, strokeLinejoin: 'round' }),
+            h('path', { d: phaseOrder === 'desc' ? 'M17.2 4.5v8.2M17.2 16.6l-2.4-3h4.8z' : 'M17.2 15.5v-8.2M17.2 3.4l-2.4 3h4.8z', stroke: 'currentColor', strokeWidth: 1.25, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'currentColor' })))),
+
         /* 树：阶段是枝干，执行目标是叶子。 */
         h('div', { key: 'tree', className: css.goalTree },
           phases.length === 0
             ? h('div', { key: 'empty', className: css.goalTreeEmpty }, t('graph.goals.phasePlaceholder'))
             : null,
 
-          phases.map((phase, phaseIndex) => {
+          orderedPhases.map(({ phase, phaseIndex }) => {
             const open = expanded.has(phase.id);
             const phaseStatus = typeof phase.status === 'string' ? phase.status : 'todo';
             const tasks = Array.isArray(phase.tasks) ? phase.tasks : [];
             const counts = { todo: 0, doing: 0, done: 0, settled: 0, closed: 0 };
             for (const task of tasks) counts[STATUS_ORDER.includes(task?.status) ? task.status : 'todo'] += 1;
             const countSummary = STATUS_ORDER.map((status) => t('graph.goals.status.' + status) + ' ' + String(counts[status])).join(' · ');
+            /*
+             * 验收：一个阶段最多一个。旧数据/旧服务端可能没有这个字段，
+             * 这里当场补空对象，渲染逻辑不用到处判空。
+             */
+            const acceptance = phase.acceptance !== null && typeof phase.acceptance === 'object'
+              ? phase.acceptance
+              : { text: '', ownerId: '', ownerLabel: '', updatedAt: 0 };
+            const acceptanceText = typeof acceptance.text === 'string' ? acceptance.text : '';
             return h('div', {
               key: phase.id,
               className: cx(css.goalNode, css.goalPhaseCard, open ? css.goalPhaseCardOpen : null),
@@ -677,6 +651,33 @@ window.__ModuleLoader__.load({
                   onClick: () => setOwnerEditing(ownerEditing === phase.id ? '' : phase.id),
                 })),
 
+              /*
+               * 验收：列在阶段负责人下面，不随执行目标的展开/折叠隐藏 ——
+               * 「这个阶段怎么算做完」和「谁来做」一样，是阶段本身的信息。
+               * 展示交给 `GoalAcceptance`，这里只负责开编辑框和写负责人。
+               */
+              h(GoalAcceptance, {
+                key: 'acceptance',
+                acceptance,
+                summary: acceptanceText === '' ? '' : firstLineOf(acceptanceText),
+                editing: acceptanceOwnerEditing === phase.id,
+                ownerRows,
+                t,
+                css,
+                cx,
+                onEditText: () => setEditor({
+                  kind: 'acceptance',
+                  phaseId: phase.id,
+                  title: t('graph.goals.editAcceptance'),
+                  value: acceptanceText,
+                }),
+                onToggleOwner: () => setAcceptanceOwnerEditing(acceptanceOwnerEditing === phase.id ? '' : phase.id),
+                onPickOwner: (id, label) => {
+                  setAcceptanceOwnerEditing('');
+                  void persistAcceptanceOwner(phase.id, id, label);
+                },
+              }),
+
               pendingDelete?.kind === 'phase' && pendingDelete.phaseId === phase.id
                 ? h(DeleteConfirm, {
                     key: 'confirm',
@@ -748,7 +749,7 @@ window.__ModuleLoader__.load({
 
           ),
 
-        /* 大编辑弹框：总目标与阶段目标共用，挂在最外层保证能盖住整块面板。 */
+        /* 大编辑弹框：总目标、阶段目标、执行目标与验收共用，挂在最外层保证能盖住整块面板。 */
         editor === null
           ? null
           : h(GoalEditor, {
@@ -757,7 +758,12 @@ window.__ModuleLoader__.load({
               value: editor.value,
               placeholder: editor.kind === 'total'
                 ? t('graph.goals.totalPlaceholder')
-                : (editor.kind === 'task' ? t('graph.goals.taskPlaceholder') : t('graph.goals.phasePlaceholder')),
+                : (editor.kind === 'task'
+                  ? t('graph.goals.taskPlaceholder')
+                  : (editor.kind === 'acceptance'
+                    ? t('graph.goals.acceptancePlaceholder')
+                    : t('graph.goals.phasePlaceholder'))),
+              allowEmpty: editor.kind === 'acceptance',
               t,
               css,
               onCancel: () => setEditor(null),
@@ -768,12 +774,15 @@ window.__ModuleLoader__.load({
                 }
                 if (editor.kind === 'total') commitTotal(text);
                 else if (editor.kind === 'task') commitTask(editor.phaseId, editor.taskId, text);
+                else if (editor.kind === 'acceptance') commitAcceptance(editor.phaseId, text);
                 else commitPhase(editor.phaseId, text);
               },
             }));
     });
     GoalWall.displayName = 'GoalWall';
+      return GoalWall;
+    }
 
-    return { GoalWall };
+    return { createGoalWall };
   },
 });

@@ -16,6 +16,7 @@
  *       total: { text, updatedAt },              // 总目标：每个工作区只有一个
  *       phases: [                                 // 阶段目标：≤ MAX_PHASES 个
  *         { id, text, status, createdAt, updatedAt, ownerId, ownerLabel,
+ *           acceptance: { text, ownerId, ownerLabel, updatedAt },  // 验收：每个阶段最多一个
  *           tasks: [{ id, text, status, createdAt, updatedAt }] }  // 执行目标：数量多
  *       ]
  *     }
@@ -127,6 +128,39 @@ function normalizeStatus(value) {
 }
 
 /**
+ * 空验收的默认值。
+ *
+ * 一个阶段目标始终带一个 acceptance 对象：没有验收时文本为空，
+ * 这样界面和工具都不必到处判空。
+ *
+ * @returns 新的空验收对象。
+ */
+export function emptyAcceptance() {
+  return { text: '', ownerId: '', ownerLabel: '', updatedAt: 0 };
+}
+
+/**
+ * 规范化一个阶段目标的验收。
+ *
+ * 验收 = 一段「怎么验收这个阶段」的描述 + 一个负责人。文本为空表示尚未填写，
+ * 负责人可以先指定；这里只清洗字段，不因为文本为空就丢掉整个验收对象。
+ *
+ * @param row - 磁盘或客户端给的验收对象。
+ * @param now - 缺时间戳时用它补（空验收保持 0，避免无意义的「刚更新」）。
+ * @returns 合法的验收对象。
+ */
+function normalizeAcceptance(row, now) {
+  const source = row !== null && typeof row === 'object' ? row : {};
+  const text = normalizeText(source.text);
+  return {
+    text,
+    ownerId: typeof source.ownerId === 'string' ? source.ownerId.trim() : '',
+    ownerLabel: typeof source.ownerLabel === 'string' ? source.ownerLabel.slice(0, 120) : '',
+    updatedAt: Number.isFinite(source.updatedAt) ? source.updatedAt : (text === '' ? 0 : now),
+  };
+}
+
+/**
  * 规范化一个执行目标。
  *
  * @param row - 磁盘或客户端给的对象。
@@ -185,6 +219,8 @@ function normalizePhase(row, now) {
      */
     ownerId: typeof row.ownerId === 'string' ? row.ownerId.trim() : '',
     ownerLabel: typeof row.ownerLabel === 'string' ? row.ownerLabel.slice(0, 120) : '',
+    /* 验收是后加字段：旧数据没有时补一个空验收，保证升级后读取不报错。 */
+    acceptance: normalizeAcceptance(row.acceptance, now),
     createdAt: Number.isFinite(row.createdAt) ? row.createdAt : now,
     updatedAt: Number.isFinite(row.updatedAt) ? row.updatedAt : now,
   };
@@ -341,14 +377,29 @@ export function removeGoalWall(workspaceId) {
  *
  * @param phases - 当前阶段数组（会被就地修改）。
  * @param text - 阶段正文。
+ * @param acceptanceText - 可选：验收描述（怎么验收这个阶段）。为空或省略表示暂未填写。
  * @returns 新阶段；超过上限或正文为空时返回 undefined。
  */
-export function addPhase(phases, text) {
+export function addPhase(phases, text, acceptanceText) {
   if (!Array.isArray(phases) || phases.length >= MAX_PHASES) return undefined;
   const body = normalizeText(text);
   if (body === '') return undefined;
   const now = Date.now();
-  const phase = { id: randomUUID(), text: body, status: 'todo', tasks: [], createdAt: now, updatedAt: now };
+  const acceptance = emptyAcceptance();
+  const acceptanceBody = normalizeText(acceptanceText);
+  if (acceptanceBody !== '') {
+    acceptance.text = acceptanceBody;
+    acceptance.updatedAt = now;
+  }
+  const phase = {
+    id: randomUUID(),
+    text: body,
+    status: 'todo',
+    acceptance,
+    tasks: [],
+    createdAt: now,
+    updatedAt: now,
+  };
   phases.push(phase);
   return phase;
 }

@@ -13,8 +13,9 @@
  * ## 批量与单条的边界
  *
  * `list` / `add` / `remove` 接受多条：登记一批计划、删掉一批作废项都是常见的
- * 批量动作。`update`（改正文）与 `status`（改状态）强制单条 —— 批量改正文没有
- * 语义（每条改成什么？），批量改状态则容易一次点错一串，必须逐条确认。
+ * 批量动作。`update`（改正文）强制单条：批量改正文没有语义（每条改成什么？）。
+ * `status` 支持批量，每条自带目标状态；先整批校验（状态、节点、负责人），
+ * 任一条不合法就整批不生效，避免改了一半再落盘。
  *
  * @module @local/dsh-split-workspaces/host.tool.goalwall
  */
@@ -26,9 +27,11 @@ import {
   MAX_PHASES,
   MAX_TASKS_PER_PHASE,
   TASK_STATUSES,
+  emptyAcceptance,
   normalizeGoalTree,
   saveGoalWallOne,
 } from './host.goalwall.js';
+import { ownerText, renderTree, statusLabel } from './host.tool.goalwall.text.js';
 
 /** 工具名。 */
 export const GOAL_WALL_TOOL_NAME = 'goal_wall';
@@ -102,69 +105,6 @@ function findTask(phase, ref) {
     if (index >= 0 && index < tasks.length) return tasks[index];
   }
   return tasks.find((task) => task.id === text);
-}
-
-/**
- * 状态键 → 中文名，用于回执里显示。
- *
- * @param status - 状态键。
- * @returns 可读文案。
- */
-function statusLabel(status) {
-  if (status === 'doing') return '执行中';
-  if (status === 'done') return '已完成';
-  if (status === 'settled') return '已裁决';
-  if (status === 'closed') return '已关闭';
-  return '未开始';
-}
-
-/**
- * 把一棵目标树渲染成可读文本。
- *
- * 序号就是后续 `phase` / `task` 参数该填的值 —— 让模型「看得见就能直接用」，
- * 不用再猜 id。
- *
- * @param workspaceId - 工作区 id。
- * @param tree - 目标树。
- * @returns 多行文本。
- */
-function renderTree(workspaceId, tree) {
-  /**
-   * 正文实际占几行：模型据此判断「要不要 read 完整内容」。
-   *
-   * @param text - 目标正文。
-   * @returns 行数。
-   */
-  const lineCount = (text) => (typeof text === 'string' && text !== '' ? text.split('\n').length : 0);
-  const lines = ['工作区：' + workspaceId];
-  const total = tree.total?.text ?? '';
-  lines.push('总目标：' + (total === ''
-    ? '（未填写）'
-    : total.split('\n')[0] + '  [' + String(lineCount(total)) + ' 行]'));
-  const phases = tree.phases ?? [];
-  if (phases.length === 0) {
-    lines.push('（还没有阶段目标）');
-    return lines.join('\n');
-  }
-  phases.forEach((phase, phaseIndex) => {
-    lines.push('');
-    const owner = typeof phase.ownerId === 'string' && phase.ownerId !== ''
-      ? '  [负责人: ' + (phase.ownerLabel !== undefined && phase.ownerLabel !== '' ? phase.ownerLabel : phase.ownerId.slice(0, 12)) + ']'
-      : '';
-    lines.push(String(phaseIndex + 1) + '. ' + phase.text.split('\n')[0]
-      + '  [' + statusLabel(phase.status) + ']'
-      + '  [' + String(lineCount(phase.text)) + ' 行]' + owner);
-    const tasks = phase.tasks ?? [];
-    if (tasks.length === 0) {
-      lines.push('   （还没有执行目标）');
-      return;
-    }
-    tasks.forEach((task, taskIndex) => {
-      lines.push('   ' + String(taskIndex + 1) + ') [' + statusLabel(task.status) + '] '
-        + task.text.split('\n')[0] + '  [' + String(lineCount(task.text)) + ' 行]');
-    });
-  });
-  return lines.join('\n');
 }
 
 /**
@@ -357,8 +297,12 @@ export function createGoalWallTool(service, agentId) {
     name: GOAL_WALL_TOOL_NAME,
     description: '读写当前工作区的「目标墙」：一棵三级计划树（总目标 → 阶段目标 → 执行目标）。'
       + '先用 action=list 看结构（每项标出正文行数，只给首行摘要），再用 action=read 按序号拉某一条的**完整正文**（含 Markdown）；'
+      + '阶段验收也是同一套读法：list 给首行摘要，read 阶段时给完整验收正文和验收负责人；'
+      + '新增阶段目标（add 且省略 phase）时，**强烈建议**在 item 里一并写 acceptance（怎么验收这个阶段，支持 Markdown），'
+      + '但不是必填：不写也能建，目标墙会显示「未填写验收」；add 往已有阶段加执行目标时忽略 acceptance。'
       + '然后：add 登记新计划（可批量）、remove 删除（可批量）、'
-      + 'update 改某一条的正文（单条）、status 改某一条的状态（单条；只给 phase 改阶段状态，给 phase+task 改执行目标状态）。'
+      + 'update 改某一条的正文（单条）、status 改阶段或执行目标状态（可批量，每条自带 status；'
+      + '任一条校验失败则整批不生效；只给 phase 改阶段状态，给 phase+task 改执行目标状态）。'
       + '阶段目标若指定了负责人，只有该会话能修改它（改阶段状态、加/改/删执行目标、改正文、改执行目标状态）。'
       + '阶段目标和执行目标共用五种状态：todo（未开始）、doing（执行中）、done（已完成）、'
       + 'settled（已裁决）、closed（已关闭/作废）。'
@@ -369,7 +313,7 @@ export function createGoalWallTool(service, agentId) {
         action: {
           type: 'string',
           enum: ['list', 'read', 'add', 'remove', 'update', 'status'],
-          description: 'list 查看；add 新增；remove 删除；update 改正文（单条）；status 改阶段或执行目标状态（单条）。',
+          description: 'list 查看；add 新增；remove 删除；update 改正文（单条）；status 改阶段或执行目标状态（可批量）。',
         },
         workspace: {
           type: 'string',
@@ -379,7 +323,8 @@ export function createGoalWallTool(service, agentId) {
         items: {
           type: 'array',
           description: '要处理的条目。list/read 只作用在当前工作区；'
-            + 'add/remove 可给多条；update/status 必须且只能给一条。',
+            + 'add/remove 可给多条；status 可给多条（每条必须带自己的 status）；'
+            + 'update 必须且只能给一条。',
           items: {
             type: 'object',
             properties: {
@@ -404,10 +349,17 @@ export function createGoalWallTool(service, agentId) {
                 type: 'string',
                 description: '正文。add/update 必填；支持 Markdown（标题、列表、引用等）。',
               },
+              acceptance: {
+                type: 'string',
+                description: '验收描述：怎么验收这个阶段目标（支持 Markdown）。'
+                  + 'add 新建阶段目标（省略 phase）时可一并填写 —— **强烈建议填写**，但不是必填；'
+                  + '省略或留空时目标墙显示「未填写验收」，之后可在界面补。'
+                  + 'add 往已有阶段加执行目标（给了 phase）时忽略本字段；其他动作不使用。',
+              },
               status: {
                 type: 'string',
                 enum: ['todo', 'doing', 'done', 'settled', 'closed'],
-                description: 'status 动作要设置的新状态（阶段目标与执行目标共用）。',
+                description: 'status 动作要设置的新状态（阶段目标与执行目标共用）；批量时每条都必须带。',
               },
             },
             additionalProperties: false,
@@ -495,10 +447,14 @@ export function createGoalWallTool(service, agentId) {
         const phase = findPhase(tree, target.phase);
         if (phase === undefined) throw new Error('找不到阶段 ' + String(target.phase));
         if (target.task === undefined) {
+          const acceptanceText = typeof phase.acceptance?.text === 'string' ? phase.acceptance.text : '';
+          const acceptanceOwner = ownerText(phase.acceptance?.ownerId, phase.acceptance?.ownerLabel);
           return {
             action,
             workspace: workspaceId,
             text: '# ' + phase.text + '\n\n状态：' + statusLabel(phase.status)
+              + '\n\n验收：' + (acceptanceText === '' ? '（未填写）' : acceptanceText)
+              + (acceptanceOwner === '' ? '' : '\n验收负责人：' + acceptanceOwner)
               + '\n\n（本阶段执行目标：' + String(phase.tasks.length) + ' 个）',
             applied: 1,
             failed: 0,
@@ -519,8 +475,8 @@ export function createGoalWallTool(service, agentId) {
 
       if (items.length === 0) throw new Error(action + ' 需要 items。');
       if (items.length > MAX_ITEMS) throw new Error('一次最多处理 ' + MAX_ITEMS + ' 条，请分几批。');
-      if ((action === 'update' || action === 'status') && items.length > 1) {
-        throw new Error(action + ' 只能一次改一条：批量修改容易改错，请逐条调用。');
+      if (action === 'update' && items.length > 1) {
+        throw new Error('update 只能一次改一条：批量改正文没有语义，请逐条调用。');
       }
 
       const tree = treeOf(service, workspaceId);
@@ -572,6 +528,38 @@ export function createGoalWallTool(service, agentId) {
         return false;
       };
 
+      if (action === 'status') {
+        /*
+         * 批量改状态先整批校验，再统一应用。
+         *
+         * 任何一条非法都抛错且不落盘；旧状态、rev 保持原样，模型可以修正后
+         * 重试。同一目标在一批里重复出现也拒绝：两条互相矛盾的状态没有确定
+         * 语义，而且会让 applied 数字对不上实际改动。
+         */
+        const seenTargets = new Set();
+        for (const target of targets) {
+          const { item, label, phase, task } = target;
+          const status = typeof item?.status === 'string' ? item.status : '';
+          if (!TASK_STATUSES.includes(status)) {
+            errors.push(label + '：status 必须是 ' + TASK_STATUSES.join(' / '));
+            continue;
+          }
+          if (phase === undefined) {
+            errors.push(label + '：找不到阶段 ' + String(item?.phase));
+            continue;
+          }
+          if (!allowOwner(phase, label)) continue;
+          if (item?.task !== undefined && task === undefined) {
+            errors.push(label + '：找不到执行目标 ' + String(item.task));
+            continue;
+          }
+          const key = task === undefined ? 'p:' + phase.id : 't:' + task.id;
+          if (seenTargets.has(key)) errors.push(label + '：同一批次重复指定了同一个目标');
+          else seenTargets.add(key);
+        }
+        if (errors.length > 0) throw new Error(errors.join('；'));
+      }
+
       for (const target of targets) {
         const { item, index, label, task } = target;
         /*
@@ -582,6 +570,8 @@ export function createGoalWallTool(service, agentId) {
           ? (item?.phase === undefined ? undefined : findPhase(tree, item.phase))
           : target.phase;
         const text = typeof item?.text === 'string' ? item.text.trim() : '';
+        /* 验收描述只用于「新增阶段目标」：加执行目标时即使传了也忽略。 */
+        const acceptanceText = typeof item?.acceptance === 'string' ? item.acceptance.trim() : '';
 
         if (action === 'add') {
           if (text === '') {
@@ -606,10 +596,20 @@ export function createGoalWallTool(service, agentId) {
               errors.push(label + '：阶段目标已达上限 ' + String(MAX_PHASES) + ' 个');
               continue;
             }
+            if (acceptanceText.length > TEXT_SOFT_LIMIT) {
+              /* 与目标正文一致：超长只提醒，不截断（截断属于数据损坏）。 */
+              console.warn('[split-workspaces] 验收描述偏长（' + String(acceptanceText.length) + ' 字），已照常写入');
+            }
+            const acceptance = emptyAcceptance();
+            if (acceptanceText !== '') {
+              acceptance.text = acceptanceText;
+              acceptance.updatedAt = now;
+            }
             tree.phases.push({
               id: newId('p', now, index),
               text,
               status: 'todo',
+              acceptance,
               tasks: [],
               createdAt: now,
               updatedAt: now,

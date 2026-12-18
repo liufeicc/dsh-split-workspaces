@@ -476,6 +476,10 @@ window.__ModuleLoader__.load({
 
       /* 总目标：左侧一条强调竖线，和下面的树区分开。 */
       '.dshSplitWs_goalTotal{flex:none;display:flex;flex-direction:column;gap:5px;padding:8px 10px 10px 12px;border-radius:9px;border:.5px solid rgba(94,231,255,.22);border-left:2px solid var(--sw-neon,#5ee7ff);background:linear-gradient(180deg,rgba(94,231,255,.08),rgba(94,231,255,.02))}',
+      /* 阶段排序：总目标与阶段树之间，最右侧的小按钮。 */
+      '.dshSplitWs_goalSortBar{flex:none;display:flex;justify-content:flex-end;margin:-4px 0}',
+      '.dshSplitWs_goalSort{display:inline-flex;align-items:center;justify-content:center;flex:none;width:24px;height:24px;padding:0;border:.5px solid rgba(255,184,119,.28);border-radius:6px;background:rgba(255,184,119,.06);color:rgba(255,208,160,.9);font:inherit;cursor:pointer;transition:border-color .12s ease,background .12s ease,color .12s ease}',
+      '.dshSplitWs_goalSort:hover,.dshSplitWs_goalSort:focus-visible{border-color:rgba(255,184,119,.7);background:rgba(255,184,119,.14);color:#ffe8cc;outline:none}',
       /* 卡片头：标签在左、操作在右，正文另起一行。 */
       '.dshSplitWs_goalCardHead{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}',
       '.dshSplitWs_goalPhaseHead{flex-wrap:wrap;row-gap:4px}',
@@ -610,6 +614,16 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_goalOwnerSelect{flex:1 1 auto;min-width:0;padding:2px 6px;border:.5px solid rgba(255,184,119,.45);border-radius:5px;background:rgba(10,18,30,.85);color:#e0cbb4;font:inherit;font-size:11px;line-height:1.5;cursor:pointer;outline:none;color-scheme:dark}',
       '.dshSplitWs_goalOwnerSelect:hover{border-color:rgba(255,184,119,.5)}',
       '.dshSplitWs_goalOwnerSelect option{background:#101923;color:#e0cbb4}',
+      /*
+       * 验收块：放在阶段负责人下面，一块更淡的底色把它和阶段正文/负责人分开。
+       * 第一行是「验收 + 正文」，第二行是验收负责人 —— 两行共用负责人那套控件。
+       */
+      '.dshSplitWs_goalAcceptBlock{display:flex;flex-direction:column;gap:3px;margin-top:3px;padding:4px 7px 5px;border:.5px solid rgba(94,231,255,.16);border-radius:7px;background:rgba(94,231,255,.04)}',
+      '.dshSplitWs_goalAcceptRow{display:flex;align-items:center;gap:6px;min-width:0}',
+      '.dshSplitWs_goalAcceptOwnerRow{display:flex;align-items:center;gap:6px;min-width:0}',
+      '.dshSplitWs_goalAcceptLabel{flex:none;font-size:10.5px;line-height:16px;color:rgba(94,231,255,.8)}',
+      '.dshSplitWs_goalAcceptText{flex:1 1 auto;min-width:0;text-align:left;padding:0;border:0;background:transparent;color:#cfe4f5;font:inherit;font-size:11.5px;line-height:18px;cursor:text;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+      '.dshSplitWs_goalAcceptText:hover{color:#eaf6ff}',
       /* ── 会议面板 ─────────────────────────────────────────── */
       '.dshSplitWs_meetingPanel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px;overflow-y:auto;box-sizing:border-box}',
       /* `flex:none` 会让它只占内容宽度，下拉就撑不开 —— 改成吃满剩余空间。 */
@@ -1753,6 +1767,11 @@ window.__ModuleLoader__.load({
       goalOwnerName: 'dshSplitWs_goalOwnerName',
       goalOwnerEdit: 'dshSplitWs_goalOwnerEdit',
       goalOwnerEditActive: 'dshSplitWs_goalOwnerEditActive',
+      goalAcceptBlock: 'dshSplitWs_goalAcceptBlock',
+      goalAcceptRow: 'dshSplitWs_goalAcceptRow',
+      goalAcceptOwnerRow: 'dshSplitWs_goalAcceptOwnerRow',
+      goalAcceptLabel: 'dshSplitWs_goalAcceptLabel',
+      goalAcceptText: 'dshSplitWs_goalAcceptText',
       meetingPanel: 'dshSplitWs_meetingPanel',
       meetingNav: 'dshSplitWs_meetingNav',
       meetingBack: 'dshSplitWs_meetingBack',
@@ -1831,6 +1850,8 @@ window.__ModuleLoader__.load({
       goalWsSelect: 'dshSplitWs_goalWsSelect',
       goalTotal: 'dshSplitWs_goalTotal',
       goalTotalLabel: 'dshSplitWs_goalTotalLabel',
+      goalSortBar: 'dshSplitWs_goalSortBar',
+      goalSort: 'dshSplitWs_goalSort',
       goalAddInline: 'dshSplitWs_goalAddInline',
       goalCardHead: 'dshSplitWs_goalCardHead',
       goalPhaseHead: 'dshSplitWs_goalPhaseHead',

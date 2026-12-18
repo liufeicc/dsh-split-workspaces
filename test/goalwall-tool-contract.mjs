@@ -6,7 +6,7 @@
  *   2. add：批量加阶段、批量加执行目标；
  *   3. remove：批量删阶段、删执行目标；
  *   4. update：改正文，且拒绝批量；
- *   5. status：改状态，且拒绝批量、拒绝非法状态；
+ *   5. status：支持批量改状态，任一条非法或重复指定时整批不生效；
  *   6. 定位失败与空 items 的错误处理。
  */
 
@@ -93,6 +93,82 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
 }
 
 {
+  /* 验收在 list/read 可见；工具改阶段内容时不能抹掉验收。 */
+  const { service, call } = makeService();
+  service.writeGoalWall({
+    workspaceId: 'ws-a',
+    total: { text: '总目标' },
+    phases: [{
+      text: '阶段甲',
+      acceptance: { text: '验收标准第一行\n验收标准第二行', ownerId: 's-2', ownerLabel: '验收人乙' },
+    }],
+  });
+  const listed = await call({ action: 'list' });
+  check('list 显示验收首行摘要和验收负责人',
+    listed.text.includes('验收：验收标准第一行') && listed.text.includes('[验收负责人: 验收人乙]'),
+    listed.text);
+  check('list 不展开验收第二行', !listed.text.includes('验收标准第二行'), listed.text);
+  const read = await call({ action: 'read', items: [{ phase: 1 }] });
+  check('read 阶段返回完整验收正文和验收负责人',
+    read.text.includes('验收：验收标准第一行\n验收标准第二行')
+    && read.text.includes('验收负责人：验收人乙'),
+    read.text);
+  const updated = await call({ action: 'update', items: [{ phase: 1, text: '阶段甲改' }] });
+  check('工具改阶段正文后验收仍在',
+    updated.applied === 1
+    && service.readGoalWall().workspaces['ws-a'].phases[0].acceptance.text === '验收标准第一行\n验收标准第二行'
+    && service.readGoalWall().workspaces['ws-a'].phases[0].acceptance.ownerId === 's-2',
+    JSON.stringify(service.readGoalWall().workspaces['ws-a'].phases[0]));
+}
+
+{
+  /* 新增阶段目标时可同时写验收描述；不写也行，加执行目标时忽略该字段。 */
+  const { service, tool, call } = makeService();
+  const acceptanceSchema = tool.parameters.properties.items.items.properties.acceptance;
+  check('工具参数包含可选的 acceptance',
+    acceptanceSchema?.type === 'string'
+    && acceptanceSchema.description.includes('建议')
+    && acceptanceSchema.description.includes('不是必填'),
+    JSON.stringify(acceptanceSchema));
+  check('工具描述鼓励新增阶段时写验收',
+    tool.description.includes('强烈建议') && tool.description.includes('acceptance'),
+    tool.description);
+
+  const added = await call({
+    action: 'add',
+    items: [
+      { text: '阶段带验收', acceptance: '  跑通全部契约测试\n并在真实界面点一遍  ' },
+      { text: '阶段不带验收' },
+    ],
+  });
+  check('add 可同时写验收描述', added.applied === 2 && added.failed === 0, JSON.stringify(added));
+  check('新增回执显示验收首行摘要', added.text.includes('验收：跑通全部契约测试'), added.text);
+  const phases = service.readGoalWall().workspaces['ws-a'].phases;
+  check('验收描述写入阶段并去首尾空白',
+    phases[0].acceptance.text === '跑通全部契约测试\n并在真实界面点一遍',
+    JSON.stringify(phases[0].acceptance));
+  check('不写验收也能新增阶段（非必填）',
+    phases[1].text === '阶段不带验收'
+    && phases[1].acceptance.text === ''
+    && phases[1].acceptance.ownerId === '',
+    JSON.stringify(phases[1]));
+
+  const task = await call({
+    action: 'add',
+    items: [{ phase: 1, text: '执行一', acceptance: '不该写进阶段验收' }],
+  });
+  check('往已有阶段加执行目标时忽略 acceptance',
+    task.applied === 1
+    && service.readGoalWall().workspaces['ws-a'].phases[0].acceptance.text === '跑通全部契约测试\n并在真实界面点一遍',
+    JSON.stringify(service.readGoalWall().workspaces['ws-a'].phases[0].acceptance));
+
+  const longText = 'x'.repeat(1200);
+  await call({ action: 'add', items: [{ text: '长验收阶段', acceptance: longText }] });
+  const longPhase = service.readGoalWall().workspaces['ws-a'].phases[2];
+  check('验收描述超长不截断', longPhase.acceptance.text.length === 1200, String(longPhase.acceptance.text?.length));
+}
+
+{
   const { call } = makeService();
   await call({
     action: 'add',
@@ -145,9 +221,9 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
 }
 
 {
-  const { call } = makeService();
-  await call({ action: 'add', items: [{ text: '阶段一' }] });
-  await call({ action: 'add', items: [{ phase: 1, text: '任务甲' }] });
+  const { service, call } = makeService();
+  await call({ action: 'add', items: [{ text: '阶段一' }, { text: '阶段二' }] });
+  await call({ action: 'add', items: [{ phase: 1, text: '任务甲' }, { phase: 2, text: '任务乙' }] });
 
   const doing = await call({ action: 'status', items: [{ phase: 1, task: 1, status: 'doing' }] });
   check('status 改成执行中', doing.text.includes('[执行中] 任务甲'), doing.text);
@@ -163,9 +239,44 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
 
   const bulk = await call({
     action: 'status',
-    items: [{ phase: 1, task: 1, status: 'done' }, { phase: 1, task: 1, status: 'done' }],
+    items: [
+      { phase: 1, task: 1, status: 'done' },
+      { phase: 1, status: 'doing' },
+      { phase: 2, task: 1, status: 'closed' },
+    ],
+  });
+  check('status 支持批量改阶段与执行目标状态',
+    bulk.applied === 3 && bulk.failed === 0
+    && bulk.text.includes('[已完成] 任务甲')
+    && bulk.text.includes('阶段一  [执行中]')
+    && bulk.text.includes('[已关闭] 任务乙'),
+    JSON.stringify(bulk));
+
+  const beforeRev = service.readGoalWall().workspaces['ws-a'].rev;
+  const invalidBatch = await call({
+    action: 'status',
+    items: [
+      { phase: 1, task: 1, status: 'settled' },
+      { phase: 1, task: 9, status: 'closed' },
+    ],
   }).catch((error) => error);
-  check('status 拒绝批量', bulk instanceof Error && bulk.message.includes('逐条'), String(bulk));
+  const afterInvalid = service.readGoalWall().workspaces['ws-a'];
+  check('批量状态任一条非法时整批不生效',
+    invalidBatch instanceof Error
+    && afterInvalid.rev === beforeRev
+    && afterInvalid.phases[0].tasks[0].status === 'done'
+    && afterInvalid.phases[0].status === 'doing',
+    String(invalidBatch));
+
+  const duplicate = await call({
+    action: 'status',
+    items: [
+      { phase: 1, task: 1, status: 'settled' },
+      { phase: 1, task: 1, status: 'closed' },
+    ],
+  }).catch((error) => error);
+  check('同一目标在一批里重复指定被拒绝',
+    duplicate instanceof Error && duplicate.message.includes('重复指定'), String(duplicate));
 }
 
 {

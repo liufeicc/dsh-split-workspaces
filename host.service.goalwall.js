@@ -71,13 +71,31 @@ export function writeGoalWall(service, request) {
       .filter((phase) => typeof phase?.id === 'string' && typeof phase?.status === 'string')
       .map((phase) => [phase.id, phase.status]),
   );
-  const phasesWithStatus = rawPhases.map((phase) => {
+  /*
+   * 验收同样是后加字段：旧客户端整树覆盖写时不带 acceptance，直接 normalize
+   * 会把已有验收清空。与 status 一样，只有调用方显式带了 acceptance 字段
+   * 才采用新值，否则按阶段 id 继承旧验收。
+   */
+  const inheritedAcceptance = new Map(
+    (currentTree?.phases ?? [])
+      .filter((phase) => typeof phase?.id === 'string'
+        && phase?.acceptance !== null && typeof phase?.acceptance === 'object')
+      .map((phase) => [phase.id, phase.acceptance]),
+  );
+  const phasesWithCompatFields = rawPhases.map((phase) => {
     if (phase === null || typeof phase !== 'object') return phase;
-    if (phase.status !== undefined) return phase;
-    const previousStatus = typeof phase.id === 'string' ? inheritedStatus.get(phase.id) : undefined;
-    return previousStatus === undefined ? phase : { ...phase, status: previousStatus };
+    let next = phase;
+    if (next.status === undefined) {
+      const previousStatus = typeof next.id === 'string' ? inheritedStatus.get(next.id) : undefined;
+      if (previousStatus !== undefined) next = { ...next, status: previousStatus };
+    }
+    if (next.acceptance === undefined) {
+      const previousAcceptance = typeof next.id === 'string' ? inheritedAcceptance.get(next.id) : undefined;
+      if (previousAcceptance !== undefined) next = { ...next, acceptance: previousAcceptance };
+    }
+    return next;
   });
-  const tree = normalizeGoalTree({ total: request?.total, phases: phasesWithStatus });
+  const tree = normalizeGoalTree({ total: request?.total, phases: phasesWithCompatFields });
   /*
    * 乐观并发校验：调用方带 `baseRev` 时必须与当前版本一致。
    *
@@ -118,7 +136,7 @@ export function writeGoalWall(service, request) {
  * 其余编辑（改名、删除、改执行目标状态）仍走 {@link writeGoalWall}。
  *
  * @param service - PaneDispatchService。
- * @param request - `{ workspaceId, text }`。
+ * @param request - `{ workspaceId, text, acceptance? }`；`acceptance` 是可选的验收描述。
  * @returns `{ ok: true, tree }` 或 `{ ok: false, reason }`。
  */
 export function addPhase(service, request) {
@@ -126,7 +144,7 @@ export function addPhase(service, request) {
   if (workspaceId === '') return { ok: false, reason: 'workspaceId 不能为空' };
   const current = service.goalWall.get(workspaceId) ?? normalizeGoalTree(undefined);
   const tree = normalizeGoalTree(current);
-  const phase = addPhaseRow(tree.phases, request?.text);
+  const phase = addPhaseRow(tree.phases, request?.text, request?.acceptance);
   if (phase === undefined) {
     return { ok: false, reason: tree.phases.length >= MAX_PHASES ? `阶段目标最多 ${MAX_PHASES} 个` : '阶段目标内容不能为空' };
   }

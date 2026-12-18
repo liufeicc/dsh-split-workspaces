@@ -81,6 +81,38 @@ function homedirOf() {
   check('emptyGoalTree 给出独立对象', viaFactory !== emptyGoalTree());
 }
 
+{
+  /* 验收：每个阶段最多一个（对象），旧数据缺 acceptance 时补空验收。 */
+  const tree = normalizeGoalTree({
+    phases: [
+      {
+        id: 'p1',
+        text: '阶段一',
+        acceptance: { text: '  跑通全部测试  ', ownerId: ' s-2 ', ownerLabel: '验收负责人', updatedAt: 123 },
+      },
+      { id: 'p2', text: '阶段二' },
+    ],
+  });
+  const first = tree.phases[0].acceptance;
+  check('验收正文去首尾空白', first.text === '跑通全部测试', first.text);
+  check('验收负责人原样保留',
+    first.ownerId === 's-2' && first.ownerLabel === '验收负责人' && first.updatedAt === 123,
+    JSON.stringify(first));
+  check('旧阶段缺验收时补空验收',
+    tree.phases[1].acceptance !== null
+    && typeof tree.phases[1].acceptance === 'object'
+    && tree.phases[1].acceptance.text === ''
+    && tree.phases[1].acceptance.ownerId === '',
+    JSON.stringify(tree.phases[1].acceptance));
+  const longAcceptance = normalizeGoalTree({
+    phases: [{ id: 'p3', text: '阶段三', acceptance: { text: 'x'.repeat(3000) } }],
+  });
+  check('验收正文不截断', longAcceptance.phases[0].acceptance.text.length === 3000,
+    String(longAcceptance.phases[0].acceptance.text.length));
+  check('空验收的更新时间保持 0',
+    normalizeGoalTree({ phases: [{ id: 'p4', text: '阶段四' }] }).phases[0].acceptance.updatedAt === 0);
+}
+
 // ── 2. 数量约束 ─────────────────────────────────────────────────────────────
 
 {
@@ -168,13 +200,85 @@ function homedirOf() {
     JSON.stringify(service.readGoalWall().workspaces));
 }
 
+{
+  /* 验收：写入、旧客户端覆盖时继承、显式传空可清空。 */
+  const service = new PaneDispatchService({});
+  const written = service.writeGoalWall({
+    workspaceId: 'ws-accept',
+    total: { text: '总目标' },
+    phases: [{
+      id: 'p1',
+      text: '阶段一',
+      acceptance: { text: '跑通全部单测', ownerId: 's-9', ownerLabel: '验收负责人' },
+    }],
+  });
+  check('写入验收成功',
+    written.ok === true
+    && written.tree.phases[0].acceptance.text === '跑通全部单测'
+    && written.tree.phases[0].acceptance.ownerId === 's-9',
+    JSON.stringify(written));
+  check('读回验收',
+    service.readGoalWall().workspaces['ws-accept'].phases[0].acceptance.text === '跑通全部单测');
+
+  /* 旧客户端整树覆盖时不带 acceptance，必须按阶段 id 继承，不能抹掉验收。 */
+  const oldClientWrite = service.writeGoalWall({
+    workspaceId: 'ws-accept',
+    total: { text: '总目标改' },
+    phases: [{ id: 'p1', text: '阶段一改' }],
+  });
+  check('旧客户端整树写入保留验收',
+    oldClientWrite.ok === true
+    && oldClientWrite.tree.phases[0].acceptance.text === '跑通全部单测'
+    && oldClientWrite.tree.phases[0].acceptance.ownerId === 's-9',
+    JSON.stringify(oldClientWrite.tree.phases[0]));
+
+  const cleared = service.writeGoalWall({
+    workspaceId: 'ws-accept',
+    total: { text: '总目标改' },
+    phases: [{
+      id: 'p1',
+      text: '阶段一改',
+      acceptance: { text: '', ownerId: 's-9', ownerLabel: '验收负责人' },
+    }],
+  });
+  check('显式传空验收可以清空正文但保留负责人',
+    cleared.ok === true
+    && cleared.tree.phases[0].acceptance.text === ''
+    && cleared.tree.phases[0].acceptance.ownerId === 's-9',
+    JSON.stringify(cleared.tree.phases[0].acceptance));
+
+  const added = service.addGoalPhase({ workspaceId: 'ws-accept', text: '阶段二' });
+  check('新增阶段默认带空验收',
+    added.ok === true
+    && added.tree.phases[1].acceptance.text === ''
+    && added.tree.phases[1].acceptance.ownerId === '',
+    JSON.stringify(added.tree.phases[1]?.acceptance));
+
+  const acceptedPhase = service.addGoalPhase({
+    workspaceId: 'ws-accept',
+    text: '阶段三',
+    acceptance: '  验收阶段三  ',
+  });
+  check('addGoalPhase 可同时写验收描述',
+    acceptedPhase.ok === true
+    && acceptedPhase.tree.phases[2].acceptance.text === '验收阶段三'
+    && acceptedPhase.tree.phases[2].acceptance.updatedAt > 0,
+    JSON.stringify(acceptedPhase.tree.phases[2]?.acceptance));
+}
+
 // ── 4. 落盘与读回 ───────────────────────────────────────────────────────────
 
 {
   saveGoalWall({
     'ws-file': {
       total: { text: '落盘总目标' },
-      phases: [{ id: 'p9', text: '落盘阶段', status: 'settled', tasks: [{ id: 't9', text: '落盘任务', status: 'done' }] }],
+      phases: [{
+        id: 'p9',
+        text: '落盘阶段',
+        status: 'settled',
+        acceptance: { text: '落盘验收', ownerId: 's-9', ownerLabel: '验收负责人' },
+        tasks: [{ id: 't9', text: '落盘任务', status: 'done' }],
+      }],
     },
   });
   const loaded = loadGoalWall();
@@ -183,6 +287,10 @@ function homedirOf() {
     loaded['ws-file']?.phases?.[0]?.tasks?.[0]?.status === 'done');
   check('落盘后能读回阶段目标状态',
     loaded['ws-file']?.phases?.[0]?.status === 'settled');
+  check('落盘后能读回验收正文与负责人',
+    loaded['ws-file']?.phases?.[0]?.acceptance?.text === '落盘验收'
+    && loaded['ws-file']?.phases?.[0]?.acceptance?.ownerId === 's-9'
+    && loaded['ws-file']?.phases?.[0]?.acceptance?.ownerLabel === '验收负责人');
 
   saveGoalWall({ 'ws-empty': { total: { text: '' }, phases: [] } });
   check('空树不写进文件', loadGoalWall()['ws-empty'] === undefined);

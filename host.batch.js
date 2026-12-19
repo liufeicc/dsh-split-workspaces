@@ -167,7 +167,7 @@ function composeItemNote(outcome, interruptedBy) {
   } else if (status === 'paused') {
     lines.push('目标已暂停，未交付。');
   } else if (status === 'blocked') {
-    lines.push('目标受阻，未交付。');
+    lines.push('目标受阻，未交付。可以把上面的受阻原因转告用户；需要继续时，用 dispatch_task 带 task 重新派（会先清掉这个受阻目标）。');
   } else if (status === 'cleared') {
     lines.push('目标已被清除，未交付。');
   } else if (status === 'cancelled') {

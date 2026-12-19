@@ -336,6 +336,18 @@ check('清空目标等于解除绑定', (() => {
   check('目标卡住时，它自己的状态是 blocked', value.results[0].status === 'blocked', JSON.stringify(value));
   check('整批状态是 partial（有结论，但不算做成）', value.status === 'partial', JSON.stringify(value));
   check('卡住原因会附在结论里', value.results[0].reply.includes('连续三轮卡在同一个权限问题上'), value.results[0].reply);
+  /*
+   * 真机反馈：目标受阻后 dispatch_task 只看到 blocked（未交付）和过程稿，看不到
+   * 受阻原因。原因在 reply 里、B 最后一段发言在 progress 里；旧渲染「有过程稿就
+   * 不打印 reply」把原因吞掉了。模型读的是渲染后的文本，这里必须直接断言它。
+   */
+  const rendered = tool.output.render({}, value)[0].text;
+  check('渲染结果同时包含受阻原因与过程稿（不再被过程稿挤掉）',
+    rendered.includes('连续三轮卡在同一个权限问题上') && rendered.includes('卡在权限上'),
+    rendered);
+  check('blocked 的 note 给出后续动作（转告用户或重新派）',
+    value.results[0].note.includes('转告用户') && value.results[0].note.includes('重新派'),
+    value.results[0].note);
 }
 
 {

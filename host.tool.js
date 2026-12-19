@@ -265,9 +265,20 @@ export function createDispatchTool(service, ownerId) {
           else if (item.deliverable === true) flag = '已交付';
           else if (item.interruptedBy === 'user') flag = '用户手动停止，未交付';
           lines.push('', '—— ' + item.target + '：' + item.status + '（' + flag + '）');
-          if (typeof item.progress === 'string' && item.progress !== '') lines.push(item.progress);
-          else if (item.reply !== '') lines.push(item.reply);
-          else if (item.status !== 'accepted' && item.status !== 'rejected') lines.push('（没有可读的结论）');
+          /*
+           * `reply` 与 `progress` 是两件事，必须都渲染，不能二选一：
+           *   - 交付时 `reply` 是结论；未交付时它是结束原因（受阻的 blockedReason、
+           *     暂停说明、用户手停等），`progress` 是过程稿；
+           *   - 旧实现「有过程稿就不打印 reply」，于是只要目标卡住前说过一句话，
+           *     受阻原因就被整个吞掉 —— A 只看到 blocked（未交付），不知道卡在哪。
+           */
+          const reply = typeof item.reply === 'string' ? item.reply : '';
+          const progress = typeof item.progress === 'string' ? item.progress : '';
+          if (reply !== '') lines.push(reply);
+          if (progress !== '') lines.push(progress);
+          if (reply === '' && progress === '' && item.status !== 'accepted' && item.status !== 'rejected') {
+            lines.push('（没有可读的结论）');
+          }
           if (item.note !== '') lines.push(item.note);
         }
         if (value.note !== '') lines.push('', value.note);

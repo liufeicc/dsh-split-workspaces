@@ -57,6 +57,7 @@
     "client.graph.dialogs.js",
     "client.graph.rail.state.js",
     "client.graph.geometry.js",
+    "client.graph.reorder.js",
     "client.graph.view.js",
     "client.graph.rail.js",
     "client.graph.model.js",

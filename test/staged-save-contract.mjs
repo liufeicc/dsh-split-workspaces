@@ -87,6 +87,45 @@ const cardsOf = (tree, sessionId) => findAll(tree, (node) => (
 }
 
 {
+  const payload = layout.serialize(null, new Map(), {
+    edges: [],
+    staged: ['s-a'],
+    treeOrder: ['s-a', 's-a', '', null, 's-b'],
+    workspaceOrder: ['ws-b', '', 'ws-b', 5, 'ws-a'],
+  }, { scope: 'graph' });
+  check('拖动顺序写进 graph.treeOrder / workspaceOrder（去重、保留空串工作区）',
+    payload !== null
+    && JSON.stringify(payload.graph.treeOrder) === JSON.stringify(['s-a', 's-b'])
+    && JSON.stringify(payload.graph.workspaceOrder) === JSON.stringify(['ws-b', '', 'ws-a']),
+    JSON.stringify(payload?.graph));
+  const restored = layout.restore(payload, {
+    workspaces: [],
+    isValidGraphSession: () => true,
+    presetIds: [],
+  });
+  check('恢复时保留拖动顺序',
+    restored !== null
+    && JSON.stringify(restored.graph.treeOrder) === JSON.stringify(['s-a', 's-b'])
+    && JSON.stringify(restored.graph.workspaceOrder) === JSON.stringify(['ws-b', '', 'ws-a']),
+    JSON.stringify(restored?.graph));
+  const tiles = layout.serialize(
+    {
+      panes: [{ key: 'pane-1', workspaceId: 'ws-a', sessionId: null, preset: null, follow: true }],
+      layout: { type: 'leaf', paneKey: 'pane-1' },
+      activeKey: 'pane-1',
+    },
+    new Map([['ws-a', { workspaceId: 'ws-a', path: '/tmp/a' }]]),
+    null,
+    { scope: 'tiles', previous: payload },
+  );
+  check('平铺模式保存会把拖动顺序一起带上',
+    tiles !== null
+    && JSON.stringify(tiles.graph?.treeOrder) === JSON.stringify(['s-a', 's-b'])
+    && JSON.stringify(tiles.graph?.workspaceOrder) === JSON.stringify(['ws-b', '', 'ws-a']),
+    JSON.stringify(tiles?.graph));
+}
+
+{
   // 平铺模式保存只写棋盘，但必须把上一次保存的 staged 一起带上，不能清空。
   const previous = layout.serialize(null, new Map(), { edges: [], staged: ['s-a'] }, { scope: 'graph' });
   const tiles = layout.serialize(

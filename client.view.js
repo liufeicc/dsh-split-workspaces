@@ -130,6 +130,9 @@ window.__ModuleLoader__.load({
          * 这份状态也会随「保存画布」写进 graph.staged，刷新后恢复。
          */
         const stagedSessions = graphState.staged;
+        /** 用户手动拖动得到的块顺序（树根 / 待连线工作区分组），传给布局计算。 */
+        const treeOrder = graphState.treeOrder;
+        const workspaceOrder = graphState.workspaceOrder;
         /*
          * 启动流程（布局读取、清单等待、播种/恢复）在独立 hook 里，
          * 这里只接收它算好的状态（待连线节点已由 restoreSavedLayout 写回 graphStore）。
@@ -444,8 +447,8 @@ window.__ModuleLoader__.load({
          * 箭头之后自动从左侧列进入右侧的树；删掉箭头又回到待连线列。
          */
         const graphLayout = useMemo(() => plan.buildGraphLayout({
-          edges: graphState.edges, graphCards, graphModel, stagedSessions,
-        }), [graphState.edges, graphCards, graphModel, stagedSessions]);
+          edges: graphState.edges, graphCards, graphModel, stagedSessions, treeOrder, workspaceOrder,
+        }), [graphState.edges, graphCards, graphModel, stagedSessions, treeOrder, workspaceOrder]);
         /**
          * 左侧二级选择器的数据：工作区 → **还没加入画布**的会话。
          *

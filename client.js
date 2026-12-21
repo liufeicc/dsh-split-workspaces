@@ -73,7 +73,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道。视图块通过 `createView({ build })` 拿到它，
      * 不自己再存一份 —— 两处手写正是版本号漂移的来源。
      */
-    const CLIENT_BUILD = '2026-12-21a';
+    const CLIENT_BUILD = '2026-12-21h';
 
     /*
      * 「用文件管理器打开目录」用的是 dsh 自带的 Session 远端命名空间
@@ -175,6 +175,7 @@ window.__ModuleLoader__.load({
       './client.graph.dialogs.js',
       './client.graph.rail.state.js',
       './client.graph.geometry.js',
+      './client.graph.reorder.js',
       './client.graph.view.js',
       './client.graph.rail.js',
       './client.graph.goalwall.js',
@@ -210,9 +211,9 @@ window.__ModuleLoader__.load({
         return Promise.reject(new Error('client module loader 不支持包内代码块（require.async 缺失）'));
       }
       return Promise.all(CHUNK_FILES.map((file) => require.async(file)))
-        .then(([shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphStoreChunk, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view]) => {
+        .then(([shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphStoreChunk, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphReorder, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view]) => {
           const mods = {
-            shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view,
+            shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphReorder, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view,
           };
           /*
            * 纯模型块按职责拆成三份，这里合并回 `mods.model`：布局树与窗格 store
@@ -385,11 +386,11 @@ window.__ModuleLoader__.load({
         board: mods.viewBoard,
       });
 
-      // 样式表：同一个页面重复加载时只插一次。
+      // 样式表：同一个页面重复加载时复用标签并刷新内容（热重载也能拿到新样式）。
       ctx.effect(() => {
         if (typeof document === 'undefined') return () => {};
         const existing = document.querySelector('style[data-plugin-css=' + JSON.stringify(CSS_ID) + ']');
-        if (existing !== null) return () => {};
+        if (existing !== null) { existing.textContent = mods.styles.CSS; return () => {}; }
         const tag = document.createElement('style');
         tag.dataset.plugin = PLUGIN_ID;
         tag.dataset.pluginCss = CSS_ID;
@@ -434,6 +435,11 @@ window.__ModuleLoader__.load({
        */
       const viewModeStore = mods.graphModel.createViewModeStore();
       const graphStore = mods.graphModel.createGraphStore();
+      /* 卡片拖动排序：树整块 / 待连线按工作区整组上下移动（事件委托在文档上）。 */
+      ctx.effect(() => mods.graphReorder.installGraphReorder({
+        doc: typeof document === 'undefined' ? undefined : document,
+        win: typeof window === 'undefined' ? undefined : window, store: graphStore, graphModel: mods.graphModel,
+      }), 'split-workspaces: graph reorder');
       /*
        * 「视频逐帧查看」浮窗的调用入口，由 @local/dsh-video-frame-viewer 的客户端
        * 半边用 ctx.provide 发布 `{ open(), close(), toggle() }`。

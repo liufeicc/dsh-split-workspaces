@@ -12,7 +12,6 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const { memo, useCallback, useEffect, useMemo, useRef, useState } = React;
     const h = React.createElement;
-
     /**
      * 设计模式的整块画布。
      *
@@ -112,7 +111,6 @@ window.__ModuleLoader__.load({
         for (const item of layout.items) index.set(item.key, item);
         return index;
       }, [layout]);
-
       /** 画布坐标：把视口坐标减去内容层在视口里的位置，再补上滚动容器的偏移。 */
       const toCanvas = useCallback((event) => {
         const canvas = canvasRef.current;
@@ -124,7 +122,6 @@ window.__ModuleLoader__.load({
           y: event.clientY - rect.top + (scroll === null ? 0 : scroll.scrollTop),
         };
       }, []);
-
       const onPortDown = useCallback((event, paneKey) => {
         event.preventDefault();
         event.stopPropagation();
@@ -293,7 +290,6 @@ window.__ModuleLoader__.load({
             : rejectCode === 'duplicate' ? t('graph.rejectDuplicate')
               : t('graph.rejectGeneric')
       );
-
       const cards = cardList.map((card) => {
         const item = itemsByKey.get(card.key);
         if (item === undefined) return null;
@@ -334,7 +330,8 @@ window.__ModuleLoader__.load({
           'data-session': card.key,
           'data-running': card.running === true ? 'true' : 'false',
           'data-staged': isStaged ? 'true' : 'false',
-          'data-actions': hasActions ? 'true' : undefined,
+          // data-workspace：卡片所属工作区 key（未归属工作区为空串），拖动排序按它把待连线卡片归组。
+          'data-actions': hasActions ? 'true' : undefined, 'data-workspace': card.workspaceKey === undefined ? '' : card.workspaceKey,
           /*
            * 点卡片 = 打开这张卡片对应会话的浮动窗格（输入、切会话都照旧）。
            * 不再切回平铺：任务分派里点开一段对话看细节，不该把画布本身关掉。
@@ -484,7 +481,7 @@ window.__ModuleLoader__.load({
          * 基础线用 60% 透明度的同色，叠一条流动的高光，光点沿箭头方向滑动。
          */
         const color = accentFor(edge.from);
-        return h('g', { key: edge.from + '>' + edge.to },
+        return h('g', { key: edge.from + '>' + edge.to, 'data-edge-from': edge.from, 'data-edge-to': edge.to },
           h('path', {
             key: 'line',
             d: geometry.d,
@@ -552,6 +549,8 @@ window.__ModuleLoader__.load({
         return h('div', {
           key: 'note-' + edge.from + '>' + edge.to,
           className: css.graphEdgeNote,
+          'data-edge-from': edge.from,
+          'data-edge-to': edge.to,
           role: 'button',
           tabIndex: 0,
           title: edge.note,

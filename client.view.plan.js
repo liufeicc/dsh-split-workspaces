@@ -296,12 +296,20 @@ window.__ModuleLoader__.load({
         const index = new Map();
         for (const card of graphCards) index.set(card.key, card);
         return index;
-      return index;
     }
 
-    /** 画布布局：待连线列 + 已连成树的节点。 */
+    /**
+     * 画布布局：待连线列 + 已连成树的节点。
+     *
+     * @param context.edges - 已连接的边。
+     * @param context.graphCards - 卡片（含 `workspaceKey` / `workspaceTitle`）。
+     * @param context.graphModel - 图模型块。
+     * @param context.stagedSessions - 已拖入画布但还没连线的会话集合。
+     * @param context.treeOrder - 用户手动拖动得到的树根顺序（从上到下，可缺省）。
+     * @param context.workspaceOrder - 用户手动拖动得到的待连线工作区分组顺序（从上到下，可缺省）。
+     */
     function buildGraphLayout(context) {
-      const { edges, graphCards, graphModel, stagedSessions } = context;
+      const { edges, graphCards, graphModel, stagedSessions, treeOrder, workspaceOrder } = context;
         const connected = new Set();
         for (const edge of edges) {
           connected.add(edge.from);
@@ -309,30 +317,59 @@ window.__ModuleLoader__.load({
         }
         const cardByKey = new Map(graphCards.map((card) => [card.key, card]));
         /*
-         * 树的先后用同一套稳定排序（工作区 → 显示名），与 `buildGraphCards` 返回的
-         * 顺序一致；调用方即使传进来一个没排序的数组，布局也不依赖它的顺序。
+         * 手动拖动顺序优先：`treeOrder` 列了根会话 id 的树按它排，其余树按
+         * 「工作区 → 显示名」稳定排在后面；同一棵树里仍由布局函数按显示名展开。
+         * 没有手动顺序时与上一版行为完全一致（不跟 updatedAt 走）。
          */
+        const treeRank = new Map();
+        for (const id of Array.isArray(treeOrder) ? treeOrder : []) {
+          if (typeof id === 'string' && id !== '' && !treeRank.has(id)) treeRank.set(id, treeRank.size);
+        }
+        const treeOrderOf = (card) => {
+          const root = typeof graphModel.treeRootOf === 'function'
+            ? graphModel.treeRootOf(edges, card.key)
+            : card.key;
+          return treeRank.has(root) ? treeRank.get(root) : Number.POSITIVE_INFINITY;
+        };
         const treeKeys = graphCards
           .filter((card) => connected.has(card.key))
           .slice()
-          .sort(compareCards)
+          .sort((left, right) => {
+            const leftRank = treeOrderOf(left);
+            const rightRank = treeOrderOf(right);
+            if (leftRank !== rightRank) return leftRank - rightRank;
+            return compareCards(left, right);
+          })
           .map((card) => card.key);
         /*
          * 待连线卡片：**按工作区分组，同一工作区的排在一起**，组内保留拖入顺序
-         * （`stagedSessions` 是 Set，遍历顺序就是加入顺序）。先按拖入顺序展开，
-         * 再用稳定排序按工作区排：同组内相对顺序不变。
+         * （`stagedSessions` 是 Set，遍历顺序就是加入顺序）。
+         * 分组顺序先看用户拖动留下的 `workspaceOrder`；不在其中的按工作区名排序，
+         * 未归属工作区垫底。同组内先用拖入序号兜底，所以拖入顺序不变。
          */
+        const workspaceRank = new Map();
+        for (const key of Array.isArray(workspaceOrder) ? workspaceOrder : []) {
+          if (typeof key === 'string' && !workspaceRank.has(key)) workspaceRank.set(key, workspaceRank.size);
+        }
+        const workspaceKeyOf = (card) => (
+          card.workspaceKey === undefined || card.workspaceKey === null ? '' : card.workspaceKey
+        );
+        const groupRankOf = (card) => {
+          const key = workspaceKeyOf(card);
+          return workspaceRank.has(key) ? workspaceRank.get(key) : Number.POSITIVE_INFINITY;
+        };
         const stagedKeys = [...stagedSessions]
           .filter((key) => cardByKey.has(key) && !connected.has(key))
           .map((key, index) => ({ card: cardByKey.get(key), index }))
           .sort((left, right) => {
-            const leftOrphan = left.card.workspaceKey === undefined
-              || left.card.workspaceKey === null || left.card.workspaceKey === '';
-            const rightOrphan = right.card.workspaceKey === undefined
-              || right.card.workspaceKey === null || right.card.workspaceKey === '';
+            const leftRank = groupRankOf(left.card);
+            const rightRank = groupRankOf(right.card);
+            if (leftRank !== rightRank) return leftRank - rightRank;
+            const leftOrphan = workspaceKeyOf(left.card) === '';
+            const rightOrphan = workspaceKeyOf(right.card) === '';
             if (leftOrphan !== rightOrphan) return leftOrphan ? 1 : -1;
             return compareText(left.card.workspaceTitle, right.card.workspaceTitle)
-              || compareText(left.card.workspaceKey, right.card.workspaceKey)
+              || compareText(workspaceKeyOf(left.card), workspaceKeyOf(right.card))
               || left.index - right.index;
           })
           .map((item) => item.card.key);

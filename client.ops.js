@@ -147,6 +147,9 @@ window.__ModuleLoader__.load({
              * 再切回来时组件会卸载重挂，只有 store 里的这份不会丢（见 createGraphStore）。
              */
             graphStore.setStaged(staged);
+            // 手动拖动排出的块顺序；旧布局没有这两个字段时恢复为空（走稳定默认顺序）。
+            graphStore.setTreeOrder(Array.isArray(restored.graph.treeOrder) ? restored.graph.treeOrder : []);
+            graphStore.setWorkspaceOrder(Array.isArray(restored.graph.workspaceOrder) ? restored.graph.workspaceOrder : []);
           } catch {
             graph = false;
             staged = [];

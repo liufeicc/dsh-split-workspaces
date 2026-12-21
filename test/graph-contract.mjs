@@ -195,7 +195,7 @@ check('没有待连线卡片时布局与原来的树布局完全一致', (() => 
     updatedAt,
     cwd: workspaceId === 'ws-a' ? '/tmp/alpha' : '/tmp/beta',
   });
-  const build = (updatedAt, edges, stagedIds) => {
+  const build = (updatedAt, edges, stagedIds, orders = {}) => {
     const sessionState = {
       phase: 'ready',
       ids: ['s-b', 's-a', 's-d', 's-c'],
@@ -219,7 +219,14 @@ check('没有待连线卡片时布局与原来的树布局完全一致', (() => 
       t: (key) => key,
       model,
     });
-    const layout = plan.buildGraphLayout({ edges, graphCards: cards, graphModel: graph, stagedSessions });
+    const layout = plan.buildGraphLayout({
+      edges,
+      graphCards: cards,
+      graphModel: graph,
+      stagedSessions,
+      treeOrder: orders.treeOrder,
+      workspaceOrder: orders.workspaceOrder,
+    });
     return { cards, layout };
   };
   const stagedItems = new Set(['s-c', 's-a', 's-d', 's-b']);
@@ -253,6 +260,25 @@ check('没有待连线卡片时布局与原来的树布局完全一致', (() => 
   check('树布局整体不随 updatedAt 变化',
     JSON.stringify(treeBefore.layout.items) === JSON.stringify(treeAfter.layout.items),
     JSON.stringify(treeAfter.layout.items));
+
+  /*
+   * 手动拖动顺序：`treeOrder` 决定树块从上到下的顺序，`workspaceOrder` 决定
+   * 待连线列里工作区分组的顺序；没列出来的仍按稳定默认顺序排。
+   */
+  const manualStaged = build({ a: 1, b: 2, c: 3, d: 4 }, [], stagedItems,
+    { workspaceOrder: ['ws-b', 'ws-a'] });
+  check('拖动后的 workspaceOrder 决定待连线工作区分组顺序',
+    JSON.stringify(stagedOrder(manualStaged)) === JSON.stringify(['s-c', 's-d', 's-a', 's-b']),
+    JSON.stringify(stagedOrder(manualStaged)));
+  const manualTree = build({ a: 1, b: 2, c: 3, d: 4 }, treeEdges, [], { treeOrder: ['s-c', 's-a'] });
+  check('拖动后的 treeOrder 决定树块上下顺序',
+    itemOf(manualTree, 's-c').y < itemOf(manualTree, 's-a').y,
+    'a=' + String(itemOf(manualTree, 's-a')?.y) + ' c=' + String(itemOf(manualTree, 's-c')?.y));
+  check('树根助手：沿上级找到根，且对环有兜底',
+    graph.treeRootOf([edge('a', 'b'), edge('b', 'c')], 'c') === 'a'
+    && graph.treeRootOf([], 'x') === 'x'
+    && typeof graph.treeRootOf([edge('a', 'b'), edge('b', 'a')], 'a') === 'string',
+    String(graph.treeRootOf([edge('a', 'b'), edge('b', 'c')], 'c')));
 }
 
 // ── 落点判定 ──
@@ -388,6 +414,26 @@ check('删除会话时待连线集合也一起清掉',
   graphStore.getSnapshot().staged.has('t-2') === false && graphStore.getSnapshot().staged.has('t-1') === true);
 graphStore.setEdges([]);
 check('整批替换边不会清掉待连线集合', graphStore.getSnapshot().staged.has('t-1'));
+graphStore.setTreeOrder(['t-2', 't-1', 't-2', '', null, 't-3']);
+check('setTreeOrder 清洗坏值并去重',
+  JSON.stringify(graphStore.getSnapshot().treeOrder) === JSON.stringify(['t-2', 't-1', 't-3']),
+  JSON.stringify(graphStore.getSnapshot().treeOrder));
+check('setTreeOrder 顺序没变时不发布新快照', (() => {
+  const before = graphStore.getSnapshot();
+  return graphStore.setTreeOrder(['t-2', 't-1', 't-3']) === false && graphStore.getSnapshot() === before;
+})());
+graphStore.setWorkspaceOrder(['ws-b', '', 'ws-b', 7, 'ws-a']);
+check('setWorkspaceOrder 允许空串（未归属工作区）并去重',
+  JSON.stringify(graphStore.getSnapshot().workspaceOrder) === JSON.stringify(['ws-b', '', 'ws-a']),
+  JSON.stringify(graphStore.getSnapshot().workspaceOrder));
+check('setWorkspaceOrder 顺序没变时不发布新快照', (() => {
+  const before = graphStore.getSnapshot();
+  return graphStore.setWorkspaceOrder(['ws-b', '', 'ws-a']) === false && graphStore.getSnapshot() === before;
+})());
+graphStore.removeSession('t-1');
+check('删除会话时树顺序里的旧根也清掉',
+  JSON.stringify(graphStore.getSnapshot().treeOrder) === JSON.stringify(['t-2', 't-3']),
+  JSON.stringify(graphStore.getSnapshot().treeOrder));
 
 const modeStore = graph.createViewModeStore();
 check('面板默认是平铺模式', modeStore.getSnapshot().mode === graph.MODE_TILES);

@@ -277,7 +277,11 @@ the tab strip is hidden for now and the panel simply follows whichever session h
   only after an arrow is drawn, and drops back to unwired when that arrow is deleted. Unwired
   cards are **grouped by workspace** (same-workspace cards stay together, keeping drag-in order
   inside each group), and trees are ordered stably by workspace and display name — **never by
-  a session's latest update time**, so talking in a session never bumps its card to the top. Sessions
+  a session's latest update time**, so talking in a session never bumps its card to the top.
+  **Drag a card to reorder vertically**: dragging any card of a connected tree moves the whole
+  tree (or the whole workspace group for an unwired card): the dragged block is dimmed and follows
+  the pointer, the target block gets one overall border, and releasing inserts the block before
+  or after the target. The order is saved with "Save canvas". Sessions
   **with content** that belong to no registered workspace go into an "unknown workspace" group
   at the end. Ordinary blank sessions appear as **"Untitled session"** cards (newest one per
   workspace only, so historic shells do not flood the picker); a blank session carrying a
@@ -1066,8 +1070,11 @@ the whole implementation.
   `dsh-mcp-workspace-policy`).
 - `client.graph.model.js` — the pure model: the four edge checks, layered layout, drop
   resolution, and the graph → bindings conversion. No React, so it runs under Node.
-- `client.graph.store.js` — the dispatch graph store (edges + the "unwired" staged set):
-  plugin-level state, so staged cards survive a main-panel switch (SplitPanel unmount/remount).
+- `client.graph.store.js` — the dispatch graph store (edges, the "unwired" staged set, and manual
+  tree/workspace orders): plugin-level state, so staged cards and order survive a main-panel switch.
+- `client.graph.reorder.js` — drag-to-reorder on the canvas: dragging any card of a tree moves the
+  whole tree, dragging an unwired card moves its whole workspace group (document-level delegation,
+  independent of React render details).
 - `client.graph.view.js` — design mode: the collapsible workspace/session picker that drags
   cards onto the canvas, plus cards, bezier arrows, drag-to-connect, delete buttons, and the
   **rename dialog** shared by both pencils (card and picker row).

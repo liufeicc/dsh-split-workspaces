@@ -904,7 +904,14 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_graphWorkNotePanel{width:min(460px,100%)}',
       '.dshSplitWs_graphWorkNoteInput{min-height:150px;resize:vertical;line-height:19px}',
       '.dshSplitWs_graphWorkNoteCount{font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-secondary);text-align:right;margin-top:-2px}',
-      '.dshSplitWs_graphCard{position:absolute;display:flex;flex-direction:row;gap:0;box-sizing:border-box;padding:0;border:.5px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);cursor:pointer;overflow:hidden}',
+      '.dshSplitWs_graphCard{position:absolute;display:flex;flex-direction:row;gap:0;box-sizing:border-box;padding:0;border:.5px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);cursor:pointer;overflow:hidden;user-select:none;-webkit-user-select:none}',
+      // 拖动排序：被拖动的整块（整棵树 / 整个工作区分组）虚化，目标块由画布上的边框层整体框出。
+      '.dshSplitWs_graphCanvas[data-reordering=true]{cursor:grabbing}',
+      // 被拖动的整块：虚化 + 跟随指针平移（位移由脚本写 inline transform）。
+      '.dshSplitWs_graphCard[data-reordering=dragged]{opacity:.35;filter:grayscale(.45) blur(.4px);pointer-events:none;transition:none;will-change:transform}',
+      // 被拖动树内部的连线（及其说明标签）也一起虚化；位移由脚本写 transform。
+      '.dshSplitWs_graphCanvas [data-edge-from][data-reordering=dragged]{opacity:.35;filter:grayscale(.45) blur(.4px);pointer-events:none}',
+      '.dshSplitWs_graphDropFrame{position:absolute;z-index:2;box-sizing:border-box;border:2px solid var(--dshSplitWs-accent);border-radius:14px;background:color-mix(in srgb,var(--dshSplitWs-accent) 6%,transparent);box-shadow:0 0 0 4px color-mix(in srgb,var(--dshSplitWs-accent) 14%,transparent);pointer-events:none}',
       '.dshSplitWs_graphCardBody{display:flex;flex:1 1 auto;flex-direction:column;gap:4px;min-width:0;padding:10px 12px}',
       // 右上角有动作按钮时，正文右侧让出按钮那一列，标题不会被压住。
       '.dshSplitWs_graphCard[data-actions=true] .dshSplitWs_graphCardWorkspace{padding-right:88px}',

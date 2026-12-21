@@ -84,7 +84,15 @@ window.__ModuleLoader__.load({
           if (archivedSessionIds.includes(id)) return false;
           return !connectedIds.has(id);
         });
-        const graphSnapshot = saveScope === 'graph' ? { edges: graphState.edges, staged: stagedForSave } : null;
+        const graphSnapshot = saveScope === 'graph'
+          ? {
+              edges: graphState.edges,
+              staged: stagedForSave,
+              // 手动拖动排出的顺序也随画布一起保存，刷新后不用重新拖。
+              treeOrder: graphState.treeOrder,
+              workspaceOrder: graphState.workspaceOrder,
+            }
+          : null;
         /*
          * “跟随最新会话”的窗格记录里 `sessionId` 往往是 null，真正显示的是
          * `panePlan` 现场解析出来的那一条。保存时必须把**眼前这一段对话**的 id

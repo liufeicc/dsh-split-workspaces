@@ -21,6 +21,15 @@ window.__ModuleLoader__.load({
      */
     const EDGE_NOTE_MAX = 200;
 
+    /** 字符串数组是否逐项相等（用于提前挡住无变化的发布）。 */
+    function sameList(left, right) {
+      if (left.length !== right.length) return false;
+      for (let index = 0; index < left.length; index += 1) {
+        if (left[index] !== right[index]) return false;
+      }
+      return true;
+    }
+
     /**
      * 委派边与「待连线」节点的存储。
      *
@@ -34,16 +43,25 @@ window.__ModuleLoader__.load({
      * edges、paneStore、viewModeStore 一样 —— 切面板不该弄丢用户拖进画布的卡片。
      */
     function createGraphStore() {
-      let snapshot = { edges: [], staged: new Set() };
+      /*
+       * `treeOrder` / `workspaceOrder` 是用户在画布上拖动卡片调整的上下顺序：
+       *   - `treeOrder`：已连线的树根会话 id（拖动树里任意卡片，整棵树一起移动）；
+       *   - `workspaceOrder`：待连线列里工作区分组的 key（拖动某工作区任意卡片，
+       *     该工作区整组一起移动；未归属工作区的 key 是空串）。
+       * 不在数组里的树/工作区按显示名稳定排在后面。
+       */
+      let snapshot = { edges: [], staged: new Set(), treeOrder: [], workspaceOrder: [] };
       const listeners = new Set();
       /**
-       * 发布新快照：edges 与 staged 分开传，没传的那一半沿用旧快照里的值。
+       * 发布新快照：没传的那部分沿用旧快照里的值。
        * 每次都换一个新的快照对象，订阅者才认得出“变了”。
        */
       const publish = (next) => {
         snapshot = {
           edges: next.edges === undefined ? snapshot.edges : next.edges,
           staged: next.staged === undefined ? snapshot.staged : next.staged,
+          treeOrder: next.treeOrder === undefined ? snapshot.treeOrder : next.treeOrder,
+          workspaceOrder: next.workspaceOrder === undefined ? snapshot.workspaceOrder : next.workspaceOrder,
         };
         for (const listener of [...listeners]) listener();
       };
@@ -167,6 +185,50 @@ window.__ModuleLoader__.load({
         },
 
         /**
+         * 设置已连线树的上下顺序（拖动任意一张树卡片时整棵树移动）。
+         *
+         * 只存根会话 id：同一棵树里的卡片共享这个顺序；坏值、重复项丢掉。
+         * 不在列表里的树沿用布局的稳定排序，排在列表里的树之后。
+         *
+         * @param ids - 按从上到下排列的树根会话 id。
+         * @returns 是否真的变化了（没变化不发布，避免无谓重渲染）。
+         */
+        setTreeOrder(ids) {
+          const next = [];
+          const seen = new Set();
+          for (const id of Array.isArray(ids) ? ids : []) {
+            if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
+            seen.add(id);
+            next.push(id);
+          }
+          if (sameList(snapshot.treeOrder, next)) return false;
+          publish({ treeOrder: next });
+          return true;
+        },
+
+        /**
+         * 设置待连线列里工作区分组的上下顺序（拖动某工作区任意卡片时整组移动）。
+         *
+         * `key` 是工作区 id；未归属工作区用空串（允许它也在列表里）。
+         * 不在列表里的工作区按工作区名稳定排在后面。
+         *
+         * @param keys - 按从上到下排列的工作区 key。
+         * @returns 是否真的变化了。
+         */
+        setWorkspaceOrder(keys) {
+          const next = [];
+          const seen = new Set();
+          for (const key of Array.isArray(keys) ? keys : []) {
+            if (typeof key !== 'string' || seen.has(key)) continue;
+            seen.add(key);
+            next.push(key);
+          }
+          if (sameList(snapshot.workspaceOrder, next)) return false;
+          publish({ workspaceOrder: next });
+          return true;
+        },
+
+        /**
          * 某个会话被**删除**时，把它牵涉的边与待连线状态一起清掉。
          *
          * 注意与「关窗格」的区别：关窗格**不清边** —— 节点是会话，窗口关掉不影响
@@ -177,7 +239,9 @@ window.__ModuleLoader__.load({
           const nextEdges = snapshot.edges.filter((edge) => edge.from !== sessionId && edge.to !== sessionId);
           const edgesChanged = nextEdges.length !== snapshot.edges.length;
           const stagedChanged = snapshot.staged.has(sessionId);
-          if (!edgesChanged && !stagedChanged) return;
+          const treeOrder = snapshot.treeOrder.filter((id) => id !== sessionId);
+          const treeOrderChanged = treeOrder.length !== snapshot.treeOrder.length;
+          if (!edgesChanged && !stagedChanged && !treeOrderChanged) return;
           let nextStaged = snapshot.staged;
           if (stagedChanged) {
             nextStaged = new Set(snapshot.staged);
@@ -186,6 +250,7 @@ window.__ModuleLoader__.load({
           publish({
             edges: edgesChanged ? nextEdges : snapshot.edges,
             staged: nextStaged,
+            treeOrder: treeOrderChanged ? treeOrder : snapshot.treeOrder,
           });
         },
 

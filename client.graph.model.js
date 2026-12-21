@@ -154,6 +154,37 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 找出一个已连线节点所在委派树的根（沿「上级」一路向上直到没有上级）。
+     *
+     * 画布要支持「拖任意一张卡片，整棵树上下移动」：拖动时得先知道这张卡片属于
+     * 哪棵树，而树的身份用根会话 id 最稳定（子节点的上级一变，它就不再是块的代表）。
+     *
+     * 对环（数据异常才会出现）用 `seen` 兜底：走到重复节点就返回该节点，
+     * 至少保证每次结果一致；`layoutGraph` 对环也有自己的兜底，不会漏画卡片。
+     *
+     * @param edges - 边数组（`{ from, to }`）。
+     * @param key - 会话 id。
+     * @returns 根节点 id；非法输入原样返回。
+     */
+    function treeRootOf(edges, key) {
+      if (typeof key !== 'string' || key === '') return key;
+      const parentOf = new Map();
+      for (const edge of Array.isArray(edges) ? edges : []) {
+        if (edge === null || typeof edge !== 'object') continue;
+        if (typeof edge.from !== 'string' || typeof edge.to !== 'string' || edge.from === edge.to) continue;
+        // 每个节点最多一个上级；重复时以最先出现的那条为准，与布局里的口径一致。
+        if (!parentOf.has(edge.to)) parentOf.set(edge.to, edge.from);
+      }
+      let current = key;
+      const seen = new Set();
+      while (parentOf.has(current) && !seen.has(current)) {
+        seen.add(current);
+        current = parentOf.get(current);
+      }
+      return current;
+    }
+
+    /**
      * 这条边能不能加。
      *
      * 四个原因码，每一个都对应一句用户能看懂的话（文案在 `client.dicts.js`）：
@@ -647,6 +678,7 @@ window.__ModuleLoader__.load({
       hasPath,
       validateEdge,
       sanitizeEdges,
+      treeRootOf,
       resolveDrop,
       edgeScrollVelocity,
       edgesFromBindings,

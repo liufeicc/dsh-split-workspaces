@@ -220,6 +220,31 @@ window.__ModuleLoader__.load({
         }
         if (staged.length > 0) payload.staged = staged;
       }
+      /*
+       * 手动拖动排出的块顺序也要保存：树根顺序与待连线工作区分组顺序。
+       * 都是可选的向后兼容字段（旧保存没有它们，恢复时按稳定默认顺序排）。
+       */
+      if (Array.isArray(graph.treeOrder)) {
+        const treeOrder = [];
+        const seen = new Set();
+        for (const id of graph.treeOrder) {
+          if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
+          seen.add(id);
+          treeOrder.push(id);
+        }
+        if (treeOrder.length > 0) payload.treeOrder = treeOrder;
+      }
+      if (Array.isArray(graph.workspaceOrder)) {
+        const workspaceOrder = [];
+        const seen = new Set();
+        for (const key of graph.workspaceOrder) {
+          // 未归属工作区的 key 是空串，必须保留，不能按 empty 丢掉。
+          if (typeof key !== 'string' || seen.has(key)) continue;
+          seen.add(key);
+          workspaceOrder.push(key);
+        }
+        if (workspaceOrder.length > 0) payload.workspaceOrder = workspaceOrder;
+      }
       return payload;
     }
 
@@ -286,6 +311,8 @@ window.__ModuleLoader__.load({
           ? {
               edges: previous.graph.edges,
               ...(Array.isArray(previous.graph.staged) ? { staged: previous.graph.staged } : {}),
+              ...(Array.isArray(previous.graph.treeOrder) ? { treeOrder: previous.graph.treeOrder } : {}),
+              ...(Array.isArray(previous.graph.workspaceOrder) ? { workspaceOrder: previous.graph.workspaceOrder } : {}),
             }
           : null;
       }
@@ -418,6 +445,27 @@ window.__ModuleLoader__.load({
             staged.push(id);
           }
           if (staged.length > 0) graph.staged = staged;
+        }
+        /* 手动拖动顺序（可选字段）：旧保存没有就留空，布局按稳定默认顺序排。 */
+        if (Array.isArray(saved.graph.treeOrder)) {
+          const treeOrder = [];
+          const seen = new Set();
+          for (const id of saved.graph.treeOrder) {
+            if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
+            seen.add(id);
+            treeOrder.push(id);
+          }
+          if (treeOrder.length > 0) graph.treeOrder = treeOrder;
+        }
+        if (Array.isArray(saved.graph.workspaceOrder)) {
+          const workspaceOrder = [];
+          const seen = new Set();
+          for (const key of saved.graph.workspaceOrder) {
+            if (typeof key !== 'string' || seen.has(key)) continue;
+            seen.add(key);
+            workspaceOrder.push(key);
+          }
+          if (workspaceOrder.length > 0) graph.workspaceOrder = workspaceOrder;
         }
       }
 

@@ -22,6 +22,49 @@
 window.__ModuleLoader__.load({
   id: '@local/dsh-split-workspaces/client.view.plan.js',
   factory() {
+    /*
+     * 文本比较器：按中文拼音/数字自然序，找不到 ICU 时退化为逐字符比较。
+     * 与 client.graph.model.js 的 `compareText` 保持同一口径（代码块之间不能互相
+     * require，只能各写一份；两侧都只用于「稳定排序」，不影响业务语义）。
+     */
+    const textCollator = (() => {
+      try {
+        return new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: 'base' });
+      } catch {
+        return null;
+      }
+    })();
+
+    function compareText(left, right) {
+      const a = left === undefined || left === null ? '' : String(left);
+      const b = right === undefined || right === null ? '' : String(right);
+      if (a === b) return 0;
+      if (textCollator !== null) return textCollator.compare(a, b);
+      return a < b ? -1 : 1;
+    }
+
+    /**
+     * 任务分派画布卡片的稳定排序键：工作区 → 卡片显示名 → 会话 id。
+     *
+     * **绝对不能包含 updatedAt**：用户只要在某会话里说一句话，它的 updatedAt 就会
+     * 变大；按更新时间排会把那张卡片（以及整棵树）顶到最上面，画布顺序会不停跳动。
+     * 工作区排序规则与左侧选择器一致（工作区标题字母序、未归属工作区垫底），
+     * 这样同一工作区的卡片天然排在一起。
+     *
+     * @param left - 卡片（`{ key, label, workspaceKey, workspaceTitle }`）。
+     * @param right - 另一张卡片。
+     * @returns 比较结果（负数/0/正数）。
+     */
+    function compareCards(left, right) {
+      const leftOrphan = left.workspaceKey === undefined || left.workspaceKey === null || left.workspaceKey === '';
+      const rightOrphan = right.workspaceKey === undefined || right.workspaceKey === null || right.workspaceKey === '';
+      if (leftOrphan !== rightOrphan) return leftOrphan ? 1 : -1;
+      return compareText(left.workspaceTitle, right.workspaceTitle)
+        || compareText(left.workspaceKey, right.workspaceKey)
+        || compareText(left.label, right.label)
+        || compareText(left.key, right.key);
+    }
+
     /**
      * 每个窗格该显示哪个会话、有哪些可选会话、可复用哪个空白会话。
      *
@@ -180,14 +223,14 @@ window.__ModuleLoader__.load({
           });
         }
         /*
-         * 这个顺序只决定**树根**在布局里的先后（以及同一层无上级节点之间的次序）。
+         * 卡片顺序**不再按 updatedAt（最近更新）排**。
          *
-         * 候选花名册不再用这个全局顺序：它按工作区分组、组内按会话名字母排（见
-         * `graphLayout` 里的 `groupSessionsByWorkspace`）。这里保留「最近更新」
-         * 是为了让树根的顺序稳定且贴近使用习惯。
+         * 旧逻辑按会话更新时间倒序，用户在任何会话里输入一句，那张卡片（以及它所在
+         * 的树）就会跳到画布最上面；画布顺序随着聊天不断变化，卡片位置记不住。
+         * 现在只按「工作区 → 显示名 → 会话 id」稳定排序：同一工作区的卡片排在一起，
+         * 且不会因为谁刚说过话而改变位置（排序函数见 `compareCards`）。
          */
-        rows.sort((left, right) => (right.row.updatedAt ?? 0) - (left.row.updatedAt ?? 0));
-        return rows.map(({ row, workspace }) => {
+        const cards = rows.map(({ row, workspace }) => {
           const title = row.displayTitle;
           /*
            * 空白会话的 `displayTitle` 不能直接用：平台对没有标题的会话会回退成
@@ -244,6 +287,8 @@ window.__ModuleLoader__.load({
             renameTitle: explicitTitle,
           };
         });
+        cards.sort(compareCards);
+        return cards;
     }
 
     /** 卡片按会话 id 建索引。 */
@@ -262,10 +307,35 @@ window.__ModuleLoader__.load({
           connected.add(edge.from);
           connected.add(edge.to);
         }
-        const treeKeys = graphCards.filter((card) => connected.has(card.key)).map((card) => card.key);
-        const stagedKeys = graphCards
-          .filter((card) => stagedSessions.has(card.key) && !connected.has(card.key))
+        const cardByKey = new Map(graphCards.map((card) => [card.key, card]));
+        /*
+         * 树的先后用同一套稳定排序（工作区 → 显示名），与 `buildGraphCards` 返回的
+         * 顺序一致；调用方即使传进来一个没排序的数组，布局也不依赖它的顺序。
+         */
+        const treeKeys = graphCards
+          .filter((card) => connected.has(card.key))
+          .slice()
+          .sort(compareCards)
           .map((card) => card.key);
+        /*
+         * 待连线卡片：**按工作区分组，同一工作区的排在一起**，组内保留拖入顺序
+         * （`stagedSessions` 是 Set，遍历顺序就是加入顺序）。先按拖入顺序展开，
+         * 再用稳定排序按工作区排：同组内相对顺序不变。
+         */
+        const stagedKeys = [...stagedSessions]
+          .filter((key) => cardByKey.has(key) && !connected.has(key))
+          .map((key, index) => ({ card: cardByKey.get(key), index }))
+          .sort((left, right) => {
+            const leftOrphan = left.card.workspaceKey === undefined
+              || left.card.workspaceKey === null || left.card.workspaceKey === '';
+            const rightOrphan = right.card.workspaceKey === undefined
+              || right.card.workspaceKey === null || right.card.workspaceKey === '';
+            if (leftOrphan !== rightOrphan) return leftOrphan ? 1 : -1;
+            return compareText(left.card.workspaceTitle, right.card.workspaceTitle)
+              || compareText(left.card.workspaceKey, right.card.workspaceKey)
+              || left.index - right.index;
+          })
+          .map((item) => item.card.key);
         return graphModel.layoutGraphWithStaged(edges, treeKeys, stagedKeys);
     }
 

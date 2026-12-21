@@ -274,7 +274,10 @@ the tab strip is hidden for now and the panel simply follows whichever session h
   so the new buttons always have a place to live. **Added sessions disappear from the left-hand
   list** and come back only after being removed from the canvas. A dragged card first waits in
   the canvas's left-hand "unwired" column with a dashed border; it joins the tree on the right
-  only after an arrow is drawn, and drops back to unwired when that arrow is deleted. Sessions
+  only after an arrow is drawn, and drops back to unwired when that arrow is deleted. Unwired
+  cards are **grouped by workspace** (same-workspace cards stay together, keeping drag-in order
+  inside each group), and trees are ordered stably by workspace and display name — **never by
+  a session's latest update time**, so talking in a session never bumps its card to the top. Sessions
   **with content** that belong to no registered workspace go into an "unknown workspace" group
   at the end. Ordinary blank sessions appear as **"Untitled session"** cards (newest one per
   workspace only, so historic shells do not flood the picker); a blank session carrying a

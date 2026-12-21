@@ -173,6 +173,88 @@ check('没有待连线卡片时布局与原来的树布局完全一致', (() => 
     && plain.height === withStaged.height;
 })());
 
+// ── 画布卡片排序：不跟 updatedAt 走；待连线按工作区分组 ──
+{
+  /*
+   * 回归背景：任务分派画布的卡片列表原先按会话 updatedAt 倒序，用户在任一
+   * 会话里说一句话，那张卡片（以及它所在的树）就跳到顶部。现在改为稳定的
+   * 「工作区 → 显示名」顺序；待连线列按工作区分组、组内保持拖入顺序。
+   */
+  const plan = mods.viewPlan;
+  const model = mods.model;
+  const items = [
+    { workspaceId: 'ws-a', title: 'Alpha', path: '/tmp/alpha', sessionIds: ['s-a', 's-b'] },
+    { workspaceId: 'ws-b', title: 'Beta', path: '/tmp/beta', sessionIds: ['s-c', 's-d'] },
+  ];
+  const summary = (id, label, workspaceId, updatedAt) => ({
+    id,
+    displayTitle: label,
+    title: label,
+    blank: false,
+    origin: 'user',
+    updatedAt,
+    cwd: workspaceId === 'ws-a' ? '/tmp/alpha' : '/tmp/beta',
+  });
+  const build = (updatedAt, edges, stagedIds) => {
+    const sessionState = {
+      phase: 'ready',
+      ids: ['s-b', 's-a', 's-d', 's-c'],
+      byId: {
+        's-a': summary('s-a', 'A', 'ws-a', updatedAt.a),
+        's-b': summary('s-b', 'B', 'ws-a', updatedAt.b),
+        's-c': summary('s-c', 'C', 'ws-b', updatedAt.c),
+        's-d': summary('s-d', 'D', 'ws-b', updatedAt.d),
+      },
+    };
+    const stagedSessions = new Set(stagedIds);
+    const cards = plan.buildGraphCards({
+      panes: [],
+      panePlan: new Map(),
+      items,
+      sessionState,
+      archivedSessionIds: [],
+      targetIds: new Set(),
+      targetState: { ids: [], byId: {} },
+      stagedSessions,
+      t: (key) => key,
+      model,
+    });
+    const layout = plan.buildGraphLayout({ edges, graphCards: cards, graphModel: graph, stagedSessions });
+    return { cards, layout };
+  };
+  const stagedItems = new Set(['s-c', 's-a', 's-d', 's-b']);
+  const before = build({ a: 1, b: 2, c: 3, d: 4 }, [], stagedItems);
+  const after = build({ a: 999, b: 2, c: 3, d: 4 }, [], stagedItems);
+  check('任务分派卡片顺序不跟 updatedAt 走（按工作区 + 显示名稳定排）',
+    before.cards.map((card) => card.key).join(',') === 's-a,s-b,s-c,s-d',
+    before.cards.map((card) => card.key).join(','));
+  const stagedOrder = (result) => result.layout.items
+    .filter((item) => item.staged === true)
+    .sort((left, right) => left.y - right.y)
+    .map((item) => item.key);
+  check('待连线卡片按工作区分组（同工作区排在一起），不受最新输入影响',
+    JSON.stringify(stagedOrder(before)) === JSON.stringify(['s-a', 's-b', 's-c', 's-d'])
+    && JSON.stringify(stagedOrder(after)) === JSON.stringify(['s-a', 's-b', 's-c', 's-d']),
+    'before=' + JSON.stringify(stagedOrder(before)) + ' after=' + JSON.stringify(stagedOrder(after)));
+  check('最近有用户输入的会话不会把待连线卡片顶到顶部',
+    JSON.stringify(before.layout.items) === JSON.stringify(after.layout.items),
+    JSON.stringify(after.layout.items));
+
+  const treeEdges = [edge('s-a', 's-b'), edge('s-c', 's-d')];
+  const treeBefore = build({ a: 1, b: 2, c: 3, d: 4 }, treeEdges, []);
+  const treeAfter = build({ a: 1, b: 2, c: 999, d: 4 }, treeEdges, []);
+  const itemOf = (result, key) => result.layout.items.find((item) => item.key === key);
+  check('两棵树按工作区/显示名稳定排列，后输入的另一棵树不会跑到顶部',
+    itemOf(treeBefore, 's-a').y <= itemOf(treeBefore, 's-c').y
+    && itemOf(treeAfter, 's-a').y <= itemOf(treeAfter, 's-c').y
+    && itemOf(treeBefore, 's-a').y === itemOf(treeAfter, 's-a').y,
+    'before a=' + String(itemOf(treeBefore, 's-a')?.y) + ' c=' + String(itemOf(treeBefore, 's-c')?.y)
+      + ' after a=' + String(itemOf(treeAfter, 's-a')?.y) + ' c=' + String(itemOf(treeAfter, 's-c')?.y));
+  check('树布局整体不随 updatedAt 变化',
+    JSON.stringify(treeBefore.layout.items) === JSON.stringify(treeAfter.layout.items),
+    JSON.stringify(treeAfter.layout.items));
+}
+
 // ── 落点判定 ──
 check('松手落在卡片上就算命中', (() => {
   const resolved = graph.resolveDrop([], layout, 'a', { x: at('b').x + 2, y: at('b').y + 2 });

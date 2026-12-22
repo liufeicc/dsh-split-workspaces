@@ -116,6 +116,10 @@ window.__ModuleLoader__.load({
         },
       };
       window.__dshTurnRailBridge = bridge;
+      /* 让晚于桥创建的界面（如输入框工具行的「删除本轮对话」按钮）能重新订阅。 */
+      if (typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('dsh-turnrail-bridge-ready'));
+      }
       return bridge;
     }
 

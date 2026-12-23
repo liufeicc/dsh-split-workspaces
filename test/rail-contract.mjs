@@ -59,9 +59,21 @@ freshHome();
   }
   check('空正文的便签会被拒绝', rejected === true);
 
-  const longText = 'x'.repeat(600);
-  const clipped = service.addNote({ text: longText });
-  check('正文超过 500 字会被截断', clipped.note.text.length === 500, String(clipped.note.text.length));
+  /* 便签不再设字数上限：新建、落盘读回、修改都保留完整正文。 */
+  const longText = 'x'.repeat(5000);
+  const saved = service.addNote({ text: longText });
+  check('长正文新建后完整保留，不再截断',
+    saved.ok === true && saved.note.text === longText && saved.note.text.length === 5000,
+    String(saved.note.text.length));
+  const reloadedLong = new PaneDispatchService({});
+  check('长便签落盘后重启仍完整读回',
+    reloadedLong.listNotes().notes.at(-1)?.text === longText,
+    String(reloadedLong.listNotes().notes.at(-1)?.text.length));
+  const editedText = 'y'.repeat(3000);
+  service.updateNote({ id: saved.note.id, text: editedText });
+  check('修改为长正文也完整保留',
+    service.listNotes().notes.at(-1)?.text === editedText,
+    String(service.listNotes().notes.at(-1)?.text.length));
 }
 
 // ── 2. 活动流 ───────────────────────────────────────────────────────────────

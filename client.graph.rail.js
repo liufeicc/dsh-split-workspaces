@@ -30,9 +30,6 @@ window.__ModuleLoader__.load({
     /** 便签可选颜色；与 Host 的 `NOTE_COLORS` 保持一致。 */
     const NOTE_COLORS = ['yellow', 'pink', 'blue', 'green'];
 
-    /** 便签正文上限；与 Host 一致。 */
-    const NOTE_MAX_CHARS = 500;
-
     /** 活动流轮询间隔（毫秒）。活动不频繁，1.5 秒足够。 */
     const ACTIVITY_POLL_MS = 1500;
 
@@ -149,7 +146,6 @@ window.__ModuleLoader__.load({
               ref: areaRef,
               className: 'dshSplitWs_railStickyInput',
               value: draft,
-              maxLength: NOTE_MAX_CHARS,
               onChange: (event) => setDraft(event.target.value),
               onBlur: () => { void save(); },
               onKeyDown: (event) => {
@@ -489,7 +485,6 @@ window.__ModuleLoader__.load({
                   ref: draftRef,
                   className: 'dshSplitWs_railStickyInput',
                   value: draft,
-                  maxLength: NOTE_MAX_CHARS,
                   placeholder: t('graph.rail.notePlaceholder'),
                   onChange: (event) => setDraft(event.target.value),
                   onKeyDown: (event) => {
@@ -531,6 +526,6 @@ window.__ModuleLoader__.load({
         ));
     });
 
-    return { GraphRail, filterNotes, NOTE_COLORS, NOTE_MAX_CHARS };
+    return { GraphRail, filterNotes, NOTE_COLORS };
   },
 });

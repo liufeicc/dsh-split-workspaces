@@ -21,9 +21,6 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { readJson, writeJsonAtomic } from './host.persist.js';
 
-/** 便签正文上限（与客户端输入框一致）。 */
-export const NOTE_MAX_CHARS = 500;
-
 /** 允许的颜色键；未知值退回黄色。 */
 export const NOTE_COLORS = Object.freeze(['yellow', 'pink', 'blue', 'green']);
 
@@ -68,7 +65,8 @@ export function loadNotes() {
     if (row === null || typeof row !== 'object') continue;
     const id = typeof row.id === 'string' && row.id !== '' ? row.id : '';
     if (id === '' || seen.has(id)) continue;
-    const text = typeof row.text === 'string' ? row.text.slice(0, NOTE_MAX_CHARS) : '';
+    /* 正文不设字数上限：历史便签原样读回，不再截断。 */
+    const text = typeof row.text === 'string' ? row.text : '';
     if (text.trim() === '') continue;
     seen.add(id);
     notes.push({
@@ -106,7 +104,7 @@ export function addNote(notes, request) {
   const now = Date.now();
   const note = {
     id: randomUUID(),
-    text: text.slice(0, NOTE_MAX_CHARS),
+    text,
     color: normalizeColor(request?.color),
     createdAt: now,
     updatedAt: now,
@@ -130,7 +128,7 @@ export function updateNote(notes, request) {
   if (typeof request.text === 'string') {
     const text = request.text.trim();
     if (text === '') throw new Error('paneDispatch.updateNote 的 text 不能为空');
-    note.text = text.slice(0, NOTE_MAX_CHARS);
+    note.text = text;
   }
   if (request.color !== undefined) note.color = normalizeColor(request.color);
   note.updatedAt = Date.now();

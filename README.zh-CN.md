@@ -192,7 +192,7 @@
   折角、轻微倾斜），点一下就在纸上改，Esc 取消、Ctrl+Enter 保存；可换四种纸色、
   可复制正文、可撕掉；标题栏有一排颜色圆点，点一下只看这个颜色（默认全部，
   再点一次恢复），筛选状态下新建的便签直接落在当前颜色。
-  正文上限 500 字，存 `storages/pane_notes.json`。
+  正文不设字数上限，存 `storages/pane_notes.json`。
 - **下半是实时面板**：顶部是会话卡片条（画布上的会话全部显示，正在跑的亮色在前，
   空闲的灰色「空闲 · X 前」、没有活会话的显示「未加载」排在后面，鼠标或自动跟随会横向滚到对应卡片），
   下面分「输入」「回答」两块：输入是它最近收到的消息，回答是它最近一条完整的助手回复
@@ -1022,7 +1022,7 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
   （`node test/review-notify-contract.mjs`）：提醒文案带目标/时间/摘要/`reviews` 用法；
   有 agent 时注入、5 秒内不重复；`dispatch_task` 交付后注入；agent 重建后恢复注入。
 - `test/rail-contract.mjs` —— 右侧栏的离线契约测试（`node test/rail-contract.mjs`）：
-  便签增删改查与落盘、空正文拒绝、500 字截断；活动流的记录/增量/落盘只留 50 条；
+  便签增删改查与落盘、空正文拒绝、长正文不截断；活动流的记录/增量/落盘只留 50 条；
   客户端时间格式化与各类活动文案。
 - `test/worknote-repair-contract.mjs` —— 旧日志修复的离线契约测试
   （`node test/worknote-repair-contract.mjs

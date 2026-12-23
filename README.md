@@ -247,7 +247,7 @@ the tab strip is hidden for now and the panel simply follows whichever session h
   panes to resize their heights, both remembered in the browser). The top half is a shared sticky-note wall — notes look
   like real paper (colour, tape, folded corner, slight tilt), edited in place (Esc cancels,
   Ctrl+Enter saves), four paper colours, colour filtering from the section header (default all;
-  a new note inherits the active filter), copy-to-clipboard, up to 500 characters, stored in
+  a new note inherits the active filter), copy-to-clipboard, no text length limit, stored in
   `storages/pane_notes.json`. The bottom half is an activity feed of the latest 50
   dispatch / consult / running / complete / blocked / paused / interrupted / review / corrected events,
   colour-coded by kind (a 4-second poll also watches the goal state of bound targets, so agents
@@ -1044,7 +1044,7 @@ the whole implementation.
   within 5 seconds is suppressed; it is injected after a `dispatch_task` delivery and after an
   agent rebuild (restart recovery).
 - `test/rail-contract.mjs` — the right-rail contract: note CRUD and persistence, empty-text
-  rejection, the 500-character bound; activity recording, incremental reads and the 50-entry
+  rejection, no text length limit; activity recording, incremental reads and the 50-entry
   persisted window; and the client's clock formatting plus every activity wording.
 - `test/worknote-repair-contract.mjs` — the legacy-log repair contract: the old
   `developer/message` becomes `user/message`, seq/time/surfaceOp are preserved, a successful

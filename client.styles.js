@@ -614,6 +614,13 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_goalOwnerSelect{flex:1 1 auto;min-width:0;padding:2px 6px;border:.5px solid rgba(255,184,119,.45);border-radius:5px;background:rgba(10,18,30,.85);color:#e0cbb4;font:inherit;font-size:11px;line-height:1.5;cursor:pointer;outline:none;color-scheme:dark}',
       '.dshSplitWs_goalOwnerSelect:hover{border-color:rgba(255,184,119,.5)}',
       '.dshSplitWs_goalOwnerSelect option{background:#101923;color:#e0cbb4}',
+      /* 阶段负责人可多选：齿轮展开的复选框列表，限制高度、内部滚动。 */
+      '.dshSplitWs_goalOwnerOptions{flex:1 1 auto;min-width:0;max-height:132px;overflow-y:auto;display:flex;flex-direction:column;gap:2px;padding:2px 4px;border:.5px solid rgba(255,184,119,.45);border-radius:5px;background:rgba(10,18,30,.85)}',
+      '.dshSplitWs_goalOwnerOption{display:flex;align-items:center;gap:5px;min-width:0;padding:1px 2px;border-radius:4px;font-size:11px;line-height:1.5;color:#e0cbb4;cursor:pointer}',
+      '.dshSplitWs_goalOwnerOption:hover{background:rgba(255,184,119,.12)}',
+      '.dshSplitWs_goalOwnerOption input{flex:none;margin:0;accent-color:#ffb877}',
+      '.dshSplitWs_goalOwnerOptionLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dshSplitWs_goalOwnerEmpty{flex:1 1 auto;font-size:11px;line-height:18px;color:var(--sw-muted,#7c98b3)}',
       /*
        * 验收块：放在阶段负责人下面，一块更淡的底色把它和阶段正文/负责人分开。
        * 第一行是「验收 + 正文」，第二行是验收负责人 —— 两行共用负责人那套控件。
@@ -1771,6 +1778,10 @@ window.__ModuleLoader__.load({
       goalOwnerRow: 'dshSplitWs_goalOwnerRow',
       goalOwnerLabel: 'dshSplitWs_goalOwnerLabel',
       goalOwnerSelect: 'dshSplitWs_goalOwnerSelect',
+      goalOwnerOptions: 'dshSplitWs_goalOwnerOptions',
+      goalOwnerOption: 'dshSplitWs_goalOwnerOption',
+      goalOwnerOptionLabel: 'dshSplitWs_goalOwnerOptionLabel',
+      goalOwnerEmpty: 'dshSplitWs_goalOwnerEmpty',
       goalOwnerName: 'dshSplitWs_goalOwnerName',
       goalOwnerEdit: 'dshSplitWs_goalOwnerEdit',
       goalOwnerEditActive: 'dshSplitWs_goalOwnerEditActive',

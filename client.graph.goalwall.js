@@ -1,10 +1,10 @@
 /**
  * 画布右侧「目标墙」：总目标 → 阶段目标 → 执行目标。
  * 阶段手风琴折叠，标题右侧显示五种状态的任务数量；执行目标默认折叠。
- * 阶段卡片内、负责人下面是「验收」：一段验收描述 + 验收负责人。
+ * 阶段卡片内，阶段负责人可多选；下面是「验收」：一段验收描述 + 单个验收负责人。
  * 执行目标五种状态，点击状态图标循环切换；删除阶段/目标都要二次确认。
  *
- * 展示组件（编辑弹框 / 删除确认 / 验收块）由 `client.graph.goalwall.parts.js`
+ * 展示组件（阶段负责人行 / 编辑弹框 / 删除确认 / 验收块）由 `client.graph.goalwall.parts.js`
  * 提供、在入口 `client.js` 组装时传入 —— 包内代码块之间不能互相 require。
  *
  * 加载方式：入口 `client.js` 用 `require.async('./client.graph.goalwall.js')`。
@@ -28,7 +28,15 @@ window.__ModuleLoader__.load({
      * @returns 目标墙组件（props 与原签名一致）。
      */
     function createGoalWall(parts) {
-      const { GoalEditor, DeleteConfirm, GoalAcceptance, withAcceptanceText, withAcceptanceOwner } = parts;
+      const {
+        GoalEditor,
+        DeleteConfirm,
+        GoalAcceptance,
+        GoalPhaseOwners,
+        withAcceptanceText,
+        withAcceptanceOwner,
+        withPhaseOwnerToggled,
+      } = parts;
     /**
      * 目标墙面板。
      *
@@ -105,7 +113,7 @@ window.__ModuleLoader__.load({
       /**
        * 正在编辑负责人的阶段 id；空串表示都不在编辑态。
        *
-       * 负责人平时只显示名字，点齿轮才切成下拉。
+       * 负责人平时只显示名字，点齿轮才展开多选复选框列表。
        */
       const [ownerEditing, setOwnerEditing] = useState('');
       /**
@@ -183,7 +191,7 @@ window.__ModuleLoader__.load({
       /**
        * 保存整棵树。
        *
-       * @param next - 新树。
+       * @param next - 新树，或 `(当前树) => 新树` 的函数（排到队首执行时再求值）。
        * @returns 是否成功。
        */
       const persist = useCallback((next) => {
@@ -199,8 +207,21 @@ window.__ModuleLoader__.load({
            * 结果属于旧工作区，不能装进当前面板。
            */
           const target = activeWorkspace;
+          /*
+           * next 也允许是函数：轮到这一笔执行时再从 treeRef 取最新树。
+           * 多负责人勾选是连续点击，每次勾选都基于上一笔写入的结果，
+           * 不能在前一笔还没回来时就用旧快照算出下一棵树。
+           *
+           * 函数式写入必须确认面板仍停在同一工作区且树已加载；否则可能把
+           * 新工作区的树当成旧工作区的基线写出去（整树覆盖，不能冒这个险）。
+           */
+          let base = next;
+          if (typeof next === 'function') {
+            if (activeWorkspaceRef.current !== target || treeRef.current === null) return false;
+            base = next(treeRef.current);
+          }
           setBusy(true);
-          const result = await actionsRef.current.saveGoalWall?.(target, next);
+          const result = await actionsRef.current.saveGoalWall?.(target, base);
           setBusy(false);
           if (result === undefined || result === null || result.ok !== true) {
             if (activeWorkspaceRef.current !== target) return false;
@@ -218,7 +239,7 @@ window.__ModuleLoader__.load({
           }
           /* 面板已经切到别的工作区：这次结果不属于它，直接丢弃。 */
           if (activeWorkspaceRef.current !== target) return false;
-          const saved = result.tree ?? next;
+          const saved = result.tree ?? base;
           applyTree(saved);
           setFailure('');
           return true;
@@ -239,21 +260,17 @@ window.__ModuleLoader__.load({
         : [];
 
       /**
-       * 给阶段设置 / 清除负责人。
+       * 切换阶段的一位负责人（可多选）：已选中则移除，未选中则加入。
+       *
+       * 使用函数式 persist：连续点多个复选框时，每一笔都等上一笔写入完成、
+       * 在最新树上切换，不会互相覆盖。
        *
        * @param phaseId - 阶段 id。
-       * @param ownerId - 会话 id；空串表示清除。
+       * @param ownerId - 会话 id。
        * @param ownerLabel - 会话标题（只用于让模型看得懂是谁，不参与判断）。
        */
-      const persistOwner = useCallback(async (phaseId, ownerId, ownerLabel) => {
-        /* 读 ref 而不是 state：连点两次时 state 还是旧值。 */
-        const base = treeRef.current ?? { total: { text: '', updatedAt: 0 }, phases: [] };
-        await persist({
-          ...base,
-          phases: base.phases.map((phase) => (phase.id === phaseId
-            ? { ...phase, ownerId, ownerLabel, updatedAt: Date.now() }
-            : phase)),
-        });
+      const persistOwnerToggle = useCallback(async (phaseId, ownerId, ownerLabel) => {
+        await persist((base) => withPhaseOwnerToggled(base, phaseId, ownerId, ownerLabel, Date.now()));
       }, [persist]);
 
       /**
@@ -451,7 +468,10 @@ window.__ModuleLoader__.load({
                 className: css.goalWsSelect,
                 value: activeWorkspace,
                 title: t('graph.goals.pickWorkspace'),
-                onChange: (event) => setActiveWorkspace(event.target.value),
+                onChange: (event) => {
+                  activeWorkspaceRef.current = event.target.value;
+                  setActiveWorkspace(event.target.value);
+                },
               },
                 (workspaceOptions ?? []).map((option) => h('option', {
                   key: option.id,
@@ -600,56 +620,18 @@ window.__ModuleLoader__.load({
                 }),
               }, firstLineOf(phase.text)),
 
-              /*
-               * 负责人：这个阶段由哪个会话来拆解。
-               *
-               * 指定之后，只有该会话的 agent 能往这个阶段加执行目标（界面不受限）；
-               * 没指定时任何会话都能加 —— 先用一个宽口径，等真正多人协作了再收紧。
-               */
-              h('div', { key: 'owner', className: css.goalOwnerRow },
-                h('span', { key: 'label', className: css.goalOwnerLabel }, t('graph.goals.ownerLabel')),
-                /*
-                 * 平时只显示负责人的名字，点右侧齿轮才展开下拉。
-                 *
-                 * 一直摆着 `<select>` 会让每个阶段都多一根很显眼的控件，
-                 * 而「换负责人」是低频动作 —— 名字 + 图标已经够读，
-                 * 需要改的时候再点开。
-                 */
-                ownerEditing === phase.id
-                  ? h('select', {
-                      key: 'pick',
-                      className: css.goalOwnerSelect,
-                      value: phase.ownerId ?? '',
-                      title: t('graph.goals.ownerHint'),
-                      autoFocus: true,
-                      /* 选完就收起，回到「名字 + 齿轮」的常态。 */
-                      onChange: (event) => {
-                        const id = event.target.value;
-                        const row = (ownerRows ?? []).find((item) => item.id === id);
-                        setOwnerEditing('');
-                        void persistOwner(phase.id, id, row?.title ?? '');
-                      },
-                    },
-                      h('option', { key: 'none', value: '' }, t('graph.goals.ownerNone')),
-                      (ownerRows ?? []).map((row) => h('option', {
-                        key: row.id,
-                        value: row.id,
-                      }, row.title === undefined || row.title === '' ? row.id.slice(0, 12) : row.title)))
-                  : h('span', {
-                      key: 'name',
-                      className: cx(css.goalOwnerName, (phase.ownerId ?? '') === '' ? css.goalPlaceholder : null),
-                      title: phase.ownerLabel !== undefined && phase.ownerLabel !== '' ? phase.ownerLabel : undefined,
-                    }, (phase.ownerId ?? '') === ''
-                      ? t('graph.goals.ownerNone')
-                      : (phase.ownerLabel !== undefined && phase.ownerLabel !== '' ? phase.ownerLabel : String(phase.ownerId).slice(0, 12))),
-                h('button', {
-                  key: 'edit',
-                  type: 'button',
-                  className: cx(css.goalOwnerEdit, ownerEditing === phase.id ? css.goalOwnerEditActive : null),
-                  title: t('graph.goals.ownerHint'),
-                  'aria-label': t('graph.goals.ownerLabel'),
-                  onClick: () => setOwnerEditing(ownerEditing === phase.id ? '' : phase.id),
-                })),
+              /* 阶段负责人行：展示与多选交互在 parts 块的 GoalPhaseOwners 里。 */
+              h(GoalPhaseOwners, {
+                key: 'owner',
+                phase,
+                editing: ownerEditing === phase.id,
+                ownerRows,
+                t,
+                css,
+                cx,
+                onToggle: () => setOwnerEditing(ownerEditing === phase.id ? '' : phase.id),
+                onToggleOwner: (id, label) => { void persistOwnerToggle(phase.id, id, label); },
+              }),
 
               /*
                * 验收：列在阶段负责人下面，不随执行目标的展开/折叠隐藏 ——

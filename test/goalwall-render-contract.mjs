@@ -151,8 +151,7 @@ check('排序按钮有完整交互样式',
         id: 'p1',
         text: '阶段一',
         status: 'doing',
-        ownerId: 's-1',
-        ownerLabel: '阶段负责人',
+        owners: [{ id: 's-1', label: '阶段负责人' }],
         acceptance: { text: '验收标准第一行\n第二行', ownerId: 's-2', ownerLabel: '验收负责人甲', updatedAt: 1 },
         tasks: [],
       },
@@ -160,6 +159,7 @@ check('排序按钮有完整交互样式',
         id: 'p2',
         text: '阶段二',
         status: 'todo',
+        owners: [],
         acceptance: { text: '', ownerId: '', ownerLabel: '', updatedAt: 0 },
         tasks: [],
       },
@@ -211,7 +211,8 @@ check('排序按钮有完整交互样式',
     (() => {
       const card = cardOf('阶段一');
       if (card === undefined) return false;
-      const ownerAt = card.children.findIndex((child) => child?.props?.className === css.goalOwnerRow);
+      const ownerAt = card.children.findIndex((child) => typeof child?.type === 'function'
+        && child.type.name === 'GoalPhaseOwners');
       const acceptAt = card.children.findIndex((child) => typeof child?.type === 'function'
         && child.type.name === 'GoalAcceptance');
       return ownerAt >= 0 && acceptAt > ownerAt;
@@ -307,12 +308,108 @@ check('排序按钮有完整交互样式',
 }
 
 {
+  /* 阶段负责人可多选：点齿轮展开复选框列表，勾选/取消都立即整树写入。 */
+  const savedRequests = [];
+  const ownerTree = {
+    rev: 6,
+    total: { text: '总目标' },
+    phases: [{
+      id: 'p1',
+      text: '阶段一',
+      status: 'doing',
+      owners: [{ id: 's-1', label: '负责人甲' }],
+      acceptance: { text: '', ownerId: '', ownerLabel: '', updatedAt: 0 },
+      tasks: [],
+    }],
+  };
+  const ownerActions = {
+    loadGoalWall: async () => ({ ok: true, tree: ownerTree }),
+    saveGoalWall: async (workspaceId, next) => {
+      savedRequests.push({ workspaceId, tree: next });
+      return { ok: true, tree: next };
+    },
+  };
+  ReactStub.effectsEnabled = true;
+  const ownerInstance = mount(GoalWall, {
+    actions: ownerActions,
+    t: (key) => mods.dicts.zh[key] ?? key,
+    css,
+    cx,
+    workspaceId: 'ws-a',
+    workspaceOptions: [],
+    workspaceSessions: new Map([['ws-a', [
+      { id: 's-1', title: '负责人甲' },
+      { id: 's-2', title: '负责人乙' },
+      { id: 's-3', title: '负责人丙' },
+    ]]]),
+  });
+  await settle();
+  ownerInstance.flush();
+  const ownerCard = () => findAll(ownerInstance.tree, byClass(css.goalPhaseCard))[0];
+  /* GoalPhaseOwners 是独立函数组件，离线替身不会自动调用，这里按 props 展开。 */
+  const ownerBlocks = () => findAll(ownerCard(), byName('GoalPhaseOwners'))
+    .map((node) => node.type(node.props));
+  const ownerRow = () => ownerBlocks()[0];
+  const ownerOptions = () => findAll(ownerRow(), byClass(css.goalOwnerOption));
+  const optionOf = (name) => ownerOptions().find((node) => textOf(node).includes(name));
+  const checkboxOf = (name) => findAll(optionOf(name), (node) => node.type === 'input')[0];
+
+  check('阶段负责人默认显示已有负责人',
+    findAll(ownerRow(), byClass(css.goalOwnerName)).map(textOf).includes('负责人甲'),
+    findAll(ownerRow(), byClass(css.goalOwnerName)).map(textOf).join('|'));
+  findAll(ownerRow(), byClass(css.goalOwnerEdit))[0].props.onClick();
+  ownerInstance.flush();
+  check('点齿轮展开全部候选会话的复选列表',
+    ownerOptions().length === 3 && ownerOptions().every((node) => findAll(node, (child) => child.type === 'input').length === 1),
+    String(ownerOptions().length));
+  check('已选和未选负责人的复选框状态正确',
+    checkboxOf('负责人甲')?.props.checked === true
+    && checkboxOf('负责人乙')?.props.checked === false,
+    JSON.stringify(ownerOptions().map((node) => [textOf(node), findAll(node, (child) => child.type === 'input')[0]?.props.checked])));
+  checkboxOf('负责人乙').props.onChange();
+  await settle();
+  ownerInstance.flush();
+  const savedTwo = savedRequests[savedRequests.length - 1]?.tree.phases.find((phase) => phase.id === 'p1');
+  check('勾选第二个负责人后整树写入两个负责人',
+    savedTwo?.owners?.length === 2
+    && savedTwo.owners[0].id === 's-1' && savedTwo.owners[0].label === '负责人甲'
+    && savedTwo.owners[1].id === 's-2' && savedTwo.owners[1].label === '负责人乙',
+    JSON.stringify(savedTwo?.owners));
+  /* 选择器保持展开便于连续勾选；再点齿轮收起后显示汇总名字。 */
+  findAll(ownerRow(), byClass(css.goalOwnerEdit))[0].props.onClick();
+  ownerInstance.flush();
+  check('收起选择器后卡片把多个负责人用顿号连接显示',
+    findAll(ownerRow(), byClass(css.goalOwnerName)).map(textOf).includes('负责人甲、负责人乙'),
+    findAll(ownerRow(), byClass(css.goalOwnerName)).map(textOf).join('|'));
+
+  findAll(ownerRow(), byClass(css.goalOwnerEdit))[0].props.onClick();
+  ownerInstance.flush();
+  checkboxOf('负责人甲').props.onChange();
+  await settle();
+  ownerInstance.flush();
+  const savedOne = savedRequests[savedRequests.length - 1]?.tree.phases.find((phase) => phase.id === 'p1');
+  check('取消勾选已选负责人后从数组移除',
+    savedOne?.owners?.length === 1 && savedOne.owners[0].id === 's-2',
+    JSON.stringify(savedOne?.owners));
+
+  findAll(ownerRow(), byClass(css.goalOwnerEdit))[0].props.onClick();
+  ownerInstance.flush();
+  check('取消勾选后卡片只显示剩余负责人',
+    findAll(ownerRow(), byClass(css.goalOwnerName)).map(textOf).includes('负责人乙'),
+    findAll(ownerRow(), byClass(css.goalOwnerName)).map(textOf).join('|'));
+  ownerInstance.unmount();
+  ReactStub.effectsEnabled = false;
+}
+
+{
   const keys = [
     'graph.goals.acceptanceLabel',
     'graph.goals.acceptancePlaceholder',
     'graph.goals.editAcceptance',
     'graph.goals.acceptanceOwnerLabel',
     'graph.goals.acceptanceOwnerHint',
+    'graph.goals.ownerHint',
+    'graph.goals.ownerNoSessions',
   ];
   check('中英文词典都包含验收文案',
     keys.every((key) => typeof mods.dicts.zh[key] === 'string' && typeof mods.dicts.en[key] === 'string'),
@@ -323,6 +420,10 @@ check('验收块有完整交互样式',
   CSS.includes('.dshSplitWs_goalAcceptBlock{')
   && CSS.includes('.dshSplitWs_goalAcceptText{')
   && CSS.includes('.dshSplitWs_goalAcceptOwnerRow{'));
+check('多负责人选择器有完整交互样式',
+  CSS.includes('.dshSplitWs_goalOwnerOptions{')
+  && CSS.includes('.dshSplitWs_goalOwnerOption{')
+  && CSS.includes('.dshSplitWs_goalOwnerOptionLabel{'));
 
 instance.unmount();
 ReactStub.effectsEnabled = false;

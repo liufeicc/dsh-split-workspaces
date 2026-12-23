@@ -34,10 +34,25 @@ export function ownerText(ownerId, ownerLabel) {
 }
 
 /**
+ * 把一组阶段负责人拼成可读文本。
+ *
+ * @param owners - `[{ id, label }]`。
+ * @returns 用「、」连接的名字；没有负责人时为空串。
+ */
+export function ownersText(owners) {
+  if (!Array.isArray(owners)) return '';
+  return owners
+    .map((owner) => ownerText(owner?.id, owner?.label))
+    .filter((name) => name !== '')
+    .join('、');
+}
+
+/**
  * 把一棵目标树渲染成可读文本。
  *
  * 序号就是后续 `phase` / `task` 参数该填的值 —— 让模型「看得见就能直接用」，
- * 不用再猜 id。每个阶段附带验收的首行摘要（完整正文用 read 取）与验收负责人。
+ * 不用再猜 id。每个阶段附带阶段负责人（可多个）、验收的首行摘要（完整正文用 read 取）
+ * 与验收负责人（单个）。
  *
  * @param workspaceId - 工作区 id。
  * @param tree - 目标树。
@@ -63,7 +78,7 @@ export function renderTree(workspaceId, tree) {
   }
   phases.forEach((phase, phaseIndex) => {
     lines.push('');
-    const ownerName = ownerText(phase.ownerId, phase.ownerLabel);
+    const ownerName = ownersText(phase.owners);
     const owner = ownerName === '' ? '' : '  [负责人: ' + ownerName + ']';
     lines.push(String(phaseIndex + 1) + '. ' + phase.text.split('\n')[0]
       + '  [' + statusLabel(phase.status) + ']'

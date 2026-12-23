@@ -31,7 +31,7 @@ import {
   normalizeGoalTree,
   saveGoalWallOne,
 } from './host.goalwall.js';
-import { ownerText, renderTree, statusLabel } from './host.tool.goalwall.text.js';
+import { ownerText, ownersText, renderTree, statusLabel } from './host.tool.goalwall.text.js';
 import { applyAcceptance, validateAcceptanceTargets } from './host.tool.goalwall.acceptance.js';
 
 /** 工具名。 */
@@ -307,7 +307,7 @@ export function createGoalWallTool(service, agentId) {
       + 'text 传空串表示清空验收、保留验收负责人），'
       + 'status 改阶段或执行目标状态（可批量，每条自带 status；'
       + '任一条校验失败则整批不生效；只给 phase 改阶段状态，给 phase+task 改执行目标状态）。'
-      + '阶段目标若指定了负责人，只有该会话能修改它（改阶段状态、加/改/删执行目标、改正文、改验收内容、改执行目标状态）。'
+      + '阶段目标若指定了负责人（可多个），只有这些负责人会话能修改它（改阶段状态、加/改/删执行目标、改正文、改验收内容、改执行目标状态）。'
       + '阶段目标和执行目标共用五种状态：todo（未开始）、doing（执行中）、done（已完成）、'
       + 'settled（已裁决）、closed（已关闭/作废）。'
       + '目标墙是给用户看的计划记录，不会自动派发任务，也不影响会话本身。',
@@ -458,10 +458,12 @@ export function createGoalWallTool(service, agentId) {
         if (target.task === undefined) {
           const acceptanceText = typeof phase.acceptance?.text === 'string' ? phase.acceptance.text : '';
           const acceptanceOwner = ownerText(phase.acceptance?.ownerId, phase.acceptance?.ownerLabel);
+          const phaseOwners = ownersText(phase.owners);
           return {
             action,
             workspace: workspaceId,
             text: '# ' + phase.text + '\n\n状态：' + statusLabel(phase.status)
+              + (phaseOwners === '' ? '' : '\n负责人：' + phaseOwners)
               + '\n\n验收：' + (acceptanceText === '' ? '（未填写）' : acceptanceText)
               + (acceptanceOwner === '' ? '' : '\n验收负责人：' + acceptanceOwner)
               + '\n\n（本阶段执行目标：' + String(phase.tasks.length) + ' 个）',
@@ -529,10 +531,11 @@ export function createGoalWallTool(service, agentId) {
        * @returns 允许继续时 true；已记错误时 false。
        */
       const allowOwner = (phase, label) => {
-        const owner = typeof phase.ownerId === 'string' ? phase.ownerId : '';
-        if (owner === '' || owner === ownerId) return true;
+        const owners = Array.isArray(phase.owners) ? phase.owners : [];
+        if (owners.length === 0 || owners.some((owner) => owner?.id === ownerId)) return true;
+        const names = ownersText(owners);
         errors.push(label + '：阶段「' + phase.text.split('\n')[0] + '」的负责人是 '
-          + (phase.ownerLabel !== undefined && phase.ownerLabel !== '' ? phase.ownerLabel : owner)
+          + (names === '' ? owners.map((owner) => String(owner?.id ?? '')).join('、') : names)
           + '，当前会话无权修改');
         return false;
       };
@@ -624,6 +627,7 @@ export function createGoalWallTool(service, agentId) {
               id: newId('p', now, index),
               text,
               status: 'todo',
+              owners: [],
               acceptance,
               tasks: [],
               createdAt: now,

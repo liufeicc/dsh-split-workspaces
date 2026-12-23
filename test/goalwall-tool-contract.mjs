@@ -442,14 +442,18 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
 }
 
 {
-  /* 负责人权限：有负责人时只有该会话能往阶段里加执行目标。 */
+  /* 负责人权限：有负责人（可多个）时只有负责人会话能往阶段里加执行目标；这里用旧单负责人字段验证兼容。 */
   const { service, call } = makeService();
   const written = service.writeGoalWall({
     workspaceId: 'ws-a',
     total: { text: '总目标' },
     phases: [{ text: '阶段甲', ownerId: 's-1', ownerLabel: '负责人甲' }],
   });
-  check('写入带负责人的阶段', written.ok === true && written.tree.phases[0].ownerId === 's-1',
+  check('写入带负责人的阶段',
+    written.ok === true
+    && written.tree.phases[0].owners.length === 1
+    && written.tree.phases[0].owners[0].id === 's-1'
+    && written.tree.phases[0].owners[0].label === '负责人甲',
     JSON.stringify(written));
 
   const byOwner = await call({ action: 'add', items: [{ phase: 1, text: '负责人加的任务' }] });
@@ -474,6 +478,45 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
   );
   const openId = open.text.includes('2. 无负责人的阶段');
   check('没有负责人的阶段任何会话都能加', openId, open.text);
+}
+
+{
+  /* 阶段负责人可多个：回执列出全部，任一负责人都有权限，非负责人被拒。 */
+  const { service, call } = makeService();
+  service.writeGoalWall({
+    workspaceId: 'ws-a',
+    total: { text: 'T' },
+    phases: [{
+      text: '双负责人阶段',
+      owners: [{ id: 's-1', label: '负责人甲' }, { id: 's-3', label: '负责人乙' }],
+    }],
+  });
+  const listed = await call({ action: 'list' });
+  check('list 显示多个阶段负责人',
+    listed.text.includes('[负责人: 负责人甲、负责人乙]'), listed.text);
+  const read = await call({ action: 'read', items: [{ phase: 1 }] });
+  check('read 阶段显示多个负责人',
+    read.text.includes('负责人：负责人甲、负责人乙'), read.text);
+
+  const asAgent = (id, args) => createGoalWallTool(service).execute(
+    args,
+    { agent: { id, session: { header: { cwd: '/tmp/proj-a' } } } },
+  );
+  const first = await asAgent('s-1', { action: 'status', items: [{ phase: 1, status: 'doing' }] });
+  check('第一个负责人可以修改阶段',
+    first.applied === 1 && service.readGoalWall().workspaces['ws-a'].phases[0].status === 'doing',
+    JSON.stringify(first));
+  const second = await asAgent('s-3', { action: 'add', items: [{ phase: 1, text: '第二个负责人加的任务' }] });
+  check('其他负责人也可以修改阶段',
+    second.applied === 1
+    && service.readGoalWall().workspaces['ws-a'].phases[0].tasks.some((task) => task.text === '第二个负责人加的任务'),
+    JSON.stringify(second));
+  const outsider = await asAgent('s-2', { action: 'status', items: [{ phase: 1, status: 'done' }] }).catch((error) => error);
+  check('非负责人被拒绝且错误列出全部负责人',
+    outsider instanceof Error
+    && outsider.message.includes('负责人甲、负责人乙')
+    && service.readGoalWall().workspaces['ws-a'].phases[0].status === 'doing',
+    String(outsider));
 }
 
 {
@@ -555,7 +598,7 @@ check('工具名是 goal_wall', GOAL_WALL_TOOL_NAME === 'goal_wall', GOAL_WALL_T
 }
 
 {
-  /* 负责人边界不能只在 add 上生效。 */
+  /* 负责人边界不能只在 add 上生效（旧单负责人字段仍按一个负责人处理）。 */
   const { service } = makeService();
   service.writeGoalWall({
     workspaceId: 'ws-a',

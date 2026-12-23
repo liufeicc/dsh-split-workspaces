@@ -113,6 +113,50 @@ function homedirOf() {
     normalizeGoalTree({ phases: [{ id: 'p4', text: '阶段四' }] }).phases[0].acceptance.updatedAt === 0);
 }
 
+{
+  /* 阶段负责人改成可多个：新数组格式、旧单负责人迁移、清理重复/空 id。 */
+  const tree = normalizeGoalTree({
+    phases: [
+      {
+        id: 'p1',
+        text: '多负责人阶段',
+        owners: [
+          { id: ' s-1 ', label: '负责人甲' },
+          { id: 's-2', label: '负责人乙' },
+          { id: 's-1', label: '重复的甲' },
+          { id: '', label: '没有 id' },
+        ],
+      },
+      { id: 'p2', text: '旧单负责人阶段', ownerId: ' s-3 ', ownerLabel: '负责人丙' },
+      { id: 'p3', text: '无负责人阶段' },
+    ],
+  });
+  const owners1 = tree.phases[0].owners;
+  check('阶段负责人数组按顺序保留多个并去重',
+    owners1.length === 2
+    && owners1[0].id === 's-1' && owners1[0].label === '负责人甲'
+    && owners1[1].id === 's-2' && owners1[1].label === '负责人乙',
+    JSON.stringify(owners1));
+  check('旧单负责人数据迁移为单元素 owners 数组',
+    tree.phases[1].owners.length === 1
+    && tree.phases[1].owners[0].id === 's-3'
+    && tree.phases[1].owners[0].label === '负责人丙'
+    && tree.phases[1].ownerId === undefined,
+    JSON.stringify(tree.phases[1]));
+  check('没有负责人的阶段得到空 owners 数组',
+    Array.isArray(tree.phases[2].owners) && tree.phases[2].owners.length === 0,
+    JSON.stringify(tree.phases[2].owners));
+  /* 验收负责人仍然只保留一个字段，不跟着改数组。 */
+  const singleAcceptance = normalizeGoalTree({
+    phases: [{ id: 'p4', text: '验收阶段', acceptance: { text: '验收', ownerId: 's-9', ownerLabel: '验收人' } }],
+  });
+  check('验收负责人仍然是单个字段',
+    singleAcceptance.phases[0].acceptance.ownerId === 's-9'
+    && singleAcceptance.phases[0].acceptance.ownerLabel === '验收人'
+    && singleAcceptance.phases[0].acceptance.owners === undefined,
+    JSON.stringify(singleAcceptance.phases[0].acceptance));
+}
+
 // ── 2. 数量约束 ─────────────────────────────────────────────────────────────
 
 {
@@ -266,6 +310,59 @@ function homedirOf() {
     JSON.stringify(acceptedPhase.tree.phases[2]?.acceptance));
 }
 
+{
+  /* 阶段负责人多选：整树写入、旧客户端兼容继承、旧单负责人覆盖、清空。 */
+  const service = new PaneDispatchService({});
+  const written = service.writeGoalWall({
+    workspaceId: 'ws-owners',
+    total: { text: '总目标' },
+    phases: [{
+      id: 'p1',
+      text: '阶段一',
+      owners: [{ id: 's-1', label: '负责人甲' }, { id: 's-2', label: '负责人乙' }],
+    }],
+  });
+  check('写入多个阶段负责人',
+    written.ok === true
+    && written.tree.phases[0].owners.length === 2
+    && written.tree.phases[0].owners[0].id === 's-1'
+    && written.tree.phases[0].owners[1].id === 's-2',
+    JSON.stringify(written.tree.phases[0]));
+
+  const inherited = service.writeGoalWall({
+    workspaceId: 'ws-owners',
+    total: { text: '总目标改' },
+    phases: [{ id: 'p1', text: '阶段一改' }],
+  });
+  check('旧客户端整树写入不带负责人时继承多个负责人',
+    inherited.ok === true
+    && inherited.tree.phases[0].owners.length === 2
+    && inherited.tree.phases[0].owners[0].id === 's-1'
+    && inherited.tree.phases[0].owners[1].id === 's-2',
+    JSON.stringify(inherited.tree.phases[0].owners));
+
+  const legacyWrite = service.writeGoalWall({
+    workspaceId: 'ws-owners',
+    total: { text: '总目标改' },
+    phases: [{ id: 'p1', text: '阶段一改', ownerId: 's-3', ownerLabel: '负责人丙' }],
+  });
+  check('旧客户端显式写单个负责人时覆盖为单元素数组',
+    legacyWrite.ok === true
+    && legacyWrite.tree.phases[0].owners.length === 1
+    && legacyWrite.tree.phases[0].owners[0].id === 's-3'
+    && legacyWrite.tree.phases[0].owners[0].label === '负责人丙',
+    JSON.stringify(legacyWrite.tree.phases[0].owners));
+
+  const clearedOwners = service.writeGoalWall({
+    workspaceId: 'ws-owners',
+    total: { text: '总目标改' },
+    phases: [{ id: 'p1', text: '阶段一改', owners: [] }],
+  });
+  check('显式传空 owners 数组可以清空负责人',
+    clearedOwners.ok === true && clearedOwners.tree.phases[0].owners.length === 0,
+    JSON.stringify(clearedOwners.tree.phases[0].owners));
+}
+
 // ── 4. 落盘与读回 ───────────────────────────────────────────────────────────
 
 {
@@ -276,6 +373,7 @@ function homedirOf() {
         id: 'p9',
         text: '落盘阶段',
         status: 'settled',
+        owners: [{ id: 's-4', label: '负责人丁' }, { id: 's-5', label: '负责人戊' }],
         acceptance: { text: '落盘验收', ownerId: 's-9', ownerLabel: '验收负责人' },
         tasks: [{ id: 't9', text: '落盘任务', status: 'done' }],
       }],
@@ -291,6 +389,11 @@ function homedirOf() {
     loaded['ws-file']?.phases?.[0]?.acceptance?.text === '落盘验收'
     && loaded['ws-file']?.phases?.[0]?.acceptance?.ownerId === 's-9'
     && loaded['ws-file']?.phases?.[0]?.acceptance?.ownerLabel === '验收负责人');
+  check('落盘后能读回多个阶段负责人',
+    loaded['ws-file']?.phases?.[0]?.owners?.length === 2
+    && loaded['ws-file']?.phases?.[0]?.owners?.[0]?.id === 's-4'
+    && loaded['ws-file']?.phases?.[0]?.owners?.[1]?.id === 's-5',
+    JSON.stringify(loaded['ws-file']?.phases?.[0]?.owners));
 
   saveGoalWall({ 'ws-empty': { total: { text: '' }, phases: [] } });
   check('空树不写进文件', loadGoalWall()['ws-empty'] === undefined);

@@ -82,6 +82,23 @@ export function writeGoalWall(service, request) {
         && phase?.acceptance !== null && typeof phase?.acceptance === 'object')
       .map((phase) => [phase.id, phase.acceptance]),
   );
+  /*
+   * 阶段负责人也改成可多个后，旧客户端整树覆盖写时可能只带旧字段
+   * ownerId/ownerLabel（或两个都不带）。这里按阶段 id 继承已有 owners：
+   * 新客户端显式带 owners（包括空数组）时采用新值；带旧 ownerId 时由
+   * normalizePhase 按单个旧格式解释（覆盖写意图明确）；两个都不带时继承。
+   */
+  const inheritedOwners = new Map(
+    (currentTree?.phases ?? [])
+      .filter((phase) => typeof phase?.id === 'string')
+      .map((phase) => {
+        if (Array.isArray(phase?.owners)) return [phase.id, phase.owners];
+        if (typeof phase?.ownerId === 'string' && phase.ownerId !== '') {
+          return [phase.id, [{ id: phase.ownerId, label: typeof phase.ownerLabel === 'string' ? phase.ownerLabel : '' }]];
+        }
+        return [phase.id, []];
+      }),
+  );
   const phasesWithCompatFields = rawPhases.map((phase) => {
     if (phase === null || typeof phase !== 'object') return phase;
     let next = phase;
@@ -92,6 +109,10 @@ export function writeGoalWall(service, request) {
     if (next.acceptance === undefined) {
       const previousAcceptance = typeof next.id === 'string' ? inheritedAcceptance.get(next.id) : undefined;
       if (previousAcceptance !== undefined) next = { ...next, acceptance: previousAcceptance };
+    }
+    if (next.owners === undefined && next.ownerId === undefined && next.ownerLabel === undefined) {
+      const previousOwners = typeof next.id === 'string' ? inheritedOwners.get(next.id) : undefined;
+      if (previousOwners !== undefined) next = { ...next, owners: previousOwners };
     }
     return next;
   });

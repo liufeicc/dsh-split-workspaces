@@ -15,8 +15,9 @@
  *     [workspaceId]: {
  *       total: { text, updatedAt },              // 总目标：每个工作区只有一个
  *       phases: [                                 // 阶段目标：≤ MAX_PHASES 个
- *         { id, text, status, createdAt, updatedAt, ownerId, ownerLabel,
- *           acceptance: { text, ownerId, ownerLabel, updatedAt },  // 验收：每个阶段最多一个
+ *         { id, text, status, createdAt, updatedAt,
+ *           owners: [{ id, label }],                               // 阶段负责人：可多个
+ *           acceptance: { text, ownerId, ownerLabel, updatedAt },  // 验收负责人：每个阶段最多一个
  *           tasks: [{ id, text, status, createdAt, updatedAt }] }  // 执行目标：数量多
  *       ]
  *     }
@@ -140,6 +141,40 @@ export function emptyAcceptance() {
 }
 
 /**
+ * 规范化一个阶段的负责人列表。
+ *
+ * 新格式是 `owners: [{ id, label }]`，阶段可以指定多个负责人；旧数据和旧客户端
+ * 只有 `ownerId` / `ownerLabel`（单个）。兼容规则：
+ *   - `ownerId` 是字符串时按旧格式解释（含空串显式清空），忽略 `owners`；
+ *   - 否则读取 `owners` 数组（按 id 去重，空 id 丢弃，label 截 120 字）。
+ *
+ * @param row - 磁盘或客户端给的阶段对象。
+ * @returns 负责人数组（可能为空）。
+ */
+function normalizeOwners(row) {
+  const source = row !== null && typeof row === 'object' ? row : {};
+  const list = [];
+  const seen = new Set();
+  const add = (id, label) => {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (cleanId === '' || seen.has(cleanId)) return;
+    seen.add(cleanId);
+    list.push({ id: cleanId, label: typeof label === 'string' ? label.slice(0, 120) : '' });
+  };
+  if (typeof source.ownerId === 'string') {
+    add(source.ownerId, source.ownerLabel);
+    return list;
+  }
+  if (Array.isArray(source.owners)) {
+    for (const item of source.owners) {
+      if (item === null || typeof item !== 'object') continue;
+      add(item.id, item.label);
+    }
+  }
+  return list;
+}
+
+/**
  * 规范化一个阶段目标的验收。
  *
  * 验收 = 一段「怎么验收这个阶段」的描述 + 一个负责人。文本为空表示尚未填写，
@@ -232,13 +267,12 @@ function normalizePhase(row, now) {
     status: normalizeStatus(row.status),
     tasks,
     /*
-     * 负责人：这个阶段由哪个会话来拆解和执行。
+     * 负责人：这个阶段由哪些会话来拆解和执行，可以指定多个。
      *
-     * 空串表示「还没指定」，此时任何会话都能往里加执行目标；一旦指定，
-     * 只有该会话的 agent 能加 —— 避免多个 agent 往同一个阶段里乱塞条目。
+     * 空数组表示「还没指定」，此时任何会话都能往里加执行目标；一旦指定，
+     * 只有这些负责人会话的 agent 能加 —— 避免多个 agent 往同一个阶段里乱塞条目。
      */
-    ownerId: typeof row.ownerId === 'string' ? row.ownerId.trim() : '',
-    ownerLabel: typeof row.ownerLabel === 'string' ? row.ownerLabel.slice(0, 120) : '',
+    owners: normalizeOwners(row),
     /* 验收是后加字段：旧数据没有时补一个空验收，保证升级后读取不报错。 */
     acceptance: normalizeAcceptance(row.acceptance, now),
     createdAt: Number.isFinite(row.createdAt) ? row.createdAt : now,
@@ -415,6 +449,7 @@ export function addPhase(phases, text, acceptanceText) {
     id: randomUUID(),
     text: body,
     status: 'todo',
+    owners: [],
     acceptance,
     tasks: [],
     createdAt: now,

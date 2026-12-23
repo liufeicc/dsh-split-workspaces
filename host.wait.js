@@ -415,6 +415,10 @@ export async function resolveTargetAgent(support, binding) {
     throw new Error('无法唤醒目标会话「' + binding.label + '」。');
   }
   if (resolved.error !== undefined) {
+    if (resolved.error.code === 'session/not-found') {
+      throw new Error('无法唤醒目标会话「' + binding.label + '」：目标会话不存在（可能已被删除或归档）。'
+        + '请从任务分派画布移除指向它的连线，或重新创建并绑定一个会话。');
+    }
     const message = resolved.error.message ?? resolved.error.code ?? '未知原因';
     throw new Error('无法唤醒目标会话「' + binding.label + '」：' + message);
   }

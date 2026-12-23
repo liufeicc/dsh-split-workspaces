@@ -554,4 +554,48 @@ const noService = mods.dispatch.createDispatchSync(() => undefined, mods.shared.
 await noService.load();
 check('Host 半边没加载时记为 unavailable，而不是 error（静默降级）', noService.getSnapshot().status === 'unavailable');
 
+{
+  /*
+   * 会话被删除后，图里残留的边/待连线要被识别成失效会话：否则 brokenEdgeOwners
+   * 会一直跳过发起方，Host 上的旧绑定不更新，派单才报 session not found。
+   * 新目标给 10 秒宽限，避免会话表晚到把它误删。
+   */
+  const now = 200000;
+  const stale = mods.viewPlan.findStaleGraphSessions({
+    edges: [
+      { from: 'alive-a', to: 'alive-b' },
+      { from: 'alive-a', to: 'dead-edge' },
+    ],
+    stagedSessions: new Set(['staged-alive', 'staged-dead', 'fresh-target', 'old-target-missing']),
+    treeOrder: ['tree-alive', 'tree-dead'],
+    sessionState: {
+      byId: {
+        'alive-a': {}, 'alive-b': {}, 'staged-alive': {}, 'tree-alive': {},
+        'fresh-target': {}, 'old-target-exists': {},
+      },
+    },
+    targetIds: new Set(['fresh-target', 'old-target-missing', 'old-target-exists']),
+    targetState: {
+      byId: {
+        'fresh-target': { createdAt: now - 1000 },
+        'old-target-missing': { createdAt: now - 20000 },
+        'old-target-exists': { createdAt: now - 20000 },
+      },
+    },
+    now,
+  });
+  check('失效会话识别：删除的边端点、待连线、树顺序与过期目标',
+    stale.includes('dead-edge')
+    && stale.includes('staged-dead')
+    && stale.includes('tree-dead')
+    && stale.includes('old-target-missing')
+    && !stale.includes('alive-a')
+    && !stale.includes('alive-b')
+    && !stale.includes('staged-alive')
+    && !stale.includes('tree-alive')
+    && !stale.includes('fresh-target')
+    && !stale.includes('old-target-exists'),
+    JSON.stringify(stale));
+}
+
 report();

@@ -412,6 +412,44 @@ window.__ModuleLoader__.load({
           }));
     }
 
+    /**
+     * 找出「图里还引用着、会话表里已经不存在」的会话 id。
+     *
+     * 删除会话后，保存的图可能还留着它的边或待连线；这类悬空引用如果不清理，
+     * `brokenEdgeOwners` 会一直跳过相关发起方，Host 上的旧绑定就不会被删掉。
+     * 刚创建的目标给 10 秒宽限：目标记录会先于会话表到达，与 buildGraphCards 的
+     * 幽灵卡口径一致。
+     *
+     * @param context.edges - 边数组。
+     * @param context.stagedSessions - 待连线会话 id 集合。
+     * @param context.treeOrder - 树顺序 id 数组。
+     * @param context.sessionState - 会话表快照（含 `byId`）。
+     * @param context.targetIds - 目标记录 id 集合。
+     * @param context.targetState - 目标记录快照（含 `byId`）。
+     * @param context.now - 当前时间（测试可注入）。
+     * @returns 已不存在的会话 id 数组。
+     */
+    function findStaleGraphSessions(context) {
+      const { edges, stagedSessions, treeOrder, sessionState, targetIds, targetState, now = Date.now() } = context;
+      const referenced = new Set();
+      for (const edge of Array.isArray(edges) ? edges : []) {
+        if (typeof edge?.from === 'string') referenced.add(edge.from);
+        if (typeof edge?.to === 'string') referenced.add(edge.to);
+      }
+      for (const id of stagedSessions ?? []) if (typeof id === 'string') referenced.add(id);
+      for (const id of treeOrder ?? []) if (typeof id === 'string') referenced.add(id);
+      const stale = [];
+      for (const id of referenced) {
+        if (sessionState?.byId?.[id] !== undefined) continue;
+        if (targetIds?.has?.(id)) {
+          const target = targetState?.byId?.[id];
+          if (target !== undefined && now - (target.createdAt ?? 0) <= 10000) continue;
+        }
+        stale.push(id);
+      }
+      return stale;
+    }
+
     /** 箭头 → Host 绑定表。 */
     function buildBindings(context) {
       const { edges, graphCardById, graphModel } = context;
@@ -425,6 +463,7 @@ window.__ModuleLoader__.load({
       buildGraphLayout,
       buildPickerGroups,
       buildBindings,
+      findStaleGraphSessions,
     };
   },
 });

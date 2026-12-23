@@ -512,6 +512,22 @@ window.__ModuleLoader__.load({
           }
           return owners;
         }, [graphState.edges, graphCardById]);
+        /*
+         * 会话被删除后，画布保存的边/待连线可能还引用着它（例如从侧边栏删了会话，
+         * 而任务分派画布这一轮没有人为删边）。这类悬空引用会让 `brokenEdgeOwners`
+         * 永远跳过相关发起方，Host 上的旧绑定也就一直不更新，派单时才会撞上
+         * `session "..." not found`。所以会话表就绪后，主动把已经不存在的会话
+         * 从图/窗格里清掉：跳过该发起方的闸门随之解除，同步器会把绑定表修正。
+         */
+        useEffect(() => {
+          if (sessionState.phase !== 'ready' || !graphReady) return;
+          const stale = plan.findStaleGraphSessions({
+            edges: graphState.edges, stagedSessions, treeOrder,
+            sessionState, targetIds, targetState,
+          });
+          for (const id of stale) paneActions.forgetSession(id);
+        }, [sessionState, graphReady, graphState.edges, stagedSessions, treeOrder, targetIds, targetState, paneActions, plan]);
+
         /* 布局树 → 元素树的三层递归在 client.view.board.js。 */
         const boardRenderer = board.createBoardRenderer({
           PaneFrame, Splitter, panes, panePlan, paneTints, workspaceById,

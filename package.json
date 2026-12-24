@@ -23,6 +23,7 @@
     "host.service.js",
     "host.service.activity.js",
     "host.service.layout.js",
+    "host.accelerate.js",
     "host.service.notes.js",
     "host.service.relations.js",
     "host.service.reviews.js",
@@ -112,7 +113,8 @@
     "host.meeting.run.js",
     "host.service.meeting.js",
     "client.graph.meeting.js",
-    "test/meeting-contract.mjs"
+    "test/meeting-contract.mjs",
+    "test/accelerate-contract.mjs"
   ],
   "dsh": {
     "bundle": {

@@ -60,6 +60,9 @@ export const REMOTE_MARKERS = Object.freeze({
     // 所以布局必须跟着 profile 落到 Host 的 storages 下。
     Object.freeze({ method: 'readLayout', invocation: Object.freeze({ kind: 'direct' }) }),
     Object.freeze({ method: 'writeLayout', invocation: Object.freeze({ kind: 'direct' }) }),
+    // 自动加速：窗口关闭且 30 分钟未运行的会话由 Host 回收内存，设置落盘。
+    Object.freeze({ method: 'readAccelerate', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'writeAccelerate', invocation: Object.freeze({ kind: 'direct' }) }),
   ]),
 });
 

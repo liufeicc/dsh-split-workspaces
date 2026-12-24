@@ -209,6 +209,96 @@ window.__ModuleLoader__.load({
         const [addBusy, setAddBusy] = useState(false);
         const [addError, setAddError] = useState(null);
 
+        /*
+         * 自动加速开关与 Host 内存占用：默认打开；Host 是唯一事实来源。
+         * 挂载时读一次开关和内存，之后每 5 分钟只刷新内存显示（百分比或 MB 变化才重渲染）。
+         * 读取失败（远端命名空间还没挂上）短暂重试，不阻塞界面。
+         */
+        const [accelerateEnabled, setAccelerateEnabled] = useState(true);
+        const [accelerateBusy, setAccelerateBusy] = useState(false);
+        const [memoryInfo, setMemoryInfo] = useState(null);
+        useEffect(() => {
+          let alive = true;
+          let retryTimer = null;
+          let pollTimer = null;
+          let tries = 0;
+          /** 只接受带 percent 的内存快照；百分比或 RSS 没变就不重渲染整块棋盘。 */
+          const applyMemory = (result) => {
+            const memory = result?.memory;
+            if (memory === null || memory === undefined || typeof memory.percent !== 'number') return;
+            if (!Number.isFinite(memory.percent)) return;
+            setMemoryInfo((previous) => {
+              if (previous !== null
+                && Math.round(previous.percent) === Math.round(memory.percent)
+                && Math.round((previous.rss ?? 0) / 1048576) === Math.round((memory.rss ?? 0) / 1048576)) {
+                return previous;
+              }
+              return memory;
+            });
+          };
+          const startPolling = () => {
+            if (pollTimer !== null || typeof paneActions.readAccelerate !== 'function') return;
+            pollTimer = setInterval(() => {
+              Promise.resolve(paneActions.readAccelerate()).then((result) => {
+                if (alive) applyMemory(result);
+              }).catch(() => {});
+            }, 5 * 60 * 1000);
+            /* Node 测试环境里让定时器不拖住进程退出；浏览器里这是数字，没有 unref。 */
+            if (pollTimer !== null && typeof pollTimer === 'object') pollTimer.unref?.();
+          };
+          const load = () => {
+            if (typeof paneActions.readAccelerate !== 'function') return;
+            Promise.resolve(paneActions.readAccelerate()).then((result) => {
+              if (!alive) return;
+              if (result !== undefined && result !== null && result.ok === true) {
+                setAccelerateEnabled(result.enabled !== false);
+                applyMemory(result);
+                startPolling();
+                return;
+              }
+              if (tries < 10) {
+                tries += 1;
+                retryTimer = setTimeout(load, 300);
+              }
+            }).catch(() => {
+              if (alive && tries < 10) {
+                tries += 1;
+                retryTimer = setTimeout(load, 300);
+              }
+            });
+          };
+          load();
+          return () => {
+            alive = false;
+            if (retryTimer !== null) clearTimeout(retryTimer);
+            if (pollTimer !== null) clearInterval(pollTimer);
+          };
+        }, [paneActions]);
+
+        /** 切换自动加速：先乐观更新，Host 写盘失败再回滚并提示。 */
+        const toggleAccelerate = useCallback(async () => {
+          if (accelerateBusy) return;
+          const next = !accelerateEnabled;
+          setAccelerateBusy(true);
+          setAccelerateEnabled(next);
+          try {
+            const result = typeof paneActions.writeAccelerate === 'function'
+              ? await paneActions.writeAccelerate(next)
+              : { ok: false, reason: 'notMounted' };
+            if (result !== undefined && result !== null && result.ok === true) {
+              setAccelerateEnabled(result.enabled !== false);
+            } else {
+              setAccelerateEnabled(!next);
+              setAddError(t('panel.autoAccelerateFailed'));
+            }
+          } catch {
+            setAccelerateEnabled(!next);
+            setAddError(t('panel.autoAccelerateFailed'));
+          } finally {
+            setAccelerateBusy(false);
+          }
+        }, [accelerateBusy, accelerateEnabled, paneActions, t]);
+
         /**
          * 拖动窗格标题栏交换位置的状态：`{ from, over }`。
          *   - `from`：正在被拖动的窗格（松手时参与交换的那一个）；
@@ -764,6 +854,10 @@ window.__ModuleLoader__.load({
             saveState,
             canSaveLayout,
             onSave: handleSaveLayout,
+            accelerateEnabled,
+            accelerateBusy,
+            onToggleAccelerate: toggleAccelerate,
+            memoryInfo,
             addBusy,
             addable,
             items,

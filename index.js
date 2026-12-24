@@ -99,6 +99,7 @@ import { PaneDispatchService } from './host.service.js';
 import { createConsultTool, createDispatchTool, createReportTool } from './host.tool.js';
 import { createGoalWallTool } from './host.tool.goalwall.js';
 import { createControlTool } from './host.tool.control.js';
+import { createAccelerateController } from './host.accelerate.js';
 
 /** 本行的 Loader row id 与插件名（必须与 cordis.patch.yml 里那一行一致）。 */
 export const name = 'split-workspaces';
@@ -202,6 +203,16 @@ export const inject = ['tools'];
 export function apply(ctx) {
   registerFontRoutes(ctx);
   const service = new PaneDispatchService(ctx);
+  /*
+   * 自动加速控制器挂在 Service 实例上：远程 `readAccelerate` / `writeAccelerate`
+   * 只做设置读写；真正的空闲回收由它自己的定时扫描驱动，不依赖客户端在线。
+   */
+  const accelerate = createAccelerateController(ctx, service);
+  service.accelerate = accelerate;
+  ctx.effect(() => {
+    accelerate.start();
+    return () => accelerate.stop();
+  }, 'split-workspaces: auto accelerate');
   Object.defineProperty(service, 'typertRemote', {
     configurable: true,
     value: Object.freeze({ service, serviceKey: SERVICE_KEY, namespace: SERVICE_KEY }),

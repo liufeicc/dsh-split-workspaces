@@ -87,6 +87,8 @@ window.__ModuleLoader__.load({
         descriptorFor('readActivity', 'PaneActivityReadRequest'),
         descriptorFor('readLayout', 'PaneLayoutReadRequest'),
         descriptorFor('writeLayout', 'PaneLayoutWriteRequest'),
+        descriptorNoArgs('readAccelerate'),
+        descriptorFor('writeAccelerate', 'PaneAccelerateWriteRequest'),
       ];
 
       /**

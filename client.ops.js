@@ -202,6 +202,38 @@ window.__ModuleLoader__.load({
         readDispatchStates: (sessionIds) => mods.dispatch.readDispatchStates(getDispatchService, sessionIds, mods.shared.waitForService),
         loadTargets: () => targetStore.load(),
         /**
+         * 读自动加速开关。`undefined` 表示 Host 未恢复/未挂载，视图保留默认值（开）。
+         *
+         * @returns `{ ok: true, enabled }` 或 `{ ok: false, reason }`。
+         */
+        readAccelerate: async () => {
+          const result = await dispatchSync.call('readAccelerate');
+          if (result.ok !== true) return result;
+          const value = result.value === undefined || result.value === null ? {} : result.value;
+          if (value.ok !== true) {
+            return { ok: false, reason: typeof value.reason === 'string' ? value.reason : 'readAccelerate failed' };
+          }
+          const memory = value.memory !== null && typeof value.memory === 'object'
+            ? value.memory
+            : undefined;
+          return { ok: true, enabled: value.enabled !== false, ...(memory === undefined ? {} : { memory }) };
+        },
+        /**
+         * 写入自动加速开关；Host 写盘成功后才返回新的启用状态。
+         *
+         * @param enabled - 目标开关状态。
+         * @returns `{ ok: true, enabled }` 或 `{ ok: false, reason }`。
+         */
+        writeAccelerate: async (enabled) => {
+          const result = await dispatchSync.call('writeAccelerate', { enabled: enabled === true });
+          if (result.ok !== true) return result;
+          const value = result.value === undefined || result.value === null ? {} : result.value;
+          if (value.ok !== true) {
+            return { ok: false, reason: typeof value.reason === 'string' ? value.reason : 'writeAccelerate failed' };
+          }
+          return { ok: true, enabled: value.enabled !== false };
+        },
+        /**
          * 新建一个普通会话：真正创建一条新的空白会话。
          *
          * **复用由视图层负责**：点「创建会话」时先查本工作区有没有可复用的空白会话，

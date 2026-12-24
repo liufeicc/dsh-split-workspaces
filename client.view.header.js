@@ -44,7 +44,54 @@ window.__ModuleLoader__.load({
         const {
           t, modeState, viewModeStore, graphModel, saveState, canSaveLayout, onSave,
           addBusy, addable, items, onPickWorkspace, runAdd, onAdoptWorkspace,
+          accelerateEnabled, accelerateBusy, onToggleAccelerate, memoryInfo,
         } = props;
+
+        /* 内存徽标：显示 Host 进程占用 / 整机内存的百分比，悬停看 GB 明细。 */
+        const memoryPercent = memoryInfo !== null && memoryInfo !== undefined
+          && Number.isFinite(memoryInfo.percent) ? memoryInfo.percent : null;
+        const formatBytes = (bytes) => {
+          if (typeof bytes !== 'number' || !Number.isFinite(bytes)) return '—';
+          if (bytes >= 1024 * 1024 * 1024) return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+          return Math.round(bytes / (1024 * 1024)) + ' MB';
+        };
+        const memoryPercentText = memoryPercent === null
+          ? ''
+          : (memoryPercent >= 10 ? String(Math.round(memoryPercent)) : memoryPercent.toFixed(1));
+        const memoryBadge = memoryPercent === null ? null : h('span', {
+          key: 'memory',
+          className: css.memoryUsage,
+          title: t('panel.memoryUsageHint', {
+            rss: formatBytes(memoryInfo.rss),
+            total: formatBytes(memoryInfo.total),
+            percent: memoryPercentText,
+          }),
+        }, t('panel.memoryUsage', {
+          percent: memoryPercentText,
+          mb: String(Math.round((Number.isFinite(memoryInfo.rss) ? memoryInfo.rss : 0) / (1024 * 1024))),
+        }));
+
+        /*
+         * 自动加速开关：放在「平铺模式 / 任务分派」左侧，默认打开。
+         * 真正的回收逻辑在 Host 的自动加速控制器里；这里只负责显示状态与切换设置。
+         */
+        const accelerateToggle = h('button', {
+          key: 'accelerate',
+          type: 'button',
+          className: css.accelerateSwitch,
+          role: 'switch',
+          'aria-checked': accelerateEnabled === true,
+          'aria-label': t('panel.autoAccelerate'),
+          title: t('panel.autoAccelerateHint'),
+          disabled: accelerateBusy === true,
+          'data-action': 'toggle-accelerate',
+          onClick: () => { if (typeof onToggleAccelerate === 'function') onToggleAccelerate(); },
+        },
+          h('span', { className: css.accelerateLabel }, t('panel.autoAccelerate')),
+          h('span', {
+            className: cx(css.accelerateTrack, accelerateEnabled === true ? css.accelerateTrackOn : null),
+            'aria-hidden': true,
+          }, h('span', { className: css.accelerateThumb })));
 
         const modeSwitch = h('div', { className: css.modes, role: 'group', 'aria-label': t('mode.tilesHint') },
           h('button', {
@@ -68,6 +115,8 @@ window.__ModuleLoader__.load({
           h('div', { className: css.headMain },
             h('h1', { className: css.title }, t('panel.title'))),
           h('div', { className: css.headActions },
+            memoryBadge,
+            accelerateToggle,
             modeSwitch,
             h('button', {
               type: 'button',

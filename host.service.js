@@ -611,6 +611,29 @@ export class PaneDispatchService {
   }
 
   /**
+   * 读自动加速开关；控制器尚未装配时默认打开（与用户要求一致）。
+   *
+   * @returns `{ ok: true, enabled }`。
+   */
+  readAccelerate() {
+    if (this.accelerate === undefined || this.accelerate === null) return { ok: true, enabled: true };
+    return this.accelerate.read();
+  }
+
+  /**
+   * 写自动加速开关；控制器尚未装配时明确报不可用，不假装写入成功。
+   *
+   * @param request - `{ enabled: boolean }`。
+   * @returns `{ ok, enabled?, reason? }`。
+   */
+  writeAccelerate(request) {
+    if (this.accelerate === undefined || this.accelerate === null) {
+      return { ok: false, reason: '自动加速控制器未就绪' };
+    }
+    return this.accelerate.set(request);
+  }
+
+  /**
    * 忘掉一条进行中的派单：先掐掉它在后台的监视，再删记录。
    *
    * 顺序不能反 —— 监视回调会在结束时写回 `settled`，先删的话那条回调会往一个已经

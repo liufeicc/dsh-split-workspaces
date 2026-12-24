@@ -293,6 +293,17 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_mode:hover{color:var(--dsw-alias-label-primary)}',
       '.dshSplitWs_mode[aria-pressed=true]{background:var(--dshSplitWs-accent);color:var(--dsw-static-neutral-00)}',
       '.dshSplitWs_mode:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}',
+      // ── 自动加速开关（模式切换左侧，左右滑动的 iOS 式开关）──
+      '.dshSplitWs_accelerateSwitch{display:inline-flex;align-items:center;gap:6px;flex:none;padding:2px 4px;border:0;border-radius:4px;background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}',
+      '.dshSplitWs_accelerateSwitch:hover:not(:disabled){color:var(--dsw-alias-label-primary)}',
+      '.dshSplitWs_accelerateSwitch:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}',
+      '.dshSplitWs_accelerateSwitch:disabled{opacity:.55;cursor:default}',
+      '.dshSplitWs_accelerateTrack{position:relative;display:inline-block;width:28px;height:16px;flex:none;border-radius:999px;background:var(--dsw-alias-bg-layer-2);box-shadow:inset 0 0 0 .5px var(--dsw-alias-border-l2);transition:background .16s ease}',
+      '.dshSplitWs_accelerateTrackOn{background:var(--dshSplitWs-accent);box-shadow:inset 0 0 0 .5px transparent}',
+      '.dshSplitWs_accelerateThumb{position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.35);transition:transform .16s ease}',
+      '.dshSplitWs_accelerateTrackOn .dshSplitWs_accelerateThumb{transform:translateX(12px)}',
+      '.dshSplitWs_accelerateLabel{font-size:12px;line-height:18px}',
+      '.dshSplitWs_memoryUsage{font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary);white-space:nowrap;font-variant-numeric:tabular-nums}',
       // ── 设计模式：委派图 ──
       // 画布左下角的一行自诊断：构建标记 / 关系数 / 会话数 / 同步状态。
       '.dshSplitWs_graphDiagnostic{position:sticky;left:0;bottom:0;display:inline-block;margin:6px 0 0 4px;padding:2px 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-tertiary);font-size:11px;line-height:16px;white-space:nowrap}',
@@ -1243,6 +1254,33 @@ window.__ModuleLoader__.load({
   color:#dff8ff;box-shadow:0 0 14px rgba(94,231,255,.15),inset 0 0 12px rgba(94,231,255,.06);
   text-shadow:0 0 10px rgba(94,231,255,.35);
 }
+.dshSplitWs_accelerateSwitch{
+  gap:7px;padding:2px 4px;color:#7c98b3;font-size:11.5px;transition:color .15s ease;
+}
+.dshSplitWs_accelerateSwitch:hover:not(:disabled){color:#c7e6f8}
+.dshSplitWs_accelerateSwitch:disabled{opacity:.55;cursor:default}
+.dshSplitWs_accelerateTrack{
+  width:30px;height:17px;border-radius:999px;background:rgba(4,8,14,.7);
+  box-shadow:inset 0 0 0 1px #1a2b41,inset 0 1px 3px rgba(0,0,0,.45);
+  transition:background .16s ease,box-shadow .16s ease;
+}
+.dshSplitWs_accelerateTrackOn{
+  background:linear-gradient(180deg,rgba(94,231,255,.9),rgba(42,166,205,.85));
+  box-shadow:0 0 12px rgba(94,231,255,.3),inset 0 0 0 1px rgba(94,231,255,.5);
+}
+.dshSplitWs_accelerateThumb{
+  left:2px;top:2px;width:13px;height:13px;background:#eef8ff;
+  box-shadow:0 1px 3px rgba(0,0,0,.5),0 0 6px rgba(94,231,255,.25);
+}
+.dshSplitWs_accelerateTrackOn .dshSplitWs_accelerateThumb{transform:translateX(13px)}
+.dshSplitWs_accelerateLabel{font-size:11.5px;letter-spacing:.02em}
+.dshSplitWs_memoryUsage{font-size:11.5px;color:#5d7d99;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.dshSplitWs_head .dshSplitWs_accelerateSwitch{
+  appearance:none;-webkit-appearance:none;border:0;background:transparent;box-shadow:none;
+}
+.dshSplitWs_head .dshSplitWs_accelerateSwitch:hover:not(:disabled){
+  background:transparent;border-color:transparent;
+}
 .dshSplitWs_headError{
   position:relative;z-index:2;
   background:rgba(255,77,109,.04);
@@ -1596,6 +1634,12 @@ window.__ModuleLoader__.load({
       headMain: 'dshSplitWs_headMain',
       title: 'dshSplitWs_title',
       headActions: 'dshSplitWs_headActions',
+      accelerateSwitch: 'dshSplitWs_accelerateSwitch',
+      accelerateTrack: 'dshSplitWs_accelerateTrack',
+      accelerateTrackOn: 'dshSplitWs_accelerateTrackOn',
+      accelerateThumb: 'dshSplitWs_accelerateThumb',
+      accelerateLabel: 'dshSplitWs_accelerateLabel',
+      memoryUsage: 'dshSplitWs_memoryUsage',
       headError: 'dshSplitWs_headError',
       headErrorText: 'dshSplitWs_headErrorText',
       board: 'dshSplitWs_board',

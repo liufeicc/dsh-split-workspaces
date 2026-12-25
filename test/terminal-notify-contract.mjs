@@ -70,6 +70,9 @@ function bindOne(service) {
   check('完成通知要求用 dispatch_task 取结果',
     complete.includes('dispatch_task') && complete.includes('省略 task 与 targets'), complete);
   check('完成通知提醒还要审核', complete.includes('审核'), complete);
+  check('完成通知要求先独立审核、不要受结论影响',
+    complete.includes('完成的结论还要先独立审核，不要受结论影响。')
+    && complete.includes('未审核前不能再给该目标派新任务。'), complete);
 
   const blocked = host.terminalNoticeText([{
     status: 'blocked',

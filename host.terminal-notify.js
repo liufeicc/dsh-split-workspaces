@@ -148,7 +148,9 @@ export function terminalNoticeText(items) {
   lines.push('');
   lines.push(
     '请调用 dispatch_task（省略 task 与 targets）取回结果'
-    + (hasComplete ? '；完成的结论还要先审核，未审核前不能再给该目标派新任务' : '') + '。',
+    + (hasComplete
+      ? '；完成的结论还要先独立审核，不要受结论影响。未审核前不能再给该目标派新任务'
+      : '') + '。',
   );
   if (hasBlocked) {
     lines.push('受阻的目标没有交付，不需要审核；可以到那个会话查看详情，再决定重派或处理阻塞原因。');

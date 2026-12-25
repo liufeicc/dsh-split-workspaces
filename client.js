@@ -73,7 +73,7 @@ window.__ModuleLoader__.load({
      * 看一眼画布左下角那行自诊断就知道。视图块通过 `createView({ build })` 拿到它，
      * 不自己再存一份 —— 两处手写正是版本号漂移的来源。
      */
-    const CLIENT_BUILD = '2026-12-21h';
+    const CLIENT_BUILD = '2026-12-25b';
 
     /*
      * 「用文件管理器打开目录」用的是 dsh 自带的 Session 远端命名空间
@@ -171,6 +171,8 @@ window.__ModuleLoader__.load({
       './client.graph.model.js',
       './client.graph.store.js',
       './client.graph.icons.js',
+      './client.graph.card.js',
+      './client.graph.hover.js',
       './client.graph.picker.js',
       './client.graph.dialogs.js',
       './client.graph.rail.state.js',
@@ -211,9 +213,9 @@ window.__ModuleLoader__.load({
         return Promise.reject(new Error('client module loader 不支持包内代码块（require.async 缺失）'));
       }
       return Promise.all(CHUNK_FILES.map((file) => require.async(file)))
-        .then(([shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphStoreChunk, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphReorder, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view]) => {
+        .then(([shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphStoreChunk, graphIcons, graphCard, graphHover, graphPicker, graphDialogs, graphRailState, graphGeometry, graphReorder, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view]) => {
           const mods = {
-            shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphIcons, graphPicker, graphDialogs, graphRailState, graphGeometry, graphReorder, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view,
+            shared, styles, dicts, model, modelTints, modelChoices, modelSessions, layout, presets, mcp, skill, dispatch, dispatchRemote, targets, overlays, workspaceApi, ops, graphModel, graphIcons, graphCard, graphHover, graphPicker, graphDialogs, graphRailState, graphGeometry, graphReorder, graphView, graphRail, graphGoalWall, graphGoalWallParts, graphMeeting, menu, pane, paneHeader, paneMenus, paneFocus, views, fx, viewPlan, viewKeys, viewBoot, viewDispatch, viewFloating, viewSave, viewHeader, viewBoard, view,
           };
           /*
            * 纯模型块按职责拆成三份，这里合并回 `mods.model`：布局树与窗格 store
@@ -353,6 +355,8 @@ window.__ModuleLoader__.load({
            * 画布再把 icons 传给选择器，三者用同一套图标与文案。
            */
           GraphBoard: mods.graphView.GraphBoard,
+          GraphCard: mods.graphCard.GraphCard,
+          hoverPreview: mods.graphHover,
           /*
            * 目标墙的展示组件拆在 parts 块里：包内代码块之间不能互相 require，
            * 所以在这里组装成完整组件再交给视图块。

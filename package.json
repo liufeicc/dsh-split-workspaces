@@ -19,6 +19,8 @@
     "host.persist.js",
     "host.store.js",
     "host.targets.js",
+    "host.talkers.js",
+    "host.lastturn.js",
     "host.layout.js",
     "host.service.js",
     "host.service.activity.js",
@@ -29,6 +31,8 @@
     "host.service.reviews.js",
     "host.service.targets.js",
     "host.service.worknotes.js",
+    "host.service.turns.js",
+    "host.service.states.js",
     "host.message.js",
     "host.goal-state.js",
     "host.goal-create.js",
@@ -54,6 +58,8 @@
     "client.js",
     "client.shared.js",
     "client.graph.icons.js",
+    "client.graph.card.js",
+    "client.graph.hover.js",
     "client.graph.picker.js",
     "client.graph.dialogs.js",
     "client.graph.rail.state.js",
@@ -114,7 +120,9 @@
     "host.service.meeting.js",
     "client.graph.meeting.js",
     "test/meeting-contract.mjs",
-    "test/accelerate-contract.mjs"
+    "test/accelerate-contract.mjs",
+    "test/talkers-contract.mjs",
+    "test/lastturn-contract.mjs"
   ],
   "dsh": {
     "bundle": {

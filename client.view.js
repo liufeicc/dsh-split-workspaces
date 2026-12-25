@@ -22,6 +22,48 @@ window.__ModuleLoader__.load({
     /** 稳定的 subscribe 函数缓存：每个可观察源只绑定一次，避免 uSES 反复订阅。 */
     const sourceSubscriptions = new WeakMap();
 
+    /** 说话状态在浏览器里的兜底镜像：Host 新接口未就绪时，至少当前页面刷新不丢。 */
+    const TALKERS_STORAGE_KEY = 'dshSplitWs.talkers.v1';
+
+    /** 两个卡片对象的所有字段是否完全相同（字段都是原始值）；相同就复用旧对象让 memo 生效。 */
+    function sameCardRecord(left, right) {
+      if (left === right) return true;
+      const leftKeys = Object.keys(left);
+      if (leftKeys.length !== Object.keys(right).length) return false;
+      for (const key of leftKeys) {
+        if (!Object.prototype.hasOwnProperty.call(right, key) || left[key] !== right[key]) return false;
+      }
+      return true;
+    }
+
+    /** 从 localStorage 读回说话会话 id；读不到或格式不对按空集合处理。 */
+    function readStoredTalkers() {
+      const result = new Set();
+      try {
+        if (typeof window === 'undefined' || window.localStorage === undefined) return result;
+        const raw = window.localStorage.getItem(TALKERS_STORAGE_KEY);
+        if (typeof raw !== 'string' || raw === '') return result;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return result;
+        for (const id of parsed) {
+          if (typeof id === 'string' && id !== '') result.add(id);
+        }
+      } catch {
+        /* localStorage 禁用或内容损坏时按空集合处理 */
+      }
+      return result;
+    }
+
+    /** 把说话会话 id 写入 localStorage 兜底镜像。 */
+    function writeStoredTalkers(ids) {
+      try {
+        if (typeof window === 'undefined' || window.localStorage === undefined) return;
+        window.localStorage.setItem(TALKERS_STORAGE_KEY, JSON.stringify([...ids]));
+      } catch {
+        /* 写不进去不影响本次打开页面内的行为 */
+      }
+    }
+
     /** 把一个裸可观察源的 subscribe 包成 uSES 需要的稳定函数。 */
     function subscribeTo(source) {
       let bound = sourceSubscriptions.get(source);
@@ -65,7 +107,7 @@ window.__ModuleLoader__.load({
       const { Popover, MenuItem } = menu;
       // 设计模式画布：只画卡片和箭头，校验与布局都在 `client.graph.model.js` 里算好。
       // 图标、选择器、弹层由入口分别装载后组装成 `graph` 对象传进来。
-      const { GraphBoard, GoalWall, MeetingPanel, icons: graphIcons, picker: graphPicker, dialogs: graphDialogs, railState: graphRailState, geometry: graphGeometry } = graph;
+      const { GraphBoard, GraphCard, hoverPreview, GoalWall, MeetingPanel, icons: graphIcons, picker: graphPicker, dialogs: graphDialogs, railState: graphRailState, geometry: graphGeometry } = graph;
       const { GraphRail } = graphRail;
       const { renderPanelHeader } = header.createPanelHeader({ css, cx, menu });
       // 窗格块同时给出「把光标送进某个窗格的输入框」这件事：键盘切窗格与窗格被点亮
@@ -134,12 +176,39 @@ window.__ModuleLoader__.load({
         const treeOrder = graphState.treeOrder;
         const workspaceOrder = graphState.workspaceOrder;
         /*
+         * 卡片「说话」状态：默认闭嘴；本地缓存先给出初值，Host 读到后再覆盖。
+         * 布局恢复也会调用 applyRestoredTalkers，把保存那一刻的说话卡片还原出来。
+         */
+        const [talkers, setTalkers] = useState(() => readStoredTalkers());
+        const applyRestoredTalkers = useCallback((ids) => {
+          const next = new Set();
+          for (const id of Array.isArray(ids) ? ids : []) {
+            if (typeof id === 'string' && id !== '') next.add(id);
+          }
+          const before = readStoredTalkers();
+          writeStoredTalkers(next);
+          setTalkers(next);
+          /*
+           * 布局是恢复时的权威快照：把差异同步回 Host，避免下一次 Host 读取又用
+           * 旧的说话状态把布局恢复出来的结果盖掉。Host 接口不可用时静默跳过。
+           */
+          if (typeof paneActions.setTalker === 'function') {
+            for (const id of before) {
+              if (!next.has(id)) void Promise.resolve(paneActions.setTalker(id, false)).catch(() => {});
+            }
+            for (const id of next) {
+              if (!before.has(id)) void Promise.resolve(paneActions.setTalker(id, true)).catch(() => {});
+            }
+          }
+        }, [paneActions]);
+
+        /*
          * 启动流程（布局读取、清单等待、播种/恢复）在独立 hook 里，
          * 这里只接收它算好的状态（待连线节点已由 restoreSavedLayout 写回 graphStore）。
          */
         const bootState = boot.useLayoutBoot({
           paneActions, paneState, items, sessionState, archivedSessionIds,
-          presetState,
+          presetState, applyRestoredTalkers,
         });
         const {
           savedLayoutAvailable, setSavedLayoutAvailable, layoutLookupDone,
@@ -259,11 +328,13 @@ window.__ModuleLoader__.load({
               if (tries < 10) {
                 tries += 1;
                 retryTimer = setTimeout(load, 300);
+                if (retryTimer !== null && typeof retryTimer === 'object') retryTimer.unref?.();
               }
             }).catch(() => {
               if (alive && tries < 10) {
                 tries += 1;
                 retryTimer = setTimeout(load, 300);
+                if (retryTimer !== null && typeof retryTimer === 'object') retryTimer.unref?.();
               }
             });
           };
@@ -274,6 +345,69 @@ window.__ModuleLoader__.load({
             if (pollTimer !== null) clearInterval(pollTimer);
           };
         }, [paneActions]);
+
+        /*
+         * 任务分派卡片的「说话」状态：默认闭嘴；列表从 Host 读回，点击时乐观更新
+         * 并落盘。说话中的会话在回答完成后由下面的自动打开 effect 处理。
+         */
+        useEffect(() => {
+          let alive = true;
+          let retryTimer = null;
+          let tries = 0;
+          const load = () => {
+            if (typeof paneActions.loadTalkers !== 'function') return;
+            Promise.resolve(paneActions.loadTalkers()).then((result) => {
+              if (!alive) return;
+              if (result !== undefined && result !== null && result.ok === true) {
+                const next = new Set(Array.isArray(result.ids) ? result.ids : []);
+                writeStoredTalkers(next);
+                setTalkers(next);
+                return;
+              }
+              if (tries < 10) {
+                tries += 1;
+                retryTimer = setTimeout(load, 300);
+                if (retryTimer !== null && typeof retryTimer === 'object') retryTimer.unref?.();
+              }
+            }).catch(() => {
+              if (alive && tries < 10) {
+                tries += 1;
+                retryTimer = setTimeout(load, 300);
+                if (retryTimer !== null && typeof retryTimer === 'object') retryTimer.unref?.();
+              }
+            });
+          };
+          load();
+          return () => {
+            alive = false;
+            if (retryTimer !== null) clearTimeout(retryTimer);
+          };
+        }, [paneActions]);
+
+        /** 切换一张卡片的说话/闭嘴状态；Host 写失败时回滚并提示。 */
+        const toggleTalker = useCallback(async (sessionId) => {
+          if (typeof sessionId !== 'string' || sessionId === '') return;
+          const speaking = !talkers.has(sessionId);
+          const apply = (value) => setTalkers((current) => {
+            const next = new Set(current);
+            if (value) next.add(sessionId);
+            else next.delete(sessionId);
+            writeStoredTalkers(next);
+            return next;
+          });
+          apply(speaking);
+          /*
+           * Host 新接口还没加载（老 Host / 尚未重启）时保留本地状态并继续可用；
+           * Host 重启后再点一次会把状态写进 Host 的持久化文件。
+           */
+          try {
+            if (typeof paneActions.setTalker !== 'function') return;
+            const result = await paneActions.setTalker(sessionId, speaking);
+            if (result !== undefined && result !== null && result.ok === true) return;
+          } catch {
+            /* 保留本地状态，不因为 Host 接口暂时不可用而让开关失效 */
+          }
+        }, [talkers, paneActions, t]);
 
         /** 切换自动加速：先乐观更新，Host 写盘失败再回滚并提示。 */
         const toggleAccelerate = useCallback(async () => {
@@ -498,12 +632,63 @@ window.__ModuleLoader__.load({
          *
          * `inPane` 只决定「点卡片能不能跳过去看」，与能不能连箭头无关。
          */
-        const graphCards = useMemo(() => plan.buildGraphCards({
-          panes, panePlan, items, sessionState, archivedSessionIds, targetIds,
-          targetState, stagedSessions, t, model,
-        }), [panes, panePlan, items, sessionState, archivedSessionIds, targetIds, targetState, stagedSessions, t, model]);
+        const graphCardCacheRef = useRef(new Map());
+        const graphCards = useMemo(() => {
+          const next = plan.buildGraphCards({
+            panes, panePlan, items, sessionState, archivedSessionIds, targetIds,
+            targetState, stagedSessions, t, model,
+          });
+          const previous = graphCardCacheRef.current;
+          const stable = next.map((card) => {
+            const old = previous.get(card.key);
+            return old !== undefined && sameCardRecord(old, card) ? old : card;
+          });
+          /*
+           * 会话标题/状态变化时，绝大多数卡片本身没变。复用旧卡片对象后，
+           * GraphCard 的 memo 才能跳过这些卡片；只更新真正变化的卡片。
+           */
+          graphCardCacheRef.current = new Map(stable.map((card) => [card.key, card]));
+          return stable;
+        }, [panes, panePlan, items, sessionState, archivedSessionIds, targetIds, targetState, stagedSessions, t, model]);
         /** 卡片（按会话 id）的索引，换算绑定表时用它取显示名。 */
         const graphCardById = useMemo(() => plan.buildGraphCardById(graphCards), [graphCards]);
+        /*
+         * 卡片悬停预览的本地秒显数据：只看画布上的卡片，不再遍历整张会话表。
+         * Host 返回的完整问答由 GraphBoard 自己缓存并覆盖，避免一次 hover 重渲染整个面板。
+         */
+        const previewObjectCacheRef = useRef(new Map());
+        const sessionPreviews = useMemo(() => {
+          const map = new Map();
+          const previous = previewObjectCacheRef.current;
+          for (const card of graphCards) {
+            const id = card.key;
+            const summary = sessionState.byId[id];
+            const turns = summary?.projectionValues?.turnOutline
+              ?? sessionState.projectionsBySession?.[id]?.values?.turnOutline;
+            if (!Array.isArray(turns)) continue;
+            let latest;
+            for (let index = turns.length - 1; index >= 0; index -= 1) {
+              const turn = turns[index];
+              if (turn === null || typeof turn !== 'object') continue;
+              if (typeof turn.prompt !== 'string' && typeof turn.response !== 'string') continue;
+              latest = turn;
+              break;
+            }
+            if (latest === undefined) continue;
+            const prompt = typeof latest.prompt === 'string' ? latest.prompt : '';
+            const response = typeof latest.response === 'string' ? latest.response : '';
+            const nextPreview = {
+              turn: Number.isFinite(latest.turn) ? latest.turn : null,
+              prompt,
+              response,
+              replying: response === '' && summary?.running === true,
+            };
+            const old = previous.get(id);
+            map.set(id, old !== undefined && sameCardRecord(old, nextPreview) ? old : nextPreview);
+          }
+          previewObjectCacheRef.current = map;
+          return map;
+        }, [sessionState, graphCards]);
 
         /**
          * 把一个真实会话加入画布。
@@ -536,9 +721,15 @@ window.__ModuleLoader__.load({
          * 画布不再平铺全部会话：谁出现在画布上由用户在选择器里决定。待连线卡片连上
          * 箭头之后自动从左侧列进入右侧的树；删掉箭头又回到待连线列。
          */
+        /*
+         * 布局只依赖卡片的 key / workspaceKey，不依赖标题、running 或预览文本。
+         * 用签名当依赖，避免会话状态更新时整张图重新排版、所有 item 对象换新。
+         */
+        const graphLayoutKey = useMemo(() => graphCards.map((card) => card.key + '\u0000'
+          + (card.workspaceKey === undefined ? '' : card.workspaceKey)).join('\u0001'), [graphCards]);
         const graphLayout = useMemo(() => plan.buildGraphLayout({
           edges: graphState.edges, graphCards, graphModel, stagedSessions, treeOrder, workspaceOrder,
-        }), [graphState.edges, graphCards, graphModel, stagedSessions, treeOrder, workspaceOrder]);
+        }), [graphState.edges, graphLayoutKey, graphModel, stagedSessions, treeOrder, workspaceOrder]);
         /**
          * 左侧二级选择器的数据：工作区 → **还没加入画布**的会话。
          *
@@ -590,8 +781,6 @@ window.__ModuleLoader__.load({
          * 会算出一张空表并推给 Host，把服务端存好的箭头全清掉。
          */
         const graphReady = graphReadyForSave || savedGraphOwned.current;
-        const edgesResolvable = graphState.edges.every((edge) => graphCardById.has(edge.from)
-          && graphCardById.has(edge.to));
         /*
          * 有边指向已删除的会话时只跳过受影响的发起方，不再整轮放弃：
          * 原来一条失效边就会让用户新画的箭头全部推不上去。 */
@@ -648,6 +837,37 @@ window.__ModuleLoader__.load({
         });
         const { floatingPanes, setFloatingPanes, rootRef, floatingNodes, openFloatingPane } = floatingState;
 
+        /*
+         * 「说话」卡片：会话从运行变为空闲（回答完成）时，如果它的会话显示窗口
+         * 没有打开，就自动打开一张浮窗。
+         *
+         * 判断「已打开」要按当前可见的窗口来：
+         *   - 任务分派画布里只有浮窗算可见；
+         *   - 平铺模式里棋盘格子上的窗格也算，浮窗本来就算。
+         * 只跟踪 `sessionState` 的 running 由 true → false，首次挂载只记录基线，
+         * 不会把本来就空闲的说话卡片一挂载就弹窗。
+         */
+        const previousRunningRef = useRef(new Map());
+        useEffect(() => {
+          const { next, finished } = plan.talkerCompletions(previousRunningRef.current, sessionState, talkers);
+          previousRunningRef.current = next;
+          if (finished.length === 0) return;
+          for (const id of finished) {
+            const hasFloating = floatingPanes.some((entry) => panePlan.get(entry.paneKey)?.sessionId === id);
+            if (hasFloating) continue;
+            const hasVisibleTile = modeState.mode !== graphModel.MODE_GRAPH
+              && panes.some((pane) => pane.floating !== true && panePlan.get(pane.key)?.sessionId === id);
+            if (hasVisibleTile) continue;
+            const card = graphCardById.get(id);
+            const cardWorkspace = card === undefined || typeof card.workspaceKey !== 'string' ? '' : card.workspaceKey;
+            const targetWorkspace = targetState.byId[id]?.workspaceId;
+            const workspaceId = cardWorkspace !== ''
+              ? cardWorkspace
+              : (typeof targetWorkspace === 'string' ? targetWorkspace : '');
+            openFloatingPane(id, workspaceId);
+          }
+        }, [sessionState, talkers, floatingPanes, panePlan, panes, modeState.mode, graphModel, graphCardById, targetState, openFloatingPane, plan]);
+
 
         /*
             onClick: () => viewModeStore.setMode(graphModel.MODE_GRAPH),
@@ -667,13 +887,22 @@ window.__ModuleLoader__.load({
         const dispatchWiring = wiring.useDispatchWiring({
           fx, paneActions, panes, panePlan, graphStore, graphModel, savedGraphOwned,
           hostBindingCount, graphActions, bindings, rosterReady, graphReady,
-          edgesResolvable, edgesCount: graphState.edges.length, brokenEdgeOwners,
+          edgesCount: graphState.edges.length, edgesEdited, brokenEdgeOwners,
           mode: modeState.mode, floatingPanes, setFloatingPanes,
           graphCards, setGraphReadyForSave,
         });
         const { cardStates } = dispatchWiring;
 
 
+        /*
+         * GraphBoard 包了 memo，动作对象必须尽量稳定。titleOf / openFloating 需要读
+         * 最新的卡片索引与会话表，用 ref 读取即可，不需要把 sessionState 放进依赖，
+         * 否则每次会话更新都会换掉整份 actions、让画布整块重渲染。
+         */
+        const graphCardByIdRef = useRef(graphCardById);
+        graphCardByIdRef.current = graphCardById;
+        const sessionStateRef = useRef(sessionState);
+        sessionStateRef.current = sessionState;
         /* 动作对象必须稳定：GraphBoard 包了 memo，actions 每次新建会让它整块重渲染。 */
         const graphBoardActions = useMemo(() => ({
             /*
@@ -714,9 +943,9 @@ window.__ModuleLoader__.load({
              * 名字；查不到时退回 id 前 12 位，别让一行里出现完整 uuid。
              */
             titleOf: (sessionId) => {
-              const card = graphCardById.get(sessionId);
+              const card = graphCardByIdRef.current.get(sessionId);
               if (card !== undefined && typeof card.label === 'string' && card.label !== '') return card.label;
-              const summary = sessionState.byId[sessionId];
+              const summary = sessionStateRef.current.byId[sessionId];
               const title = summary === undefined ? undefined : summary.title;
               if (typeof title === 'string' && title !== '') return title;
               return typeof sessionId === 'string' ? sessionId.slice(0, 14) : '';
@@ -732,7 +961,7 @@ window.__ModuleLoader__.load({
              * 工作区 id 用来给浮窗里的 PaneFrame 找标题与替换菜单。
              */
             openFloating: (sessionId) => {
-              const card = graphCardById.get(sessionId);
+              const card = graphCardByIdRef.current.get(sessionId);
               openFloatingPane(sessionId, card === undefined ? '' : card.workspaceKey);
             },
             /*
@@ -752,15 +981,19 @@ window.__ModuleLoader__.load({
             createTarget: createPickerTarget,
             stageSession,
             unstageSession,
+            toggleTalker,
+            loadLatestTurn: paneActions.readLatestTurn,
         }), [
-          edgesEdited, graphActions, graphCardById, sessionState, requestSessionDelete,
+          edgesEdited, graphActions, requestSessionDelete,
           setAddError, t, createPickerSession, createPickerTarget, stageSession,
-          unstageSession, openFloatingPane,
+          unstageSession, openFloatingPane, toggleTalker, paneActions.readLatestTurn,
         ]);
 
         const graphBoard = h(GraphBoard, {
           rail: GraphRail,
           key: 'graph',
+          GraphCard,
+          hoverPreview,
           icons: graphIcons,
           picker: graphPicker,
           dialogs: graphDialogs,
@@ -768,6 +1001,8 @@ window.__ModuleLoader__.load({
           geometry: graphGeometry,
           cards: graphCards,
           states: cardStates,
+          talkers,
+          previews: sessionPreviews,
           edges: graphState.edges,
           /*
            * 一行自诊断。用户报「箭头没了」时，这一行能直接分清是：
@@ -839,7 +1074,7 @@ window.__ModuleLoader__.load({
          */
         const layoutSave = save.useLayoutSave({
           paneActions, paneState, panePlan, workspaceById, graphState, stagedSessions,
-          sessionState, targetIds, archivedSessionIds, t, saveScope, canSaveLayout,
+          talkers, sessionState, targetIds, archivedSessionIds, t, saveScope, canSaveLayout,
           setSavedLayoutAvailable, setAddError,
         });
         const { saveState, handleSaveLayout } = layoutSave;

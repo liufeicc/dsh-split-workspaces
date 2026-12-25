@@ -450,8 +450,8 @@ await settle();
 const mounted = stubForRemote.mounted ?? [];
 check('插件把 paneDispatch 命名空间挂到了远端网关上', mounted.length === 1 && mounted[0].package === '@local/dsh-split-workspaces', JSON.stringify(mounted.map((item) => item.package)));
 const descriptors = mounted.length === 0 ? [] : mounted[0].descriptors;
-check('命名空间暴露绑定、视觉、目标墙、会议、便签、活动、布局与自动加速三十三个方法',
-  descriptors.map((item) => item.method).sort().join(',') === 'addGoalPhase,addGoalTask,addNote,addTarget,cancelMeeting,checkMeetingParticipants,continueMeeting,finishMeeting,forgetMeeting,list,listMeetings,listNotes,listTargets,pullVisual,readAccelerate,readActivity,readGoalWall,readLayout,readMeeting,readStates,readWorkNotes,removeNote,removeTarget,removeWorkNote,sayMeeting,set,setAutoContinue,setWorkNote,startMeeting,updateNote,writeAccelerate,writeGoalWall,writeLayout',
+check('命名空间暴露绑定、视觉、目标墙、会议、便签、活动、布局、自动加速、说话状态与完整问答三十六个方法',
+  descriptors.map((item) => item.method).sort().join(',') === 'addGoalPhase,addGoalTask,addNote,addTarget,cancelMeeting,checkMeetingParticipants,continueMeeting,finishMeeting,forgetMeeting,list,listMeetings,listNotes,listTargets,pullVisual,readAccelerate,readActivity,readGoalWall,readLatestTurn,readLayout,readMeeting,readStates,readTalkers,readWorkNotes,removeNote,removeTarget,removeWorkNote,sayMeeting,set,setAutoContinue,setTalker,setWorkNote,startMeeting,updateNote,writeAccelerate,writeGoalWall,writeLayout',
   descriptors.map((item) => item.method).join(','));
 check('每个输入 codec 都是 strict（网关的硬要求）', descriptors.every((item) => item.parameters.every((param) => param.codec.mode === 'strict')));
 check('每个 strict codec 都带 create() schema 工厂（注册表的硬要求）',
@@ -596,6 +596,85 @@ check('Host 半边没加载时记为 unavailable，而不是 error（静默降�
     && !stale.includes('fresh-target')
     && !stale.includes('old-target-exists'),
     JSON.stringify(stale));
+}
+
+{
+  /*
+   * 说话卡片只在会话「运行中 → 空闲」时才触发自动打开；首次挂载本来空闲的不触发。
+   */
+  const previous = new Map([['s-a', true], ['s-b', true], ['s-c', false]]);
+  const sessionState = {
+    ids: ['s-a', 's-b', 's-c', 's-d'],
+    byId: {
+      's-a': { running: false },
+      's-b': { running: true },
+      's-c': { running: false },
+      's-d': { running: false },
+    },
+  };
+  const talkers = new Set(['s-a', 's-b', 's-c', 's-d']);
+  const result = mods.viewPlan.talkerCompletions(previous, sessionState, talkers);
+  check('说话卡片只在运行结束且处于说话状态时触发',
+    JSON.stringify(result.finished) === JSON.stringify(['s-a'])
+      && result.next.get('s-a') === false && result.next.get('s-b') === true
+      && result.next.get('s-d') === false,
+    JSON.stringify({ finished: result.finished, next: [...result.next] }));
+  const muted = mods.viewPlan.talkerCompletions(previous, sessionState, new Set());
+  check('闭嘴卡片即使回答完成也不触发', muted.finished.length === 0, JSON.stringify(muted.finished));
+}
+
+{
+  /*
+   * 回归：useDispatchWiring 的同步 effect 必须能读到 edgesEdited。
+   * Host 原来有绑定、用户主动删到空表时要把空绑定推上去；早期版本漏传 edgesEdited，
+   * 这个分支会直接抛 ReferenceError。
+   */
+  const calls = [];
+  let hook;
+  function Probe(props) {
+    hook = mods.viewDispatch.useDispatchWiring(props);
+    return null;
+  }
+  const edgesEdited = { current: false };
+  const base = {
+    fx: null,
+    paneActions: {
+      loadDispatch: () => Promise.resolve(null),
+      pullDispatchVisual: async () => ({ ok: false, events: [], latest: 0 }),
+    },
+    panes: [],
+    panePlan: new Map(),
+    graphStore: { getSnapshot: () => ({ edges: [] }) },
+    graphModel: { edgesFromBindings: () => [], MODE_GRAPH: 'graph' },
+    savedGraphOwned: { current: true },
+    hostBindingCount: { current: 1 },
+    graphActions: { syncBindings: (bindings) => { calls.push(bindings); } },
+    bindings: [],
+    rosterReady: true,
+    graphReady: true,
+    edgesCount: 0,
+    edgesEdited,
+    brokenEdgeOwners: new Set(),
+    mode: 'tiles',
+    floatingPanes: [],
+    setFloatingPanes: () => {},
+    graphCards: [],
+    setGraphReadyForSave: () => {},
+  };
+  ReactStub.effectsEnabled = true;
+  try {
+    const dom = mount(Probe, base);
+    await settle();
+    check('空表不是用户删出来的：首次同步被闸住', calls.length === 0, JSON.stringify(calls));
+    edgesEdited.current = true;
+    dom.updateProps({ ...base, bindings: [] });
+    await settle();
+    check('用户删掉最后一条边：空绑定能推给 Host 且不抛错',
+      calls.length === 1 && calls[0].length === 0,
+      JSON.stringify(calls));
+  } finally {
+    ReactStub.effectsEnabled = false;
+  }
 }
 
 report();

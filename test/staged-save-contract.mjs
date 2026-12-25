@@ -143,6 +143,57 @@ const cardsOf = (tree, sessionId) => findAll(tree, (node) => (
     JSON.stringify(tiles?.graph));
 }
 
+{
+  /*
+   * 卡片「说话 / 嘘」状态也要随布局保存/恢复；空数组代表明确全闭嘴，
+   * 旧布局没有该字段时不能用空集合覆盖当前设置。
+   */
+  const payload = layout.serialize(null, new Map(), {
+    edges: [],
+    talkers: ['s-a', 's-a', '', null, 's-b'],
+  }, { scope: 'graph' });
+  check('说话状态写进 graph.talkers（去重、丢掉坏值）',
+    payload !== null
+    && JSON.stringify(payload.graph.talkers) === JSON.stringify(['s-a', 's-b']),
+    JSON.stringify(payload?.graph));
+  const restored = layout.restore(payload, {
+    workspaces: [],
+    isValidGraphSession: () => true,
+    presetIds: [],
+  });
+  check('恢复时保留说话状态',
+    restored !== null
+    && JSON.stringify(restored.graph.talkers) === JSON.stringify(['s-a', 's-b']),
+    JSON.stringify(restored?.graph));
+  const cleared = layout.serialize(null, new Map(), { edges: [], talkers: [] }, { scope: 'graph' });
+  check('全闭嘴也保存为空数组（与旧布局缺失字段区分）',
+    cleared !== null && Array.isArray(cleared.graph.talkers) && cleared.graph.talkers.length === 0,
+    JSON.stringify(cleared?.graph));
+  const old = layout.serialize(null, new Map(), { edges: [] }, { scope: 'graph' });
+  const oldRestored = layout.restore(old, {
+    workspaces: [],
+    isValidGraphSession: () => true,
+    presetIds: [],
+  });
+  check('旧布局没有 talkers 字段时恢复结果保持 undefined',
+    oldRestored !== null && oldRestored.graph.talkers === undefined,
+    JSON.stringify(oldRestored?.graph));
+  const tiles = layout.serialize(
+    {
+      panes: [{ key: 'pane-1', workspaceId: 'ws-a', sessionId: null, preset: null, follow: true }],
+      layout: { type: 'leaf', paneKey: 'pane-1' },
+      activeKey: 'pane-1',
+    },
+    new Map([['ws-a', { workspaceId: 'ws-a', path: '/tmp/a' }]]),
+    null,
+    { scope: 'tiles', previous: payload },
+  );
+  check('平铺模式保存会把上一次保存的说话状态一起带上',
+    tiles !== null
+    && JSON.stringify(tiles.graph?.talkers) === JSON.stringify(['s-a', 's-b']),
+    JSON.stringify(tiles?.graph));
+}
+
 // ───────────────────────── 二、组件层：空白名额不该吃掉画布上的卡片 ─────────────────────────
 
 ReactStub.effectsEnabled = true;

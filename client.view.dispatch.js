@@ -29,6 +29,34 @@ window.__ModuleLoader__.load({
     const { useEffect, useMemo, useRef, useState } = React;
 
     /**
+     * 合并两次卡片状态，逐卡片复用字段没变的旧对象。
+     *
+     * 这样轮询返回新对象时，只有状态真的变化的卡片会换 state；配合 GraphCard 的
+     * memo，其他卡片不会因为一次轮询全部重渲染。
+     */
+    function mergeDispatchStates(current, next) {
+      const currentKeys = Object.keys(current);
+      const nextKeys = Object.keys(next);
+      const merged = {};
+      let changed = currentKeys.length !== nextKeys.length;
+      for (const key of nextKeys) {
+        const before = current[key];
+        const after = next[key];
+        if (before !== undefined && before !== null && after !== null && after !== undefined
+          && before.goal === after.goal
+          && before.terminal === after.terminal
+          && before.reviewOwned === after.reviewOwned
+          && before.reviewWaiting === after.reviewWaiting) {
+          merged[key] = before;
+        } else {
+          merged[key] = after;
+          changed = true;
+        }
+      }
+      return changed ? merged : current;
+    }
+
+    /**
      * @param deps.fx - 派单光效块（`createDispatchFx`）。
      * @param deps.paneActions - 窗格动作（读绑定、拉视觉事件、读卡片状态、关浮窗）。
      * @param deps.panes - 当前窗格数组（映射派单事件到 DOM）。
@@ -41,8 +69,8 @@ window.__ModuleLoader__.load({
      * @param deps.bindings - 当前绑定表。
      * @param deps.rosterReady - 会话表是否已到。
      * @param deps.graphReady - 图是否有权威来源。
-     * @param deps.edgesResolvable - 所有边两端都能解析到卡片。
      * @param deps.edgesCount - 当前边数。
+     * @param deps.edgesEdited - 用户是否主动改过边的 ref（用于区分「首次加载空表」与「用户删空」）。
      * @param deps.mode - 当前面板模式。
      * @param deps.floatingPanes - 当前浮窗列表。
      * @param deps.setFloatingPanes - 写浮窗列表。
@@ -54,7 +82,7 @@ window.__ModuleLoader__.load({
       const {
         fx, paneActions, panes, panePlan, graphStore, graphModel, savedGraphOwned,
         hostBindingCount, graphActions, bindings, rosterReady, graphReady,
-        edgesResolvable, edgesCount, brokenEdgeOwners, mode, floatingPanes, setFloatingPanes,
+        edgesCount, edgesEdited, brokenEdgeOwners, mode, floatingPanes, setFloatingPanes,
         graphCards, setGraphReadyForSave,
       } = deps;
 
@@ -123,7 +151,14 @@ window.__ModuleLoader__.load({
       panesRef.current = panes;
       const panePlanRef = useRef(panePlan);
       panePlanRef.current = panePlan;
+      /*
+       * 任务分派画布模式下没有棋盘窗格；只有打开浮窗时才有可播放光效的 pane DOM。
+       * 此时暂停 300ms 轮询，避免画布常驻时空转网络请求；切回平铺或打开浮窗后
+       * effect 重启，首次只记录水位，不会补播历史流星。
+       */
+      const hasVisiblePanes = mode !== graphModel.MODE_GRAPH || floatingPanes.length > 0;
       useEffect(() => {
+        if (!hasVisiblePanes) return undefined;
         if (typeof document === 'undefined' || typeof window === 'undefined') return undefined;
         if (fx === undefined || fx === null || typeof fx.createDispatchFx !== 'function') return undefined;
         if (typeof paneActions.pullDispatchVisual !== 'function') return undefined;
@@ -190,16 +225,10 @@ window.__ModuleLoader__.load({
           if (timer !== null) window.clearTimeout(timer);
           effect.dispose();
         };
-      }, [fx, paneActions]);
+      }, [fx, paneActions, hasVisiblePanes]);
 
       useEffect(() => {
         if (!rosterReady || !graphReady) return;
-        /*
-         * 不再因为「有边解析不到」整轮放弃：那样一条残留的失效边就能让用户
-         * 新画的箭头永远推不上去。受影响的发起方交给 `brokenEdgeOwners`，
-         * 由同步器逐 owner 跳过。
-         */
-        void edgesResolvable;
         /*
          * 最后一道闸：**空表只有在用户真的删掉最后一条边时才推**。
          *
@@ -214,7 +243,7 @@ window.__ModuleLoader__.load({
          * 失败原因由同步器自己写进 `dispatchState.error`，这里只负责不丢。
          */
         Promise.resolve(graphActions.syncBindings(bindings, brokenEdgeOwners)).catch(() => undefined);
-      }, [bindings, graphActions, rosterReady, graphReady, brokenEdgeOwners, edgesCount]);
+      }, [bindings, graphActions, rosterReady, graphReady, brokenEdgeOwners, edgesCount, edgesEdited]);
 
       /*
        * 切回平铺时关掉所有浮窗：浮窗没有棋盘位置，留着会盖住窗格。
@@ -264,18 +293,7 @@ window.__ModuleLoader__.load({
             next = {};
           }
           if (disposed) return;
-          setCardStates((current) => {
-            /*
-             * 状态对象很小（画布卡片数量有限），用序列化比较避免每 1.5 秒都触发
-             * 一次重渲染；不比较的话整块画布会周期性地重绘，箭头光效也会闪。
-             */
-            try {
-              if (JSON.stringify(current) === JSON.stringify(next)) return current;
-            } catch {
-              /* 序列化失败就正常更新，不把状态显示卡死 */
-            }
-            return next;
-          });
+          setCardStates((current) => mergeDispatchStates(current, next));
           timer = window.setTimeout(tick, 1500);
         };
         tick();

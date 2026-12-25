@@ -63,6 +63,11 @@ export const REMOTE_MARKERS = Object.freeze({
     // 自动加速：窗口关闭且 30 分钟未运行的会话由 Host 回收内存，设置落盘。
     Object.freeze({ method: 'readAccelerate', invocation: Object.freeze({ kind: 'direct' }) }),
     Object.freeze({ method: 'writeAccelerate', invocation: Object.freeze({ kind: 'direct' }) }),
+    // 卡片「说话」状态：回答完成后是否自动打开会话显示窗口。
+    Object.freeze({ method: 'readTalkers', invocation: Object.freeze({ kind: 'direct' }) }),
+    Object.freeze({ method: 'setTalker', invocation: Object.freeze({ kind: 'direct' }) }),
+    // 悬停预览的完整最新问答：先返回缓存，冷会话再读一次事件。
+    Object.freeze({ method: 'readLatestTurn', invocation: Object.freeze({ kind: 'direct' }) }),
   ]),
 });
 

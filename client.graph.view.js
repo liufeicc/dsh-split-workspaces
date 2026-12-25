@@ -28,7 +28,7 @@ window.__ModuleLoader__.load({
      */
     const GraphBoard = memo(function GraphBoard(props) {
       const rail = props.rail;
-      const { cards: cardList, states, edges, layout, graph, actions, pickerGroups, t, css, cx, degraded, diagnostic, videoViewerAvailable, onOpenVideoViewer, imageEditorAvailable, onOpenImageEditor, icons, picker, dialogs, railState, geometry } = props;
+      const { cards: cardList, states, edges, layout, graph, actions, pickerGroups, t, css, cx, degraded, diagnostic, videoViewerAvailable, onOpenVideoViewer, imageEditorAvailable, onOpenImageEditor, icons, picker, dialogs, railState, geometry, talkers, previews, GraphCard, hoverPreview } = props;
       // 右侧栏尺寸/折叠与边几何由入口分别装载后注入；两者都是纯工具或局部偏好。
       const { railCollapsed, setRailCollapsed, railWidth, railResizing, beginRailResize } = railState.useRailResize();
       const { renderRailFrame } = railState;
@@ -37,9 +37,12 @@ window.__ModuleLoader__.load({
        * 图标、选择器、弹层由入口组装后注入（三个子块不能互相 require）。
        * 这里一次性解构成具名符号，下面几百行渲染代码就不必到处写 `icons.xxx`。
        */
-      const { accentFor, agentGlyph, stateBadges, renameIcon, workNoteIcon, SESSION_DRAG_MIME } = icons;
+      const { accentFor, agentGlyph, stateBadges, renameIcon, workNoteIcon, talkIcon, SESSION_DRAG_MIME } = icons;
       const { GraphPicker } = picker;
       const { GraphRenameDialog, GraphWorkNoteDialog } = dialogs;
+      const { previewNode, handlePreviewEnter, schedulePreviewHide } = hoverPreview.useGraphHoverPreview({
+        cards: cardList, previews, actions, t, css,
+      });
       const canvasRef = useRef(null);
       /**
        * 真正负责滚动的容器（`graphScroll`，`overflow:auto`）。
@@ -293,181 +296,33 @@ window.__ModuleLoader__.load({
       const cards = cardList.map((card) => {
         const item = itemsByKey.get(card.key);
         if (item === undefined) return null;
-        /*
-         * 未命名会话不给改名；未命名员工可以（先起名再连到画布）。
-         * 能不能改由视图层的 `renameable` 决定，这里只负责不给入口 ——
-         * 判断只在**一处**，卡片与左侧列表用的是同一份数据。
-         */
-        const canRenameCard = canRename && card.renameable !== false;
-        /** 工作说明只依赖 Host 的读写方法；老 Host 没挂上时按钮不出现。 */
-        const canWorkNoteCard = typeof actions.readWorkNote === 'function'
-          && typeof actions.saveWorkNote === 'function'
-          && typeof actions.clearWorkNote === 'function';
-        /*
-         * 「待连线」以布局结果为准，而不是看 staged 集合：会话连上箭头之后仍会留在
-         * 集合里（删掉箭头要能回到待连线），但布局已经把它当成树节点，卡片就不该
-         * 再显示虚线边框和移除按钮。
-         */
-        const isStaged = item.staged === true;
-        /** 这张卡片右上角有没有动作按钮；有的话正文要给按钮让出一列，标题不会被压住。 */
-        const hasActions = canRenameCard
-          || canWorkNoteCard
-          || isStaged
-          || (card.target === true && typeof actions.deleteSession === 'function');
-        const label = card.label === undefined || card.label === '' ? t('pane.untitled') : card.label;
-        const badges = stateBadges(states === undefined || states === null ? undefined : states[card.key], t);
-        return h('div', {
+        const cardProps = {
           key: card.key,
-          className: css.graphCard,
-          style: {
-            left: item.x + 'px',
-            top: item.y + 'px',
-            width: item.w + 'px',
-            height: item.h + 'px',
-            // 同一个工作区同一色；顶层光条、悬停边框和出线端口都跟着它走。
-            '--card-accent': accentFor(card.workspaceKey === undefined || card.workspaceKey === '' ? card.key : card.workspaceKey),
-          },
-          'data-session': card.key,
-          'data-running': card.running === true ? 'true' : 'false',
-          'data-staged': isStaged ? 'true' : 'false',
-          // data-workspace：卡片所属工作区 key（未归属工作区为空串），拖动排序按它把待连线卡片归组。
-          'data-actions': hasActions ? 'true' : undefined, 'data-workspace': card.workspaceKey === undefined ? '' : card.workspaceKey,
-          /*
-           * 点卡片 = 打开这张卡片对应会话的浮动窗格（输入、切会话都照旧）。
-           * 不再切回平铺：任务分派里点开一段对话看细节，不该把画布本身关掉。
-           */
-          onClick: () => actions.openFloating(card.key),
-          title: isStaged ? t('graph.stagedHint') : t('graph.openFloatingHint'),
-        },
-          /*
-           * 卡片左侧的小人与右侧内容分成两块：小人块固定在最左边，用一条竖线
-           * 与内容隔开。竖线只占视觉宽度，不参与点击（agent 整块 pointer-events:none）。
-           */
-          h('div', { key: 'agent', className: css.graphCardAgent }, agentGlyph(css)),
-          h('div', { key: 'body', className: css.graphCardBody },
-            h('div', { key: 'ws', className: css.graphCardWorkspace }, card.workspaceTitle),
-            h('div', { key: 'title', className: css.graphCardTitle }, label),
-            h('div', { key: 'meta', className: css.graphCardMeta },
-              card.running === true
-                ? h('span', { key: 'dot', className: css.graphCardRunning }, t('pane.running'))
-                : null,
-              badges.map((badge) => h('span', {
-                key: badge.key,
-                className: css.graphCardState,
-                'data-tone': badge.tone,
-              }, badge.label)),
-              isStaged
-                ? h('span', { key: 'staged', className: css.graphCardStaged }, t('graph.stagedBadge'))
-                : null)),
-          /*
-           * 右上角的一列动作按钮。
-           *
-           * 放进同一个纵向容器（而不是各自 absolute 定位）有两个好处：
-           *   - 谁出现谁消失都不用重算「下一个按钮放第几行」，卡片状态再多也不会叠住；
-           *   - 悬停/聚焦时整块一起变清楚，视觉上是一个动作区而不是几个散落的点。
-           *
-           * 顺序固定：改名 → 移出画布（待连线） → 删除（目标）。
-           */
-          hasActions
-            ? h('div', { key: 'actions', className: css.graphCardActions },
-              canRenameCard
-                ? h('button', {
-                    key: 'rename',
-                    type: 'button',
-                    className: css.graphCardRename,
-                    title: t('graph.renameCard'),
-                    'aria-label': t('graph.renameNamed', { title: label }),
-                    onPointerDown: (event) => {
-                      // 阻止卡片开始拖动；点击落到按钮上时不该同时打开浮窗。
-                      event.preventDefault();
-                      event.stopPropagation();
-                    },
-                    onClick: (event) => {
-                      event.stopPropagation();
-                      openRename(card.key, card.renameTitle);
-                    },
-                  }, renameIcon())
-                : null,
-              canWorkNoteCard
-                ? h('button', {
-                    key: 'work-note',
-                    type: 'button',
-                    className: css.graphCardWorkNote,
-                    title: t('graph.workNote'),
-                    'aria-label': t('graph.workNoteNamed', { title: label }),
-                    onPointerDown: (event) => {
-                      event.preventDefault();
-                      event.stopPropagation();
-                    },
-                    onClick: (event) => {
-                      event.stopPropagation();
-                      openWorkNote(card.key, label);
-                    },
-                  }, workNoteIcon())
-                : null,
-              /*
-               * 待连线卡片右上角的「移出画布」。连上箭头之后它就不再是待连线，
-               * 这个按钮也跟着消失 —— 移除关系走箭头上的编辑面板，两个动作不混。
-               */
-              isStaged
-                ? h('button', {
-                    key: 'remove',
-                    type: 'button',
-                    className: css.graphCardRemove,
-                    title: t('graph.removeStaged'),
-                    'aria-label': t('graph.removeStaged'),
-                    onPointerDown: (event) => event.stopPropagation(),
-                    onClick: (event) => {
-                      event.stopPropagation();
-                      actions.unstageSession(card.key);
-                    },
-                  }, h('svg', { width: 9, height: 9, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-                    h('path', {
-                      d: 'M4 4l8 8M12 4l-8 8',
-                      stroke: 'currentColor',
-                      strokeWidth: 1.6,
-                      strokeLinecap: 'round',
-                    })))
-                : null,
-              /*
-               * 目标卡片的删除入口。空目标不会出现在平台会话列表里，所以画布/左侧
-               * 必须给一个删除位置；已连线的目标也允许从这里删，边会随会话一起清掉。
-               */
-              card.target === true && typeof actions.deleteSession === 'function'
-                ? h('button', {
-                    key: 'delete-target',
-                    type: 'button',
-                    className: css.graphCardDelete,
-                    title: t('graph.deleteSessionNamed', { title: label }),
-                    'aria-label': t('graph.deleteSessionNamed', { title: label }),
-                    onPointerDown: (event) => event.stopPropagation(),
-                    onClick: (event) => {
-                      event.stopPropagation();
-                      actions.deleteSession(card.key, label);
-                    },
-                  }, h('svg', { width: 12, height: 12, viewBox: '0 0 16 16', fill: 'none', 'aria-hidden': true },
-                    h('path', {
-                      d: 'M3 4.5h10M6 4.5V3h4v1.5M5 4.5l.6 8h4.8l.6-8',
-                      stroke: 'currentColor',
-                      strokeWidth: 1.2,
-                      strokeLinecap: 'round',
-                      strokeLinejoin: 'round',
-                    })))
-                : null)
-            : null,
-          /*
-           * 出线端口：拖动起点。用 `pointerdown` 而不是 `click`，因为这是一次拖动；
-           * `stopPropagation` 保证它不会顺带把卡片自己的点击也点出去。
-           */
-          h('button', {
-            key: 'port',
-            type: 'button',
-            className: css.graphPort,
-            title: t('graph.dragHint'),
-            'aria-label': t('graph.dragHint'),
-            onPointerDown: (event) => onPortDown(event, card.key),
-            onClick: (event) => event.stopPropagation(),
-          }));
+          card,
+          item,
+          state: states === undefined || states === null ? undefined : states[card.key],
+          speaking: talkers !== undefined && talkers !== null
+            && typeof talkers.has === 'function' && talkers.has(card.key),
+          preview: previews !== undefined && previews !== null && typeof previews.get === 'function'
+            ? previews.get(card.key)
+            : undefined,
+          t,
+          css,
+          cx,
+          icons,
+          actions,
+          canRename,
+          onHoverEnter: handlePreviewEnter,
+          onHoverLeave: schedulePreviewHide,
+          openRename,
+          openWorkNote,
+          onPortDown,
+        };
+        /*
+         * 真实 React 的 memo 返回组件对象，必须走 createElement 才能保留 memo 边界；
+         * 离线测试的 ReactStub.memo 返回原函数，直接调用才能把卡片 DOM 展开到树里。
+         */
+        return typeof GraphCard === 'function' ? GraphCard(cardProps) : h(GraphCard, cardProps);
       });
 
       const lines = edges.map((edge, index) => {
@@ -790,7 +645,8 @@ window.__ModuleLoader__.load({
                 t,
                 css,
                 cx,
-              })));
+              }),
+          previewNode));
     });
     GraphBoard.displayName = 'GraphBoard';
 

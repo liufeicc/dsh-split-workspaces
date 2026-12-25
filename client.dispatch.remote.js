@@ -89,6 +89,9 @@ window.__ModuleLoader__.load({
         descriptorFor('writeLayout', 'PaneLayoutWriteRequest'),
         descriptorNoArgs('readAccelerate'),
         descriptorFor('writeAccelerate', 'PaneAccelerateWriteRequest'),
+        descriptorNoArgs('readTalkers'),
+        descriptorFor('setTalker', 'PaneTalkerSetRequest'),
+        descriptorFor('readLatestTurn', 'PaneLatestTurnRequest'),
       ];
 
       /**

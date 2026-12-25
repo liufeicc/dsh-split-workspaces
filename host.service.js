@@ -20,11 +20,11 @@ import {
 import { loadReviews, loadStore, makeTarget, saveReviews, saveStore } from './host.store.js';
 import { loadLayoutFile, saveLayoutFile } from './host.layout.js';
 import { loadTargets, saveTargets } from './host.targets.js';
+import { loadTalkers, saveTalkers } from './host.talkers.js';
 import { appendActivity, loadActivity, saveActivity } from './host.activity.js';
 import { addNote, loadNotes, removeNote, saveNotes, updateNote } from './host.notes.js';
 import { loadGoalWall } from './host.goalwall.js';
 import { WORK_NOTE_MAX_CHARS, loadWorkNotes, saveWorkNotes } from './host.worknotes.js';
-import { classifyGoal } from './host.goal-state.js';
 import * as relationState from './host.service.relations.js';
 import * as layoutState from './host.service.layout.js';
 import * as targetState from './host.service.targets.js';
@@ -34,6 +34,8 @@ import * as goalWallState from './host.service.goalwall.js';
 import * as meetingState from './host.service.meeting.js';
 import * as reviewState from './host.service.reviews.js';
 import * as workNoteState from './host.service.worknotes.js';
+import * as turnsState from './host.service.turns.js';
+import * as statesState from './host.service.states.js';
 
 /**
  * 绑定关系与工具执行的全部状态。
@@ -126,6 +128,22 @@ export class PaneDispatchService {
     for (const target of loadTargets()) {
       this.targets.set(target.id, target);
     }
+    /**
+     * 任务分派卡片上的「说话」会话集合：回答完成后若显示窗口没开，客户端会自动打开。
+     * 与目标记录一样独立落盘，点一下开关立即保存，不等「保存画布」。
+     */
+    this.talkers = new Set(loadTalkers());
+    /**
+     * 会话最新一轮问答的完整文本缓存：sessionId → `{ prompt, response, turn }`。
+     *
+     * 由 `index.js` 的 `session/event` 监听实时更新；冷会话第一次被悬停时再从
+     * sessionQuery 读一次事件补齐。只缓存最近 200 个会话，避免无限增长。
+     */
+    this.turns = new Map();
+    /** 缓存里所有 prompt/response 的字符总数，用来限制完整回答占用的内存。 */
+    this.turnChars = 0;
+    /** 正在补齐冷会话问答的 Promise，避免连续悬停重复读日志。 */
+    this.turnLoads = new Map();
     /**
      * 每张卡片的「工作说明」：`sessionId → { text, messageId, updatedAt }`。
      *
@@ -450,101 +468,10 @@ export class PaneDispatchService {
 
   /**
    * 读取任务分派卡片的实时状态：目标阶段 + 待审核计数。
-   *
-   * 为什么不能只靠客户端会话列表：`sessions.list` 只知道回合 running/idle，
-   * 不知道这个会话有没有 goal、goal 是否 paused/blocked/complete，更不知道
-   * 有没有交付在等审核。目标状态只活在 Host 的 `goals` 服务里，审核账只活在本
-   * 服务的 `reviews` 里，所以必须由 Host 合成一次再交给卡片显示。
-   *
-   * 读 goal 走 `agents.get(id)` 拿活 agent；冷会话取不到 agent 时按「读不到」处理
-   * （不为了看状态去 `resolveAgent` 唤醒它，那会产生副作用）。
-   *
-   * @param request - `{ sessionIds: string[] }`。
-   * @returns `{ states: { [sessionId]: { goal, terminal, reviewOwned, reviewWaiting } } }`。
+   * 索引优化与实现拆在 host.service.states.js。
    */
   readStates(request) {
-    const raw = Array.isArray(request?.sessionIds) ? request.sessionIds : [];
-    const ids = [];
-    const seen = new Set();
-    for (const id of raw) {
-      if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
-      seen.add(id);
-      ids.push(id);
-      // 画布上的卡片数量有限；设个上限，避免一次远端调用被塞进整张会话表。
-      if (ids.length >= 200) break;
-    }
-    const goals = this.ctx.get('goals');
-    const agents = this.ctx.get('agents');
-    const states = {};
-    for (const id of ids) {
-      let agent;
-      try {
-        agent = agents !== undefined && agents !== null && typeof agents.get === 'function'
-          ? agents.get(id)
-          : undefined;
-      } catch {
-        agent = undefined;
-      }
-      let view;
-      if (goals !== undefined && goals !== null && typeof goals.get === 'function') {
-        try {
-          view = goals.get(agent);
-        } catch {
-          view = undefined;
-        }
-      }
-      const goal = classifyGoal(view, agent);
-      let reviewOwned = 0;
-      let reviewWaiting = 0;
-      for (const key of this.reviews.keys()) {
-        const separator = key.indexOf('\u0000');
-        if (separator < 0) continue;
-        if (key.slice(0, separator) === id) reviewOwned += 1;
-        if (key.slice(separator + 1) === id) reviewWaiting += 1;
-      }
-      /*
-       * 只读补账：审核记录只在「派单交付」或「派新任务前的审核闸」落盘，
-       * 目标自己跑完（goal complete）时并不会主动写账。这里按同一套真相
-       * （complete goal）补计数，但不写账 —— 写账仍然只发生在审核动作里。
-       * 否则卡片上永远看不到「待审核」，直到下次派单。
-       */
-      if (goal.status === 'complete' && reviewWaiting === 0) {
-        for (const [ownerId, targets] of this.bindings) {
-          if (ownerId === id) continue;
-          if (targets.some((target) => target.id === id)) { reviewWaiting += 1; break; }
-        }
-      }
-      if (reviewOwned === 0) {
-        const owned = this.bindings.get(id) ?? [];
-        for (const target of owned) {
-          if (this.reviews.has(id + '\u0000' + target.id)) continue;
-          let targetAgent;
-          try {
-            targetAgent = agents !== undefined && agents !== null && typeof agents.get === 'function'
-              ? agents.get(target.id)
-              : undefined;
-          } catch {
-            targetAgent = undefined;
-          }
-          let targetView;
-          try {
-            targetView = goals !== undefined && goals !== null && typeof goals.get === 'function'
-              ? goals.get(targetAgent)
-              : undefined;
-          } catch {
-            targetView = undefined;
-          }
-          if (classifyGoal(targetView, targetAgent).status === 'complete') reviewOwned += 1;
-        }
-      }
-      states[id] = {
-        goal: goal.status,
-        terminal: goal.terminal,
-        reviewOwned,
-        reviewWaiting,
-      };
-    }
-    return { states };
+    return statesState.readStates(this, request);
   }
 
   /**
@@ -618,6 +545,45 @@ export class PaneDispatchService {
   readAccelerate() {
     if (this.accelerate === undefined || this.accelerate === null) return { ok: true, enabled: true };
     return this.accelerate.read();
+  }
+
+  /**
+   * 读全部处于「说话」状态的会话 id。
+   *
+   * @returns `{ ok: true, ids }`。
+   */
+  readTalkers() {
+    return { ok: true, ids: [...this.talkers] };
+  }
+
+  /**
+   * 切换一个会话的「说话」状态并立即落盘。
+   *
+   * @param request - `{ sessionId: string, speaking: boolean }`。
+   * @returns `{ ok: true, id, speaking }` 或 `{ ok: false, reason }`。
+   */
+  setTalker(request) {
+    const sessionId = typeof request?.sessionId === 'string' ? request.sessionId.trim() : '';
+    if (sessionId === '') return { ok: false, reason: 'sessionId 不能为空' };
+    if (typeof request?.speaking !== 'boolean') return { ok: false, reason: 'speaking 必须是布尔值' };
+    const previous = new Set(this.talkers);
+    if (request.speaking) this.talkers.add(sessionId);
+    else this.talkers.delete(sessionId);
+    if (!saveTalkers([...this.talkers])) {
+      this.talkers = previous;
+      return { ok: false, reason: '说话状态落盘失败' };
+    }
+    return { ok: true, id: sessionId, speaking: request.speaking };
+  }
+
+  /** 把最新问答事件折叠进缓存（实现拆在 host.service.turns.js）。 */
+  recordSessionEvent(session, event) {
+    return turnsState.recordSessionEvent(this, session, event);
+  }
+
+  /** 悬停时读取最近一轮完整问答（实现拆在 host.service.turns.js）。 */
+  async readLatestTurn(request) {
+    return turnsState.readLatestTurn(this, request);
   }
 
   /**

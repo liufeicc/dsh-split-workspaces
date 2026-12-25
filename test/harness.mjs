@@ -386,6 +386,16 @@ export function createStubContext({ presets = [], respond, rename } = {}) {
                   return { ok: true, value: { ok: true } };
                 }
                 if (descriptor.method === 'readStates') return { ok: true, value: { states: {} } };
+                if (descriptor.method === 'readAccelerate') {
+                  return { ok: true, value: { ok: true, enabled: true, memory: { rss: 0, total: 1, percent: 0 } } };
+                }
+                if (descriptor.method === 'writeAccelerate') {
+                  return { ok: true, value: { ok: true, enabled: request?.enabled !== false } };
+                }
+                if (descriptor.method === 'readTalkers') return { ok: true, value: { ok: true, ids: [] } };
+                if (descriptor.method === 'setTalker') {
+                  return { ok: true, value: { ok: true, id: request?.sessionId, speaking: request?.speaking === true } };
+                }
                 if (descriptor.method === 'listTargets') return { ok: true, value: { targets: [] } };
                 if (descriptor.method === 'addTarget' || descriptor.method === 'removeTarget') {
                   return { ok: true, value: { ok: true } };

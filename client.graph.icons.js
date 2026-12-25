@@ -109,8 +109,14 @@ window.__ModuleLoader__.load({
           h('rect', { x: 0, y: 4, width: 3, height: 1 })));
     }
 
+    /** 小人 SVG 按 css 缓存：它没有随卡片变化的数据，重复构建 20 多个节点没有必要。 */
+    const agentGlyphCache = new WeakMap();
+
     /** 渲染左侧的状态小人；`aria-hidden` 是因为它就是装饰，状态本身另有文字徽标。 */
     function agentGlyph(css) {
+      const cacheKey = css !== null && typeof css === 'object' ? css : null;
+      const cached = cacheKey === null ? undefined : agentGlyphCache.get(cacheKey);
+      if (cached !== undefined) return cached;
       const bricks = MASON_BRICKS.map((brick, index) => h('g', {
         key: 'brick-' + index,
         className: css.masonBrick,
@@ -140,7 +146,7 @@ window.__ModuleLoader__.load({
         },
       }));
 
-      return h('svg', {
+      const glyph = h('svg', {
         viewBox: '0 4 16 20',
         role: 'presentation',
         'aria-hidden': 'true',
@@ -170,6 +176,8 @@ window.__ModuleLoader__.load({
           zzzGlyph(css, 10, 8, 0.5, 0),
           zzzGlyph(css, 11, 6, 0.65, 0.8),
           zzzGlyph(css, 12, 4, 0.8, 1.6)));
+      if (cacheKey !== null) agentGlyphCache.set(cacheKey, glyph);
+      return glyph;
     }
 
     /**
@@ -276,6 +284,63 @@ window.__ModuleLoader__.load({
         }));
     }
 
+    /**
+     * 卡片「说话 / 嘘」小图标，使用同一套 Nodo Icons（MIT）保持视觉一致：
+     *   - 说话：`nodo:user-voice`（人物 + 声波）；
+     *   - 嘘：`nodo:shush`（手指竖在嘴前的人脸）。
+     * 两者都是 24×24 描边图标，统一转成 currentColor 的内联 SVG。
+     *
+     * @param speaking - 是否处于说话状态。
+     * @returns 一个 14×14 的内联 svg。
+     */
+    const talkIconCache = new Map();
+
+    function talkIcon(speaking) {
+      const cacheKey = speaking === true;
+      const cached = talkIconCache.get(cacheKey);
+      if (cached !== undefined) return cached;
+      const icon = speaking === true ? buildTalkIcon(true) : buildTalkIcon(false);
+      talkIconCache.set(cacheKey, icon);
+      return icon;
+    }
+
+    function buildTalkIcon(speaking) {
+      if (speaking) {
+        return h('svg', {
+          width: 14,
+          height: 14,
+          viewBox: '0 0 24 24',
+          fill: 'none',
+          'aria-hidden': true,
+        }, h('g', {
+          stroke: 'currentColor',
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          strokeWidth: 1.5,
+        },
+          h('circle', { cx: 9, cy: 8, r: 3.5 }),
+          h('path', { d: 'M2.5 20.5C2.5 17.2 5.4 15 9 15s6.5 2.2 6.5 5.5Z' }),
+          h('path', { d: 'M15 5.5a3.5 3.5 0 0 1 0 5m3-7a6.5 6.5 0 0 1 0 9' })));
+      }
+      return h('svg', {
+        width: 14,
+        height: 14,
+        viewBox: '0 0 24 24',
+        fill: 'none',
+        'aria-hidden': true,
+      }, h('g', {
+        stroke: 'currentColor',
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        strokeWidth: 1.5,
+      },
+        h('path', { d: 'M8.48 20.28a9 9 0 0 1-5.46-8.91 9 9 0 0 1 6.65-8.06 9 9 0 0 1 9.79 3.66 9 9 0 0 1-.27 10.45' }),
+        h('path', { d: 'M10.75 20v-6.5a1.25 1.25 0 0 1 2.5 0v3.25h1.5a2.5 2.5 0 0 1 2.5 2.5v.25a2.5 2.5 0 0 1-2.5 2.5h-2a2 2 0 0 1-2-2' }),
+        h('circle', { cx: 9, cy: 9.5, r: 0.75 }),
+        h('circle', { cx: 15, cy: 9.5, r: 0.75 }),
+        h('path', { d: 'M7.5 15.75h1.25M15.25 15.75h1.25' })));
+    }
+
     return {
       SESSION_DRAG_MIME,
       EDGE_PALETTE,
@@ -289,6 +354,7 @@ window.__ModuleLoader__.load({
       renameIcon,
       workNoteIcon,
       createTargetIcon,
+      talkIcon,
     };
   },
 });

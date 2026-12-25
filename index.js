@@ -204,6 +204,14 @@ export function apply(ctx) {
   registerFontRoutes(ctx);
   const service = new PaneDispatchService(ctx);
   /*
+   * 任务分派卡片悬停预览用的最新完整问答：事件一到就折叠进内存缓存，
+   * 活跃会话无需再读日志；冷会话第一次悬停时才由 readLatestTurn 补齐。
+   */
+  const stopTurnEvents = ctx.on('session/event', (session, event) => {
+    service.recordSessionEvent(session, event);
+  }, { global: true });
+  ctx.effect(() => stopTurnEvents, 'split-workspaces: latest turn cache');
+  /*
    * 自动加速控制器挂在 Service 实例上：远程 `readAccelerate` / `writeAccelerate`
    * 只做设置读写；真正的空闲回收由它自己的定时扫描驱动，不依赖客户端在线。
    */

@@ -238,6 +238,35 @@ panel.render();
 const mixedBoard = graphBoardOf(panel.tree);
 const mixedCards = findCards(mixedBoard);
 const mixedCardOf = (sessionId) => mixedCards.find((card) => card.props['data-session'] === sessionId);
+const talkButtons = findAll(mixedBoard.tree, (node) => node.props?.['data-action'] === 'toggle-talk');
+check('每张任务分派卡片的小人下方都有说话开关，默认闭嘴',
+  talkButtons.length === mixedCards.length && talkButtons.every((button) => button.props['aria-pressed'] === false),
+  JSON.stringify({ cards: mixedCards.length, talks: talkButtons.length }));
+
+{
+  const previewBoard = mount(mixedBoard.component, {
+    ...mixedBoard.props,
+    previews: new Map([['s-a', { prompt: '最近的问题', response: '最近的回答', replying: false }]]),
+  });
+  const cardA = findCards(previewBoard).find((card) => card.props['data-session'] === 's-a');
+  const agentA = cardA === undefined
+    ? undefined
+    : findAll(cardA, (node) => node.props?.className === 'dshSplitWs_graphCardAgent')[0];
+  check('小人区域可以接收鼠标悬停', agentA !== undefined && typeof agentA.props.onMouseEnter === 'function');
+  agentA.props.onMouseEnter();
+  previewBoard.flush();
+  const previewNode = findAll(previewBoard.tree, (node) => node.props?.className === 'dshSplitWs_graphPreview')[0];
+  const previewText = previewNode === undefined ? '' : JSON.stringify(previewNode);
+  check('悬停小人快速显示最近一次问题和回答',
+    previewNode !== undefined && previewText.includes('最近的问题') && previewText.includes('最近的回答'),
+    previewText);
+  agentA.props.onMouseLeave();
+  // 留了 320ms 宽限期让鼠标能从小人移到预览框里滚动，超时后自动隐藏。
+  await new Promise((resolve) => setTimeout(resolve, 420));
+  previewBoard.flush();
+  check('鼠标移出小人（且未进入预览框）后预览自动隐藏',
+    findAll(previewBoard.tree, (node) => node.props?.className === 'dshSplitWs_graphPreview').length === 0);
+}
 check('已连接的会话移到右侧树列，待连线卡片留在左侧',
   parseFloat(mixedCardOf('s-a').props.style.left) > parseFloat(mixedCardOf('s-c').props.style.left),
   's-a=' + mixedCardOf('s-a').props.style.left + ' s-c=' + mixedCardOf('s-c').props.style.left);

@@ -38,7 +38,7 @@ window.__ModuleLoader__.load({
     function useLayoutBoot(deps) {
       const {
         paneActions, paneState, items, sessionState, archivedSessionIds,
-        presetState,
+        presetState, applyRestoredTalkers,
       } = deps;
 
       const savedGraphOwned = useRef(false);
@@ -182,6 +182,14 @@ window.__ModuleLoader__.load({
          * 反推箭头”的兜底，避免刚才保存的空图又被 Host 上的旧绑定填回来。
          */
         savedGraphOwned.current = result?.graph === true;
+        /*
+         * 保存结构里带 talkers 时，以保存的那一刻为准恢复说话卡片；
+         * 旧布局没有这个字段（undefined）时保持当前 Host/本地设置，不误清空。
+         */
+        if (result?.graph === true && Array.isArray(result.talkers)
+          && typeof applyRestoredTalkers === 'function') {
+          applyRestoredTalkers(result.talkers);
+        }
         // 保存结构里真的有图时，它本身就是可靠快照；不必再等 Host 绑定表。
         // 待连线节点已在 restoreSavedLayout 里写回模块级 graphStore，这里不再碰组件状态。
         if (result?.graph === true) setGraphReadyForSave(true);
@@ -201,6 +209,7 @@ window.__ModuleLoader__.load({
         presetDeadlinePassed,
         savedLayoutAvailable,
         layoutLookupDone,
+        applyRestoredTalkers,
       ]);
 
       useEffect(() => {

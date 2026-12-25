@@ -245,6 +245,21 @@ window.__ModuleLoader__.load({
         }
         if (workspaceOrder.length > 0) payload.workspaceOrder = workspaceOrder;
       }
+      /*
+       * 卡片「说话 / 嘘」状态随画布一起保存。即使全部是闭嘴也写入空数组：
+       * 空数组表示「这份保存明确是全闭嘴」，不能和旧布局的「没有这个字段」混淆，
+       * 否则用户清掉全部说话状态后保存，下一次仍会从旧记录里恢复出旧的说话卡片。
+       */
+      if (Array.isArray(graph.talkers)) {
+        const talkers = [];
+        const seen = new Set();
+        for (const id of graph.talkers) {
+          if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
+          seen.add(id);
+          talkers.push(id);
+        }
+        payload.talkers = talkers;
+      }
       return payload;
     }
 
@@ -313,6 +328,7 @@ window.__ModuleLoader__.load({
               ...(Array.isArray(previous.graph.staged) ? { staged: previous.graph.staged } : {}),
               ...(Array.isArray(previous.graph.treeOrder) ? { treeOrder: previous.graph.treeOrder } : {}),
               ...(Array.isArray(previous.graph.workspaceOrder) ? { workspaceOrder: previous.graph.workspaceOrder } : {}),
+              ...(Array.isArray(previous.graph.talkers) ? { talkers: previous.graph.talkers } : {}),
             }
           : null;
       }
@@ -466,6 +482,17 @@ window.__ModuleLoader__.load({
             workspaceOrder.push(key);
           }
           if (workspaceOrder.length > 0) graph.workspaceOrder = workspaceOrder;
+        }
+        /* 卡片说话状态：保存时显式写空数组表示「全闭嘴」；旧布局没有该字段时保持 undefined。 */
+        if (Array.isArray(saved.graph.talkers)) {
+          const talkers = [];
+          const seen = new Set();
+          for (const id of saved.graph.talkers) {
+            if (typeof id !== 'string' || id === '' || seen.has(id)) continue;
+            seen.add(id);
+            talkers.push(id);
+          }
+          graph.talkers = talkers;
         }
       }
 

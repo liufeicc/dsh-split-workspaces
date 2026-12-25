@@ -127,6 +127,7 @@ window.__ModuleLoader__.load({
         }
         let graph = false;
         let staged = [];
+        let talkers;
         if (restored.graph !== null) {
           try {
             /*
@@ -150,12 +151,14 @@ window.__ModuleLoader__.load({
             // 手动拖动排出的块顺序；旧布局没有这两个字段时恢复为空（走稳定默认顺序）。
             graphStore.setTreeOrder(Array.isArray(restored.graph.treeOrder) ? restored.graph.treeOrder : []);
             graphStore.setWorkspaceOrder(Array.isArray(restored.graph.workspaceOrder) ? restored.graph.workspaceOrder : []);
+            /* 说话状态只保存在布局里；旧布局没有这个字段时保持 undefined，不覆盖当前设置。 */
+            if (Array.isArray(restored.graph.talkers)) talkers = restored.graph.talkers;
           } catch {
             graph = false;
             staged = [];
           }
         }
-        return { panes, graph, staged };
+        return { panes, graph, staged, talkers };
       };
       /** 交给组件层的动作集合：组件只调这里，不直接碰存储内部。 */
       const paneActions = {
@@ -201,6 +204,56 @@ window.__ModuleLoader__.load({
         pullDispatchVisual: (since) => mods.dispatch.pullDispatchVisual(getDispatchService, since, mods.shared.waitForService),
         readDispatchStates: (sessionIds) => mods.dispatch.readDispatchStates(getDispatchService, sessionIds, mods.shared.waitForService),
         loadTargets: () => targetStore.load(),
+        /**
+         * 读「说话」状态的会话 id 列表。
+         *
+         * @returns `{ ok: true, ids }` 或 `{ ok: false, reason }`。
+         */
+        loadTalkers: async () => {
+          const result = await dispatchSync.call('readTalkers');
+          if (result.ok !== true) return result;
+          const value = result.value === undefined || result.value === null ? {} : result.value;
+          if (value.ok !== true) {
+            return { ok: false, reason: typeof value.reason === 'string' ? value.reason : 'readTalkers failed' };
+          }
+          return { ok: true, ids: Array.isArray(value.ids) ? value.ids : [] };
+        },
+        /**
+         * 读取某个会话最近一轮完整问答（悬停预览后台补全文用）。
+         *
+         * @param sessionId - 会话 id。
+         * @returns `{ ok: true, prompt, response, turn }` 或 `{ ok: false, reason }`。
+         */
+        readLatestTurn: async (sessionId) => {
+          const result = await dispatchSync.call('readLatestTurn', { sessionId });
+          if (result.ok !== true) return result;
+          const value = result.value === undefined || result.value === null ? {} : result.value;
+          if (value.ok !== true) {
+            return { ok: false, reason: typeof value.reason === 'string' ? value.reason : 'readLatestTurn failed' };
+          }
+          return {
+            ok: true,
+            prompt: typeof value.prompt === 'string' ? value.prompt : '',
+            response: typeof value.response === 'string' ? value.response : '',
+            turn: Number.isFinite(value.turn) ? value.turn : null,
+          };
+        },
+        /**
+         * 切换一个会话的「说话」状态；Host 写盘成功后才算成功。
+         *
+         * @param sessionId - 会话 id。
+         * @param speaking - 是否说话。
+         * @returns `{ ok: true, id, speaking }` 或 `{ ok: false, reason }`。
+         */
+        setTalker: async (sessionId, speaking) => {
+          const result = await dispatchSync.call('setTalker', { sessionId, speaking: speaking === true });
+          if (result.ok !== true) return result;
+          const value = result.value === undefined || result.value === null ? {} : result.value;
+          if (value.ok !== true) {
+            return { ok: false, reason: typeof value.reason === 'string' ? value.reason : 'setTalker failed' };
+          }
+          return { ok: true, id: value.id, speaking: value.speaking === true };
+        },
         /**
          * 读自动加速开关。`undefined` 表示 Host 未恢复/未挂载，视图保留默认值（开）。
          *

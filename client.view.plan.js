@@ -413,6 +413,31 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 找出从「运行中」变成「空闲」、且卡片处于说话状态的会话。
+     *
+     * 只认 true → false 这一条边：首次挂载时把当前 running 作为基线记录，
+     * 本来就空闲的说话卡片不会被误判成「刚回答完」。
+     *
+     * @param previousRunning - 上一次的 Map<sessionId, boolean>。
+     * @param sessionState - 会话表快照（含 ids / byId）。
+     * @param talkers - 处于说话状态的会话 id 集合。
+     * @returns `{ next, finished }`：新基线与刚回答完的会话 id 数组。
+     */
+    function talkerCompletions(previousRunning, sessionState, talkers) {
+      const previous = previousRunning instanceof Map ? previousRunning : new Map();
+      const next = new Map();
+      const finished = [];
+      const ids = Array.isArray(sessionState?.ids) ? sessionState.ids : [];
+      for (const id of ids) {
+        if (typeof id !== 'string' || id === '') continue;
+        const running = sessionState?.byId?.[id]?.running === true;
+        next.set(id, running);
+        if (previous.get(id) === true && !running && talkers?.has?.(id) === true) finished.push(id);
+      }
+      return { next, finished };
+    }
+
+    /**
      * 找出「图里还引用着、会话表里已经不存在」的会话 id。
      *
      * 删除会话后，保存的图可能还留着它的边或待连线；这类悬空引用如果不清理，
@@ -464,6 +489,7 @@ window.__ModuleLoader__.load({
       buildPickerGroups,
       buildBindings,
       findStaleGraphSessions,
+      talkerCompletions,
     };
   },
 });

@@ -30,6 +30,7 @@ window.__ModuleLoader__.load({
      * @param deps.workspaceById - 工作区 id → 工作区。
      * @param deps.graphState - 派单图快照（保存边与待连线节点）。
      * @param deps.stagedSessions - 已拖进画布的会话 id 集合。
+     * @param deps.talkers - 处于「说话」状态的会话 id 集合。
      * @param deps.sessionState - 会话表快照（过滤已删除节点）。
      * @param deps.targetIds / deps.archivedSessionIds - 目标与归档集合。
      * @param deps.t - 翻译函数。
@@ -42,7 +43,7 @@ window.__ModuleLoader__.load({
     function useLayoutSave(deps) {
       const {
         paneActions, paneState, panePlan, workspaceById, graphState, stagedSessions,
-        sessionState, targetIds, archivedSessionIds, t, saveScope, canSaveLayout,
+        talkers, sessionState, targetIds, archivedSessionIds, t, saveScope, canSaveLayout,
         setSavedLayoutAvailable, setAddError,
       } = deps;
 
@@ -91,6 +92,8 @@ window.__ModuleLoader__.load({
               // 手动拖动排出的顺序也随画布一起保存，刷新后不用重新拖。
               treeOrder: graphState.treeOrder,
               workspaceOrder: graphState.workspaceOrder,
+              // 卡片「说话 / 嘘」状态随画布一起保存；空数组也表示明确全闭嘴。
+              talkers: [...talkers],
             }
           : null;
         /*

@@ -174,6 +174,14 @@ export class PaneDispatchService {
      * 跳过 complete goal 的审核闸。
      */
     this.adopting = new Map();
+    /**
+     * 正在进行「空闲通知」检查的发起方：`ownerId → Promise<number>`。
+     *
+     * 目标完成 / 受阻时，`watchDetached` 的结算、`agent/status` 转 idle 的事件、
+     * 以及 4 秒兜底轮询可能同时触发同一个 A 的检查。这里让后到的调用等待同一个
+     * Promise，避免同一个结果被连续 followup 两次。
+     */
+    this.terminalNotify = new Map();
     /** 一段等多久。测试里会把它压到几十毫秒。 */
     this.sliceMs = DISPATCH_SLICE_MS;
     /**
@@ -757,6 +765,7 @@ export class PaneDispatchService {
     this.labels.clear();
     this.concluded.clear();
     this.adopting.clear();
+    this.terminalNotify.clear();
     this.redirecting.clear();
     this.humanStopped.clear();
     this.reviews.clear();

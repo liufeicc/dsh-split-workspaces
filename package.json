@@ -45,6 +45,7 @@
     "host.notes.js",
     "host.activity.js",
     "host.activity.watch.js",
+    "host.terminal-notify.js",
     "host.wait.js",
     "host.batch.js",
     "host.batch.text.js",
@@ -122,7 +123,8 @@
     "test/meeting-contract.mjs",
     "test/accelerate-contract.mjs",
     "test/talkers-contract.mjs",
-    "test/lastturn-contract.mjs"
+    "test/lastturn-contract.mjs",
+    "test/terminal-notify-contract.mjs"
   ],
   "dsh": {
     "bundle": {

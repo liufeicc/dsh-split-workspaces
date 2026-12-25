@@ -209,7 +209,8 @@ that currently holds focus is marked by a brand-coloured title bar.
   review gate; `control_task` stops a task in flight or wakes a paused goal, without
   dispatching a new task. Each result also lists the remaining idle targets as a reminder to keep
   distributing, and a delivered task must be reviewed before that target can take a new one.
-  See the dedicated section below.
+  When a target completes or becomes blocked while A is idle, the Host starts a new turn to notify
+  A (if A is working, it waits until A goes idle). See the dedicated section below.
 - **Image editor entry**: the tile-mode header and the dispatch canvas toolbar each carry an
   "Image Editor" button (requires `@local/dsh-image-editor`; the button is not rendered when
   that plugin is absent). It opens a floating canvas on `shell.overlay` — draw freely, or paste
@@ -513,6 +514,36 @@ notice into A's session before `dispatch_task` returns (`agent.inject`, no extra
 target list, delivery time, and review usage on its next step. After a Host restart, the same
 reminder is injected when A's agent is rebuilt; while A is idle the message stays in its inbox
 until the next activity — it does not wake the session.
+(Note: this is separate from "Completion / blocked notifications" below — those DO start a turn
+when A is idle.)
+
+### Completion / blocked notifications for an idle A
+
+Results of dispatched tasks live in `pending` until A collects them. While A is running, the
+end-of-turn reminder pulls it back to collect; but if **A is idle** when the target finishes,
+nothing used to wake it — the result had to wait for the user's next message. Now when a target's
+goal reaches `complete` or `blocked`, the Host notifies A:
+
+- **A idle** (`agent.status !== 'running'`, including an unloaded cold session): `agent.followup()`
+  starts a new turn with one message listing the finished targets and a short conclusion or
+  blocked reason, asking A to call `dispatch_task` (without `task`/`targets`) to collect. Completed
+  results still need review; blocked ones do not.
+- **A working**: do not interrupt; wait until `agent/status` turns `idle`, then check again. If the
+  result is still in `pending`, notify; if A already collected it during the turn (for example via
+  the end-of-turn reminder), skip the notification.
+- **Only plugin-dispatched tasks**, and only `complete` / `blocked`; `paused` (including the
+  stopped-after-restart state) and `interrupted` (user stop) never start a turn. Removing the arrow
+  cancels the notification too.
+- **Each result is notified once** (`notified` on the pending entry); an A that ignores the notice
+  is not woken repeatedly.
+- After a Host restart, complete / blocked results re-adopted from the goal follow the same rule:
+  the check runs when A's agent is rebuilt, with a 4-second poll as a fallback (`agent/status` is
+  the primary path).
+- A background watcher is attached regardless of `wait` mode — so when `wait: all` returns
+  `running` at a slice boundary and A goes idle before the target finishes, the notification still
+  arrives.
+- Implementation: `host.terminal-notify.js`; triggers are `watchDetached` settlement and
+  `agent/status` turning idle. Contract test: `test/terminal-notify-contract.mjs`.
 
 ### The "Mark reviewed" action on the goal bar
 
@@ -991,6 +1022,10 @@ the whole implementation.
     result, aggregate the batch status (no goal, no `pending` / `reviews`);
   - `host.review-notify.js` — review reminders: after a delivery returns / after an agent is
     rebuilt, inject the pending-review list into A's session via `agent.inject` (no wake-up);
+  - `host.terminal-notify.js` — completion / blocked notifications: when a goal turns `complete`
+    or `blocked` and A is idle, start a new turn for A via `agent.followup`; when A is busy, wait
+    for `agent/status` to turn idle, and notify each result only once (`notified` on the pending
+    entry);
   - `client.graph.rail.js` — the canvas right rail: sticky notes and the activity feed;
   - `host.notes.js` — sticky-note persistence and CRUD;
   - `host.activity.js` — activity feed: memory ring plus the latest 50 persisted;
@@ -1262,6 +1297,7 @@ node test/dispatch-restart-contract.mjs
 node test/report-contract.mjs
 node test/consult-contract.mjs
 node test/review-notify-contract.mjs
+node test/terminal-notify-contract.mjs
 node test/worknotes-contract.mjs
 node test/control-contract.mjs
 ```

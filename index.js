@@ -95,6 +95,7 @@ import { installWorkNoteInjection } from './host.worknotes.js';
 import { installActivityPoller } from './host.activity.watch.js';
 import { repairLegacyWorkNoteLogs } from './host.worknotes.repair.js';
 import { notifyReviewsPending } from './host.review-notify.js';
+import { installTerminalNotifier, notifyTerminalIfIdle } from './host.terminal-notify.js';
 import { PaneDispatchService } from './host.service.js';
 import { createConsultTool, createDispatchTool, createReportTool } from './host.tool.js';
 import { createGoalWallTool } from './host.tool.goalwall.js';
@@ -345,6 +346,11 @@ export function apply(ctx) {
      * 只读活 agent 的 goal 状态，不唤醒冷会话。
      */
     offs.push(installActivityPoller(ctx, service));
+    /*
+     * 目标完成 / 受阻且 A 空闲时主动通知它：`agent/status` 转 idle 是主入口，
+     * 4 秒定时扫描兜底事件丢失与 Host 重启后的认领。
+     */
+    offs.push(installTerminalNotifier(ctx, service));
     offs.push(ctx.on('agent/created', ({ agent }) => {
       refresh(agent.id);
       /*
@@ -357,6 +363,11 @@ export function apply(ctx) {
       void adoptOrphanGoals(ctx, service, agent.id)
         .then(() => {
           notifyReviewsPending(ctx, service, agent.id);
+          /*
+           * 重启前已经完成 / 受阻、还没通知过的结果：会话重建后 A 正是空闲状态，
+           * 补一次主动通知（已通知过的不会重复）。
+           */
+          void notifyTerminalIfIdle(ctx, service, agent.id).catch(() => {});
         })
         .catch(() => {
           /*
@@ -496,6 +507,12 @@ export { GOAL_WALL_TOOL_NAME, createGoalWallTool } from './host.tool.goalwall.js
 export { runConsult, runConsults } from './host.consult.js';
 export { runReport, runReports } from './host.report.js';
 export { notifyReviewsPending, reviewReminderText } from './host.review-notify.js';
+export {
+  collectTerminalNotices,
+  installTerminalNotifier,
+  notifyTerminalIfIdle,
+  terminalNoticeText,
+} from './host.terminal-notify.js';
 export { resumeBatch, stopBatch } from './host.control.js';
 export { controlDescription, createControlTool } from './host.tool.control.js';
 export {

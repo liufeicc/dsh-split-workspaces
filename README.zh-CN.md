@@ -152,7 +152,8 @@
   不改目标、不创建 goal、不产生交付结论；`consult_task` 把问题**真正投递**进目标会话，
   目标用自己的工具查文件/跑命令后回答，不建 goal、不进入审核；`control_task` 用来中途停住
   （等目标真正 idle、暂停）或唤醒暂停的原目标。每次结果还会附上其余空闲目标，提示继续分配；
-  交付后必须先审核，才能给同一个目标派新任务。详见下面的专节。
+  交付后必须先审核，才能给同一个目标派新任务。目标完成或受阻时，如果 A 已经空闲，
+  插件会主动开一个新回合通知 A（A 正在工作则不打断，等它空闲后再通知）。详见下面的专节。
 
 - **图片编辑入口**：平铺模式的标题栏与任务分派画布顶部各有一个「图片编辑」按钮
   （需要安装 `@local/dsh-image-editor`；没装时按钮不渲染）。点击后在 `shell.overlay`
@@ -471,6 +472,7 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
 `[任务分派 · 审核提醒]`（`agent.inject`，不额外开回合）。A 拿到 reply 的下一个 step
 就会看到目标清单、交付时间和审核用法。DSH 重启后，A 的 agent 重建时也会注入当前待审核
 清单；A 空闲时消息留在 inbox，等它下次活动时看到，不会主动唤醒。
+（注意：这和下一节的「完成 / 受阻通知」不是同一条规则 —— 那条会在 A 空闲时主动开回合。）
 - **审核的最终真相是目标上的 complete goal，而不只是那张审核账**。后台监视在目标进入
   complete 时就落账，不再等结果被取走；即使审核账因为「交付后还没落盘就被重启」而丢失，
   `reviews` 也会从 complete goal 补账。新派单在 `goals.create` 之前也会看一眼目标：
@@ -492,6 +494,29 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
   补一条待审核记录，保证目标条和派单闸一致。
 - 边界：用 `/goal` 或 `goals.create` 新建目标会**替换**掉 `complete` 的旧 goal，等于跳过审核。
   这是 goal 领域现有语义，本插件不改。
+
+### 完成 / 受阻时主动通知空闲的 A
+
+A 派出去的任务结束后，结果本来只写在 `pending` 里等 A 来取。A 正在跑回合时，
+`agent/turn-stopping` 的收尾提醒会把它拉回来收；但 **A 已经空闲**时，原本没有任何
+东西叫醒它 —— 结果只能等用户下次开口。现在目标进入 `complete` 或 `blocked` 时会主动
+通知 A：
+
+- **A 空闲**（`agent.status !== 'running'`，包括未加载的冷会话）：用 `agent.followup()`
+  开一个新回合，一条消息列出已结束的目标、结论开头或受阻原因，并要求 A 调用
+  `dispatch_task`（省略 task 与 targets）取结果；完成的还要审核，受阻的不需要。
+- **A 正在工作**：不打断当前回合，什么也不做；等 `agent/status` 转成 `idle` 后再检查 ——
+  结果还在 `pending` 里就通知，已经被 A 在回合内取走（例如收尾提醒让它收过了）就不通知。
+- **只通知本插件派出的任务**，并且只认 `complete` / `blocked`；`paused`（含 Host 重启后的
+  停止态）、`interrupted`（用户手停）不会主动开回合。箭头被撤掉后也不会通知。
+- **同一个结果只通知一次**（pending 条目上的 `notified`）；A 不理会也不会反复唤醒。
+- Host 重启后，从 goal 认领回来的完成 / 受阻结果也会按同样规则通知；A 的 agent 重建时
+  补一次检查，另有 4 秒定时轮询兜底（`agent/status` 事件是主路径）。
+- 无论 `wait` 用哪种模式，派单都会挂后台监视 —— 所以 `wait: all` 切片返回 `running`
+  之后 A 结束回合变空闲、目标随后才完成，也照样能收到通知。
+- 实现：`host.terminal-notify.js`。触发点是 `watchDetached` 的结算与 `agent/status`
+  转 idle；`collectTerminalNotices` / `terminalNoticeText` 是纯函数，契约测试见
+  `test/terminal-notify-contract.mjs`。
 
 ### 派不出去的时候，错误会说到点子上
 
@@ -896,6 +921,9 @@ A 的模型多了 `dispatch_task`、`report_task`、`consult_task`、`control_ta
     整批状态聚合（不建 goal、不写 pending/reviews）；
   - `host.review-notify.js` —— 待审核提醒：交付结果返回后 / agent 重建后，
     用 `agent.inject` 把待审核清单注入 A 的会话（不主动唤醒空闲会话）；
+  - `host.terminal-notify.js` —— 完成 / 受阻主动通知：目标进入 `complete` 或 `blocked`
+    且 A 空闲时，用 `agent.followup` 开新回合通知 A；A 忙则等 `agent/status` 转 idle
+    再通知，同一结果只通知一次（`pending` 条目的 `notified`）；
   - `client.graph.rail.js` —— 画布右侧栏：便签墙与活动流；
   - `host.notes.js` —— 便签墙的落盘与增删改查；
   - `host.activity.js` —— 活动流：内存环 + 最近 50 条落盘；
@@ -1189,6 +1217,7 @@ node test/dispatch-restart-contract.mjs
 node test/report-contract.mjs
 node test/consult-contract.mjs
 node test/review-notify-contract.mjs
+node test/terminal-notify-contract.mjs
 node test/worknotes-contract.mjs
 node test/control-contract.mjs
 ```

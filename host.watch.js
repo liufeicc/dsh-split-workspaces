@@ -3,8 +3,8 @@
  *
  * 两件事放在一起，因为它们共用同一个判断：**目标上的那个 goal 是不是本插件派的**。
  *
- *   - `watchDetached`：`wait: none` 派完就走之后，后台一直盯着目标，终态一到就把结论
- *     记进 `pending`，等 A 回来取；
+ *   - `watchDetached`：每次派单都挂的后台监视 —— 终态一到就把结论记进 `pending`，
+ *     并在完成 / 受阻时通知空闲的 A（见 `host.terminal-notify.js`）；
  *   - `adoptOrphanGoals`：Host 重启后 `pending` 没了，凭 goal 的固定前缀把单子认回来。
  *
  * ## 为什么认领不落盘
@@ -26,13 +26,15 @@
 import { ASYNC_MAX_MS, ASYNC_RECHECK_MS, DISPATCH_TAG, STATUS_INTERRUPTED } from './host.constants.js';
 import { classifyGoal, liveAgent } from './host.goal-state.js';
 import { assistantText } from './host.message.js';
+import { notifyTerminalIfIdle } from './host.terminal-notify.js';
 import { goalSupport, isUserStop, resolveTargetAgent } from './host.wait.js';
 
 /**
  * 后台盯住一个已经派出去的目标，直到它有结论。
  *
- * 这是 `wait: 'none'` 的另一半：派完就返回之后，总得有人在目标结束的那一刻把结论
- * 记下来 —— 否则 A 过一会儿回来查，只能看见「跑完了」却拿不到内容。
+ * 每次派单都会挂这条监视：`wait: 'none'` 派完就返回之后总得有人在目标结束的那一刻
+ * 把结论记下来；阻塞等待最多只等 5 分钟一段，切片返回后 A 若结束回合，同样需要
+ * 有人在后台把终态写进 `pending`（并通知空闲的 A）。
  *
  * ## 为什么是「订阅一次、一直听」，而不是反复等一段
  *
@@ -161,6 +163,18 @@ export function watchDetached(ctx, service, key, agent) {
           reply: text,
         });
       }
+    }
+    /*
+     * 完成 / 受阻时，如果 A 已经空闲，就主动开一个回合通知它。
+     *
+     * 这里不 await：结算本身必须保持同步（后台监视、阻塞等待都等着这份状态）。
+     * A 正在跑回合时 `notifyTerminalIfIdle` 会直接返回，等 `agent/status` 转 idle
+     * 或定时兜底扫到pending 时再通知；已经被取走、被撤箭头的结果则不会再通知。
+     * `paused` / `interrupted` 等状态（用户手停、重启停住）不在此列。
+     */
+    if (entry.settled.status === 'complete' || entry.settled.status === 'blocked') {
+      const [ownerId] = key.split('\u0000');
+      void notifyTerminalIfIdle(ctx, service, ownerId).catch(() => {});
     }
   };
 
@@ -394,6 +408,11 @@ export async function adoptOrphanGoals(ctx, service, ownerId) {
       });
       adopted += 1;
     }
+    /*
+     * 重启认领回来的结果也要通知：A 可能是刚被重建的空闲会话。
+     * 已通知过的不会重复；A 正在跑时会在空闲后补发。
+     */
+    void notifyTerminalIfIdle(ctx, service, ownerId).catch(() => {});
     return adopted;
   })();
 

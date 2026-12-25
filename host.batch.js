@@ -447,10 +447,16 @@ export async function runBatch(options) {
       /** 最新过程稿：让 `wait: none` 中途查看时也能看到进展。 */
       progress: '',
     });
-    if (nonBlocking) {
-      // 派完就走：挂一条后台监视，目标结束时把结论记进 pending，等 A 回来取。
-      watchDetached(ctx, service, item.key, agent);
-    }
+    /*
+     * 无论 wait 模式都挂后台监视。
+     *
+     * 阻塞等待只覆盖「本次工具调用」（最多 5 分钟一段）；切片返回 running 之后
+     * A 可能结束回合变空闲，或改用 wait: any 先拿走先完成的那几个。此时若没有
+     * 后台监视，剩下的目标进入终态时既没人记结果，也没人能通知空闲的 A。
+     * 监视只负责把终态写进 pending；谁在等、要不要通知由等待方与
+     * `host.terminal-notify.js` 决定，不会重复交付。
+     */
+    watchDetached(ctx, service, item.key, agent);
     entries.push({ ...item, agent });
   }
 

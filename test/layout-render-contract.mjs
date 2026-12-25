@@ -181,7 +181,7 @@ check('顶部标题栏只剩标题与「添加工作区」：说明小字、均�
   const hintGone = findAll(tree, (node) => node.props.className === 'dshSplitWs_hint').length === 0;
   const balanceGone = findAll(tree, (node) => node.props.title === '把所有分隔条移回中间位置').length === 0;
   const closeAllGone = findAll(tree, (node) => (node.children ?? []).includes('全部关闭')).length === 0;
-  const addKept = findAll(tree, byName('Popover')).some((node) => node.props.title === '添加工作区');
+  const addKept = findAll(tree, byName('Popover')).some((node) => node.props.title === '添加项目');
   return hintGone && balanceGone && closeAllGone && addKept;
 })());
 

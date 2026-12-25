@@ -644,14 +644,19 @@ window.__ModuleLoader__.load({
       '.dshSplitWs_goalAcceptText:hover{color:#eaf6ff}',
       /* ── 会议面板 ─────────────────────────────────────────── */
       '.dshSplitWs_meetingPanel{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;padding:10px;overflow-y:auto;box-sizing:border-box}',
-      /* `flex:none` 会让它只占内容宽度，下拉就撑不开 —— 改成吃满剩余空间。 */
-      '.dshSplitWs_meetingHead{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:8px}',
       /*
-       * 标题同时承担「会议主题」的展示：占满剩余宽度、单行、超长省略。
-       * 早先是 `flex:none`，长主题会把右边的按钮顶出去。
+       * 标题在上、工作区下拉在下：父级改成纵向排列且不拉伸，下拉撑满整行。
+       * 不能用 `flex:1 1 auto`——会议面板本身是纵向 flex，那会让标题区吃掉
+       * 整块剩余高度，把按钮和列表往下挤出一大片空白。
+       */
+      '.dshSplitWs_meetingHead{flex:none;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:6px}',
+      /*
+       * 标题同时承担「会议主题」的展示：单行、超长省略。
+       * 详情页它仍在横向的 `.meetingNav` 里，所以保留 `flex:1 1 auto` 让长主题
+       * 能收缩省略而不是把返回按钮顶出去。
        */
       '.dshSplitWs_meetingTitle{flex:1 1 auto;min-width:0;font-size:15px;font-weight:700;color:#dff4ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-      '.dshSplitWs_meetingWsSelect{flex:1 1 auto;min-width:0;padding:4px 8px;border:.5px solid rgba(155,140,255,.3);border-radius:7px;background:rgba(10,18,30,.9);color:#d6d0ff;font:inherit;font-size:11.5px;cursor:pointer;outline:none;color-scheme:dark}',
+      '.dshSplitWs_meetingWsSelect{flex:none;width:100%;box-sizing:border-box;min-width:0;padding:4px 8px;border:.5px solid rgba(155,140,255,.3);border-radius:7px;background:rgba(10,18,30,.9);color:#d6d0ff;font:inherit;font-size:11.5px;cursor:pointer;outline:none;color-scheme:dark}',
       '.dshSplitWs_meetingWsSelect option{background:#101923;color:#d6d0ff}',
       '.dshSplitWs_meetingLabel{flex:1 1 auto;font-size:11px;line-height:16px;color:var(--sw-muted,#7c98b3)}',
       '.dshSplitWs_meetingTopicInput{flex:none;min-height:64px;width:100%;box-sizing:border-box;resize:vertical;padding:7px 9px;border:.5px solid rgba(155,140,255,.26);border-radius:8px;background:rgba(6,12,20,.7);color:#eae6ff;font:inherit;font-size:12.5px;line-height:1.55;outline:none}',
@@ -1255,7 +1260,7 @@ window.__ModuleLoader__.load({
   text-shadow:0 0 18px rgba(94,231,255,.18);
 }
 .dshSplitWs_title::before{
-  content:"WORKSPACE GRID · NODES";
+  content:"PROJECT MAP · NODES";
   position:absolute;left:0;top:0;
   font-family:ui-monospace,"Nimbus Mono PS","Courier New",monospace;
   font-size:8.5px;line-height:1;font-weight:400;letter-spacing:.24em;

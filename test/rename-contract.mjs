@@ -69,7 +69,7 @@ async function openGraph(board) {
   const panel = board.render();
   await settle();
   panel.flush();
-  const modeButton = findAll(panel.tree, (node) => node.type === 'button' && node.children.includes('任务分派'))[0];
+  const modeButton = findAll(panel.tree, (node) => node.type === 'button' && node.children.includes('项目模式'))[0];
   modeButton.props.onClick();
   // 模式 store 不是 React state（替身不订阅），要显式重渲染才能读到新快照。
   panel.render();

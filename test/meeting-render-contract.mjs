@@ -134,6 +134,52 @@ const hasClock = texts.some((text) => /^\d{2}:\d{2}$/.test(text) || /\d{2}:\d{2}
 const hasDate = texts.some((text) => /^\d{2}-\d{2}$/.test(text) || /\d{2}-\d{2}$/.test(text) || /^\d{4}-\d{2}-\d{2}$/.test(text));
 check('列表项带创建时间', hasClock || hasDate, texts.filter((text) => /\d{2}:\d{2}|\d{2}-\d{2}/.test(text)).join(' | '));
 
+/* ── 列表按时间倒排 + 工作区下拉在标题下面 ─────────────────── */
+{
+  /*
+   * 真机反馈（2026-12-25）：旧的暂停会议排在了今天刚结束的会议前面，
+   * 因为列表按「进行中 → 暂停 → 已结束」分组；用户要求统一按时间倒序。
+   */
+  const orderActions = {
+    listMeetings: async () => ({ ok: true, meetings: [
+      { id: 'm-old-paused', topic: '旧的暂停会议', status: 'paused', round: 1, turns: [], createdAt: now - 10 * 86400000 },
+      { id: 'm-new-closed', topic: '新的已结束会议', status: 'done', round: 2, turns: [], createdAt: now - 60000 },
+      { id: 'm-mid', topic: '中间会议', status: 'running', round: 1, turns: [], createdAt: now - 2 * 86400000 },
+    ] }),
+  };
+  const instance6 = mount(mod.MeetingPanel, {
+    ...props,
+    workspaceOptions: [
+      { id: 'ws-a', label: 'A 工作区' },
+      { id: 'ws-b', label: 'B 工作区' },
+    ],
+    actions: orderActions,
+  });
+  await settle();
+  instance6.flush();
+  await settle();
+  instance6.flush();
+  const topicOf = (node) => (Array.isArray(node?.children) ? node.children.join('') : String(node?.children ?? ''));
+  const topics6 = findAll(instance6.tree, (node) => node?.props?.className === 'meetingRowTopic').map(topicOf);
+  check('会议列表按时间倒序（旧的暂停排在新结束之后）',
+    topics6.join('|') === ['新的已结束会议', '中间会议', '旧的暂停会议'].join('|'),
+    topics6.join('|'));
+
+  const head6 = findAll(instance6.tree, (node) => node?.props?.className === 'meetingHead')[0];
+  const headChildren = Array.isArray(head6?.children) ? head6.children : [];
+  const titleIndex = headChildren.findIndex((node) => node?.props?.className === 'meetingTitle');
+  const selectIndex = headChildren.findIndex((node) => node?.type === 'select');
+  check('工作区下拉在会议标题之后（同一标题区里）',
+    titleIndex >= 0 && selectIndex > titleIndex,
+    JSON.stringify({ titleIndex, selectIndex, children: headChildren.length }));
+  check('会议标题区纵向排列（下拉在标题下面）',
+    /\.dshSplitWs_meetingHead\{[^}]*flex-direction:column/.test(stylesSource)
+    && /\.dshSplitWs_meetingHead\{[^}]*flex:none/.test(stylesSource),
+    '样式里缺少 flex-direction:column / flex:none');
+  check('工作区下拉占满整行',
+    /\.dshSplitWs_meetingWsSelect\{[^}]*width:100%/.test(stylesSource), '');
+}
+
 /* ── 新建页：不重复放标题与工作区下拉 ───────────────────────── */
 {
   const instance2 = mount(mod.MeetingPanel, { ...props, workspaceOptions: [{ id: 'ws-a', title: 'A' }, { id: 'ws-b', title: 'B' }] });

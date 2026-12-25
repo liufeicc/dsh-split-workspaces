@@ -65,8 +65,44 @@ const tree = board.render().tree;
 }
 
 const modeButtons = findAll(tree, (node) => node.props?.['aria-pressed'] !== undefined && typeof node.props.className === 'string' && node.props.className.includes('dshSplitWs_mode'));
+const modeButtonOf = (key) => modeButtons.find((node) => node.props.key === key);
+const graphButton = modeButtonOf('graph');
+const tilesButton = modeButtonOf('tiles');
 check('顶部有两个模式按钮', modeButtons.length === 2, String(modeButtons.length));
-check('默认高亮的是平铺', modeButtons[0].props['aria-pressed'] === true && modeButtons[1].props['aria-pressed'] === false);
+check('「项目模式」排在「平铺模式」前面',
+  modeButtons[0]?.props.key === 'graph' && modeButtons[1]?.props.key === 'tiles',
+  modeButtons.map((node) => node.props.key).join(','));
+check('两个模式按钮的文案是「项目模式」「平铺模式」',
+  Array.isArray(graphButton?.children) && graphButton.children.includes('项目模式')
+  && Array.isArray(tilesButton?.children) && tilesButton.children.includes('平铺模式'),
+  JSON.stringify([graphButton?.children, tilesButton?.children]));
+check('默认高亮的是平铺',
+  tilesButton?.props['aria-pressed'] === true && graphButton?.props['aria-pressed'] === false);
+
+{
+  const chunks = await mod.test.chunks;
+  check('面板标题改为「项目地图」',
+    chunks.dicts.zh['panel.title'] === '项目地图' && chunks.dicts.en['panel.title'] === 'Project map',
+    JSON.stringify([chunks.dicts.zh['panel.title'], chunks.dicts.en['panel.title']]));
+  const styles = readFileSync(join(here, '..', 'client.styles.js'), 'utf8');
+  check('标题上方英文改为 PROJECT MAP · NODES',
+    styles.includes('content:"PROJECT MAP · NODES"'), '');
+  check('会议面板列表标题文案是「项目:」',
+    chunks.dicts.zh['meeting.projectLabel'] === '项目:'
+    && chunks.dicts.en['meeting.projectLabel'] === 'Project:',
+    JSON.stringify([chunks.dicts.zh['meeting.projectLabel'], chunks.dicts.en['meeting.projectLabel']]));
+  check('卡片提示：自动汇报 ↔ 不要打扰',
+    chunks.dicts.zh['graph.talkHintOn'].startsWith('自动汇报：')
+    && chunks.dicts.zh['graph.talkHintOn'].includes('点击切换到不要打扰')
+    && chunks.dicts.zh['graph.talkHintOff'].startsWith('不要打扰：')
+    && chunks.dicts.zh['graph.talkHintOff'].includes('点击切换到自动汇报'),
+    JSON.stringify([chunks.dicts.zh['graph.talkHintOn'], chunks.dicts.zh['graph.talkHintOff']]));
+  check('文案：添加项目 / 展开项目列表',
+    chunks.dicts.zh['panel.add'] === '添加项目'
+    && chunks.dicts.zh['graph.pickerHint'].startsWith('展开项目列表')
+    && chunks.dicts.en['panel.add'] === 'Add project',
+    JSON.stringify([chunks.dicts.zh['panel.add'], chunks.dicts.zh['graph.pickerHint'], chunks.dicts.en['panel.add']]));
+}
 
 /*
  * 「刷新 / 重启之后箭头还在」—— 这条路径以前完全没被测试覆盖过：
@@ -110,7 +146,7 @@ check('默认高亮的是平铺', modeButtons[0].props['aria-pressed'] === true 
 }
 
 // 切到设计模式（真实路径：点按钮 → store 变 → 重渲染）
-modeButtons[1].props.onClick();
+graphButton.props.onClick();
 /*
  * 后续要验证「拖入会话」和「已连线/待连线」两种卡片同屏，必须复用同一个
  * 父组件挂载实例：待连线集合是组件 state，重新 mount 一次就回到空集合。
@@ -350,7 +386,7 @@ check('删掉之后画布上不再有箭头', afterDelete !== undefined && findA
 
 // 切回平铺：布局必须一个字节都没动
 const backButtons = findAll(board.render().tree, (node) => node.props?.['aria-pressed'] !== undefined && typeof node.props.className === 'string' && node.props.className.includes('dshSplitWs_mode'));
-backButtons[0].props.onClick();
+backButtons[1].props.onClick();
 const tileTree = board.render().tree;
 check('切回平铺后画布消失、窗格回来', graphBoardOf(tileTree) === undefined
   && findAll(tileTree, byName('PaneFrame')).length === 2);
@@ -359,7 +395,7 @@ check('切回平铺后画布消失、窗格回来', graphBoardOf(tileTree) === u
  * 关窗格**不该**动箭头 —— 节点是会话，窗口开不开与「谁能派给谁」无关。
  * 只有会话本身被删掉时，那条边才失去意义。
  */
-modeButtons[1].props.onClick();
+graphButton.props.onClick();
 graphActions.addEdge('s-a', 's-b');
 injected.paneActions.removePane('pane-2');
 check('关掉窗格不会清掉委派箭头', injected.graphStore.getSnapshot().edges.length === 1);
@@ -375,7 +411,7 @@ check('会话被删除时才清掉它牵涉的箭头', injected.graphStore.getSn
 {
   const createBoard = await renderBoard(mod, {});
   const createModes = findAll(createBoard.render().tree, (node) => node.props?.['aria-pressed'] !== undefined && typeof node.props.className === 'string' && node.props.className.includes('dshSplitWs_mode'));
-  createModes[1].props.onClick();
+  createModes.find((node) => node.props.key === 'graph').props.onClick();
   const createDom = graphBoardOf(createBoard.render().tree);
   const createPickerNode = findAll(createDom.tree, byName('GraphPicker'))[0];
   const createPicker = mount(createPickerNode.type, createPickerNode.props);
@@ -401,7 +437,7 @@ check('会话被删除时才清掉它牵涉的箭头', injected.graphStore.getSn
   const blankBoard = await renderBoard(mod, {});
   const blankInjected = blankBoard.stub.registered.find((definition) => definition.name === 'main').inject();
   const blankModes = findAll(blankBoard.render().tree, (node) => node.props?.['aria-pressed'] !== undefined && typeof node.props.className === 'string' && node.props.className.includes('dshSplitWs_mode'));
-  blankModes[1].props.onClick();
+  blankModes.find((node) => node.props.key === 'graph').props.onClick();
   /*
    * 普通空白会话现在会直接显示成「未命名会话」卡片，不需要先开进窗格；
    * 每个工作区只保留最近更新的一条（见 `graphCards` 的 blankWorkspaces 过滤）。
@@ -500,7 +536,7 @@ check('会话被删除时才清掉它牵涉的箭头', injected.graphStore.getSn
 {
   const stateBoard = await renderBoard(mod, {});
   const stateModes = findAll(stateBoard.render().tree, (node) => node.props?.['aria-pressed'] !== undefined && typeof node.props.className === 'string' && node.props.className.includes('dshSplitWs_mode'));
-  stateModes[1].props.onClick();
+  stateModes.find((node) => node.props.key === 'graph').props.onClick();
   const statePanel = stateBoard.render();
   const stateDom = graphBoardOf(statePanel.tree);
   const stateScroll = findAll(stateDom.tree, (node) => typeof node.props?.className === 'string' && node.props.className.split(' ').includes('dshSplitWs_graphScroll'))[0];
@@ -528,7 +564,7 @@ check('会话被删除时才清掉它牵涉的箭头', injected.graphStore.getSn
   const floatBoard = await renderBoard(mod, {});
   const floatInjected = floatBoard.stub.registered.find((definition) => definition.name === 'main').inject();
   const floatModes = findAll(floatBoard.render().tree, (node) => node.props?.['aria-pressed'] !== undefined && typeof node.props.className === 'string' && node.props.className.includes('dshSplitWs_mode'));
-  floatModes[1].props.onClick();
+  floatModes.find((node) => node.props.key === 'graph').props.onClick();
   const floatPanel = floatBoard.render();
   const floatDom = graphBoardOf(floatPanel.tree);
   const floatScroll = findAll(floatDom.tree, (node) => typeof node.props?.className === 'string' && node.props.className.split(' ').includes('dshSplitWs_graphScroll'))[0];

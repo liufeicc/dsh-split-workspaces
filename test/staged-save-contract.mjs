@@ -236,8 +236,8 @@ try {
   panel.flush();
 
   // 切到任务分派模式（真实路径：点模式按钮 → store 变 → flush 重新读快照）。
-  const modeButton = findAll(panel.tree, (node) => node.type === 'button' && node.children.includes('任务分派'))[0];
-  check('面板上有「任务分派」模式按钮', modeButton !== undefined);
+  const modeButton = findAll(panel.tree, (node) => node.type === 'button' && node.children.includes('项目模式'))[0];
+  check('面板上有「项目模式」模式按钮', modeButton !== undefined);
   modeButton.props.onClick();
   // 模式 store 不是 React state（替身不订阅），要显式重渲染才能读到新快照。
   panel.render();
@@ -346,7 +346,7 @@ try {
   for (let attempt = 0; attempt < 30; attempt += 1) {
     await settle();
     restoredPanel.flush();
-    const restoredMode = findAll(restoredPanel.tree, (node) => node.type === 'button' && node.children.includes('任务分派'))[0];
+    const restoredMode = findAll(restoredPanel.tree, (node) => node.type === 'button' && node.children.includes('项目模式'))[0];
     if (restoredMode !== undefined && restoredMode.props['aria-pressed'] !== true) {
       restoredMode.props.onClick();
       restoredPanel.render();

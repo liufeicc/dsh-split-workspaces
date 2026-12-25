@@ -164,7 +164,7 @@ check('选择器打不开时不会留下半个窗格', failBoard.paneStore.getSn
  * 因此这里补一条回归断言：重构之后面板那条路照样能铺出新窗格。
  */
 const panelBoard = await renderBoard(mod, { pickedPath: '/tmp/panel', createdId: 'ws-panel' });
-const addPopover = findAll(panelBoard.render().tree, byName('Popover')).find((node) => node.props.title === '添加工作区');
+const addPopover = findAll(panelBoard.render().tree, byName('Popover')).find((node) => node.props.title === '添加项目');
 const addItems = findAll(popoverRender(addPopover)(() => {}), byName('MenuItem'));
 addItems.find((item) => item.props.label === '新建工作区…').props.onClick();
 await settle();

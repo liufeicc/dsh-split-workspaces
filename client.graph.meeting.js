@@ -400,7 +400,7 @@ window.__ModuleLoader__.load({
       }, (workspaceOptions ?? []).map((option) => h('option', { key: option.id, value: option.id }, option.label)));
 
       const head = h('div', { key: 'head', className: css.meetingHead },
-        h('span', { key: 'title', className: css.meetingTitle }, t('meeting.title')),
+        h('span', { key: 'title', className: css.meetingTitle }, t('meeting.projectLabel')),
         wsSelect);
 
       /* 会议详情：发言流水 + 操作。 */
@@ -551,12 +551,11 @@ window.__ModuleLoader__.load({
             ));
       }
 
-      /* 会议列表：进行中的排最前，其余按时间倒序。 */
+      /* 会议列表：按创建时间倒序（新的在前），不再按状态分组打乱时间顺序。 */
       if (view === 'list') {
-        const active = history.filter((row) => row.status === 'running' || row.status === 'summarizing');
-        const pending = history.filter((row) => row.status === 'paused');
-        const closed = history.filter((row) => row.status !== 'running' && row.status !== 'summarizing' && row.status !== 'paused');
-        const ordered = [...active, ...pending, ...closed];
+        const ordered = [...history].sort(
+          (left, right) => (Number(right.createdAt) || 0) - (Number(left.createdAt) || 0),
+        );
         const rowOf = (row) => {
           const tone = STATUS_TONE[row.status] ?? 'done';
           const created = shortTime(row.createdAt);

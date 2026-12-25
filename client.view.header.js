@@ -95,21 +95,21 @@ window.__ModuleLoader__.load({
 
         const modeSwitch = h('div', { className: css.modes, role: 'group', 'aria-label': t('mode.tilesHint') },
           h('button', {
-            key: 'tiles',
-            type: 'button',
-            className: css.mode,
-            'aria-pressed': modeState.mode === graphModel.MODE_TILES,
-            title: t('mode.tilesHint'),
-            onClick: () => viewModeStore.setMode(graphModel.MODE_TILES),
-          }, t('mode.tiles')),
-          h('button', {
             key: 'graph',
             type: 'button',
             className: css.mode,
             'aria-pressed': modeState.mode === graphModel.MODE_GRAPH,
             title: t('mode.graphHint'),
             onClick: () => viewModeStore.setMode(graphModel.MODE_GRAPH),
-          }, t('mode.graph')));
+          }, t('mode.graph')),
+          h('button', {
+            key: 'tiles',
+            type: 'button',
+            className: css.mode,
+            'aria-pressed': modeState.mode === graphModel.MODE_TILES,
+            title: t('mode.tilesHint'),
+            onClick: () => viewModeStore.setMode(graphModel.MODE_TILES),
+          }, t('mode.tiles')));
 
         return h('header', { className: css.head },
           h('div', { className: css.headMain },

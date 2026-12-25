@@ -595,11 +595,13 @@ A 派出去的任务结束后，结果本来只写在 `pending` 里等 A 来取�
   这也意味着**不另存一份 `pending`**：重启后以 goal 为真相现场反查，落盘文件坏了也不影响。
   代价是重启前已做完、结论只剩在会话历史里的那种，结论文字恢复不了，只能给指路。
 - **重启后不能把「goal 还 active」当成「还在跑」**。DSH 重启只把进程内的 `activation`
-  置成 `disarmed`，durable `phase` 仍然是 `active`；目标轮驱动不会自己恢复推进，会话也
-  已经 idle。界面上的「已暂停的目标」就是 `active + disarmed`。所以状态必须由
-  `phase + activation + agent.status` 合成：`active + disarmed + idle` 立即判成
-  `paused`（说明 Host 重启后已停止），只有 `active + armed` 或 agent 真在跑才算
-  `running`。否则 A 会看到永远不会结束的 `running`，而目标其实早停了。
+  置成 `disarmed`，durable `phase` 仍然是 `active`；目标轮驱动不会自己恢复推进。界面上的
+  「已暂停的目标」就是 `active + disarmed`。所以状态只看 goal 自己的 `phase + activation`：
+  `active + disarmed` 就当 `paused`，**不看 `agent.status`** —— agent 可能正在跑一个普通
+  回合（用户消息、完成通知、咨询等），那不是目标在推进；把它算成 `running` 会让卡片把
+  「目标已暂停」错误显示成「目标进行中」。只有 `active + armed` 才算 `running`（即使
+  agent 此刻 idle，例如在等子代理）。纠正的短暂 disarm 窗口由等待方的 `isRedirecting`
+  守卫处理，不靠 agent 在跑来猜。
 
 ### 任务分派踩过的坑
 
@@ -616,7 +618,8 @@ A 派出去的任务结束后，结果本来只写在 `pending` 里等 A 来取�
 | 结论与终态被切在两个窗口 | 后台攒到了结论却交不出去 | 后台监视一度按「5 分钟一段」反复退订重订：结论在某段说完、终态在下一段才看见。改成单订阅长听后消失 |
 | Host 重启后结果成了孤儿 | 活干完了，A 回来收却报「从没派过」；收尾提醒同样数的是空表，所以也不响 | `pending` 只在内存里，重启清零，而目标会话的 goal 还在跑。两边脱节后谁也不认识这单。修法是不落盘、改为按 goal 的 `[任务分派]` 前缀现场认回来 —— goal 才是真相 |
 | 新增箭头后主会话不认识新目标 | 必须 Ctrl+R 刷新页面，模型才说得出新目标 | 作用域工具的 `description` 在注册那一刻被算成了字符串；DSH 每次组装提示词都会重新读 `definition.description`，改成 getter 后绑定表一变就自动反映到下一次 step |
-| 重启后 A 一直看到 `running` | 目标早停了、界面显示「已暂停」，`dispatch_task` 却永远说 `running` | 只读 `goal.phase`；重启只把 `activation` 置成 `disarmed`，`phase` 仍是 `active`。改成 `phase + activation + agent.status` 合成后才判成 `paused` |
+| 重启后 A 一直看到 `running` | 目标早停了、界面显示「已暂停」，`dispatch_task` 却永远说 `running` | 只读 `goal.phase`；重启只把 `activation` 置成 `disarmed`，`phase` 仍是 `active`。改成 `phase + activation` 合成（disarmed 一律 paused）后判对 |
+| 通知叫醒 A 后，A 的已暂停目标显示成「目标进行中」 | A 的 goal 是 `active + disarmed`，B 完成通知让 A 跑一个普通回合，卡片徽标翻成 running | 分类器曾把 `agent.status === 'running'` 当成目标在跑；改成 disarmed 一律 paused（只有 activation 缺失的旧版才按 running），纠正窗口改由 `waitForGoal` 的 `isRedirecting` 守卫 |
 | 审核账丢失后仍能派新单 | 界面显示「待审核」、`reviews` 却说没有，A 据此派了新任务 | 审核闸只认 `reviews`；交付时没落账、重启后 `pending` 也没了。改为 complete goal 作为最终真相：交付即落账、`reviews` 从 goal 补账、`createGoal` 前先看 goal |
 
 共同规律：**同一个事实存了两份，却没写清谁是权威**。修完后的原则是 —— 后台监视以派出
@@ -910,10 +913,11 @@ A 派出去的任务结束后，结果本来只写在 `pending` 里等 A 来取�
   - `host.targets.js` —— 派单目标记录的独立落盘（`pane_dispatch_targets.json`）：
     目标创建即存在，不跟画布布局一起保存；
   - `host.service.js` —— `PaneDispatchService`（绑定表、派单状态、诊断计数）；
-  - `host.goal-state.js` —— 目标状态合成：`phase + activation + agent.status` → running /
-    complete / paused / blocked / cleared；重启认领、后台监视、阻塞等待三处共用；
+  - `host.goal-state.js` —— 目标状态合成：`phase + activation` → running /
+    complete / paused / blocked / cleared（disarmed 一律 paused，不看 agent.status）；重启认领、
+    后台监视、阻塞等待三处共用；
   - `host.goal-create.js` —— 建目标前的检查：complete 可直接替换，blocked / paused /
-    active+disarmed+idle 先清掉再建；`active+armed` 或 agent 真在跑则按「忙」拒绝；
+    active+disarmed（不管 agent 是否在跑普通回合）先清掉再建；`active+armed` 才按「忙」拒绝；
   - `host.reviews.js` —— 审核闸：人工审核后的释放、`reviews` 落账、complete goal 补账；
   - `host.report.js` —— `report_task` 的只读旁注请求：历史裁剪、汇报提示词、
     单目标超时与并行；

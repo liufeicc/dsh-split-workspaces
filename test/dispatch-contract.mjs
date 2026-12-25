@@ -134,6 +134,23 @@ check('readStates 是单形参远程方法（网关校验 args 形状）',
   host.PaneDispatchService.prototype.readStates.length === 1,
   String(host.PaneDispatchService.prototype.readStates.length));
 
+check('readStates：paused goal 的会话正在跑普通回合时仍显示 paused（不被通知唤醒翻成 running）', (() => {
+  freshHome();
+  const goals = {
+    get: (agent) => (agent === undefined || agent === null
+      ? undefined
+      : { id: 'g-a', revision: 1, phase: 'active', activation: 'disarmed', objective: '[任务分派] x' }),
+  };
+  const agents = {
+    get: (id) => (id === 's-a' ? { status: 'running', session: { id: 's-a' } } : undefined),
+  };
+  const service = new host.PaneDispatchService({
+    get: (key) => (key === 'goals' ? goals : (key === 'agents' ? agents : undefined)),
+  });
+  const states = service.readStates({ sessionIds: ['s-a'] }).states;
+  return states['s-a'].goal === 'paused';
+})());
+
 check('绑定表去掉重复、自派与空 id', (() => {
   freshHome();
   const service = new host.PaneDispatchService({});

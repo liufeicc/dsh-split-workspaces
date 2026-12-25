@@ -270,16 +270,21 @@ async function dispatchThenStop(goals = fakeMultiGoals()) {
 
 {
   /*
-   * 纯分类器的边界：active + disarmed 只有在 agent 也空闲时才算停止。
-   * agent 还在跑（纠正的中间窗口）时必须继续算 running。
+   * 纯分类器的边界：active + disarmed 就是暂停态，不看 agent 是否正在跑。
+   *
+   * 真机回归：A 的 goal 已暂停（active + disarmed），B 完成后发消息给 A 把 A 叫醒，
+   * A 正在跑这个普通回合 —— 卡片必须仍显示「目标已暂停」，不能因为 agent 在跑就
+   * 把目标说成进行中。
    */
   const disarmed = { phase: 'active', activation: 'disarmed', objective: '[任务分派] x' };
   check('active + disarmed + idle → paused',
     classifyGoal(disarmed, { status: 'idle' }).status === 'paused');
-  check('active + disarmed + agent running → 仍算 running',
-    classifyGoal(disarmed, { status: 'running' }).status === 'running');
+  check('active + disarmed + agent running（普通回合）→ 仍是 paused',
+    classifyGoal(disarmed, { status: 'running' }).status === 'paused');
   check('activation 缺失时不猜停止（按 running）',
     classifyGoal({ phase: 'active', objective: '[任务分派] x' }, { status: 'idle' }).status === 'running');
+  check('active + armed + agent idle（等子代理）→ running',
+    classifyGoal({ phase: 'active', activation: 'armed', objective: '[任务分派] x' }, { status: 'idle' }).status === 'running');
 }
 
 report();

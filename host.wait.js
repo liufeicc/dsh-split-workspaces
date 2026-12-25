@@ -274,6 +274,19 @@ export function waitForGoal(ctx, agent, signal, options) {
   const goals = ctx.get('goals');
   const sliceMs = options?.sliceMs ?? DISPATCH_SLICE_MS;
   const sessionId = agent.session === undefined ? undefined : agent.session.id;
+  /*
+   * 纠正的中间窗口（disarm → 停当前轮 → 重发 → resume）里，classifyGoal 会把
+   * `active + disarmed` 判成 paused。但目标马上会被重新 arm，这不是真的停止 ——
+   * 正在等待的派单方不能被这一拍打断（后台监视用 service.redirecting 做同样的事）。
+   */
+  const isRedirecting = () => {
+    if (typeof options?.isRedirecting !== 'function') return false;
+    try {
+      return options.isRedirecting() === true;
+    } catch {
+      return false;
+    }
+  };
   return new Promise((resolve) => {
     let lastText = '';
     let settled = false;
@@ -327,10 +340,11 @@ export function waitForGoal(ctx, agent, signal, options) {
       }
     };
     const rounds = () => read().rounds;
-    /** 到了终态就收尾；`running` 不算终态。 */
+    /** 到了终态就收尾；`running` 不算终态，纠正窗口里的 paused 也不算。 */
     const settleIfTerminal = () => {
       const current = read();
       if (current.status === null || current.status === 'running') return false;
+      if (current.status === 'paused' && isRedirecting()) return false;
       finish(goalOutcome(current.status, lastText, current.reason, '', current.rounds));
       return true;
     };
@@ -368,8 +382,9 @@ export function waitForGoal(ctx, agent, signal, options) {
     if (settleIfTerminal()) return;
     timer = setTimeout(() => {
       const current = read();
-      if (current.status === null || current.status === 'running') {
-        // 还在跑：带着目前的进度返回，让派单方看见进展并决定是否接着等。
+      if (current.status === null || current.status === 'running'
+        || (current.status === 'paused' && isRedirecting())) {
+        // 还在跑（或正处于纠正的中间窗口）：带着目前的进度返回，让派单方接着等。
         finish(goalOutcome('running', lastText, '', '', current.rounds));
         return;
       }

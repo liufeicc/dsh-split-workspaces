@@ -611,10 +611,12 @@ the goal disappear. It applies to **user-created goals** and **dispatch-created 
 - **A restart leaves an active goal `active`, but disarmed — not `running`.** DSH only flips the
   process-local `activation` to `disarmed`; the durable `phase` stays `active` and the
   goal-round driver will not resume it on its own. The UI calls this state "paused" (that is
-  `phase.active.disarmed`). The plugin therefore classifies `phase + activation + agent.status`:
-  `active + disarmed + idle` is `paused` (stopped after a restart); only `active + armed` or an
-  agent that is actually running counts as `running`. Without this, A waits forever on a
-  `running` that will never finish.
+  `phase.active.disarmed`). The plugin therefore classifies only `phase + activation`:
+  `active + disarmed` is `paused` **regardless of `agent.status`** — the agent may be running an
+  ordinary turn (a user message, a completion notification, a consult), which is not the goal
+  advancing. Only `active + armed` counts as `running` (even when the agent is idle, e.g. waiting
+  for descendants). The brief disarm window during a correction is handled by the waiter's
+  `isRedirecting` guard, not guessed from a running agent.
 
 ### Pitfalls we hit while building this
 
@@ -631,7 +633,8 @@ None of these were architecture problems — they were boundary problems, and tw
 | Conclusion and terminal state split across two windows | the watcher had the text but could not hand it over | the watcher used to re-subscribe every 5 minutes; the text arrived in one window and the terminal state in the next. A single long-lived subscription removed it |
 | Orphaned results after a Host restart | the work finished, but resuming answered "you never dispatched that"; the end-of-turn nudge counted the same empty table and stayed silent | `pending` lives only in memory, so a restart zeroes it while the target's goal keeps running. Neither side recognises the dispatch any more. Fixed by not persisting it: reclaim on demand from the `[任务分派]` goal prefix — the goal is the source of truth |
 | A new arrow invisible to the owner until reload | the model could not name the new target until Ctrl+R | the scoped tool's `description` was computed as a string at registration time; DSH re-reads `definition.description` whenever it assembles the prompt, so making it a getter reflects binding changes on the next step |
-| A sees `running` forever after a restart | the target is already stopped and the bar says "paused", but `dispatch_task` keeps reporting `running` | only `goal.phase` was read; a restart only disarms `activation` and leaves `phase=active`. Classifying `phase + activation + agent.status` fixes it |
+| A sees `running` forever after a restart | the target is already stopped and the bar says "paused", but `dispatch_task` keeps reporting `running` | only `goal.phase` was read; a restart only disarms `activation` and leaves `phase=active`. Classifying `phase + activation` (`disarmed` is always paused) fixes it |
+| A paused goal shows "Goal running" after a notification wakes A | A's goal is `active + disarmed`; a completion notice starts an ordinary turn for A and the badge flips to running | the classifier used `agent.status === 'running'` as proof the goal was running. Now `disarmed` is always paused (only legacy views without `activation` fall back to running), and the correction window is guarded by `waitForGoal`'s `isRedirecting` |
 | A new dispatch bypassed a pending review | the bar says "awaiting review", `reviews` says none, so A dispatched | the gate only read the review ledger; delivery had not been recorded and a restart cleared `pending`. The completed goal is now the source of truth: record at delivery, backfill from the goal, and check it before `createGoal` |
 
 The common thread: **the same fact was stored twice without saying which copy is authoritative.**
@@ -1010,10 +1013,12 @@ the whole implementation.
     atomic temp-file + rename and a 1 MB guard; independent of the browser origin so a
     desktop restart on a new port still finds the saved layout;
   - `host.service.js` — `PaneDispatchService` (bindings, dispatch state, diagnostics);
-  - `host.goal-state.js` — target-state classification: `phase + activation + agent.status` →
-    running / complete / paused / blocked / cleared; shared by adoption, the watcher, and waiting;
+  - `host.goal-state.js` — target-state classification: `phase + activation` →
+    running / complete / paused / blocked / cleared (`disarmed` is always paused regardless of
+    `agent.status`); shared by adoption, the watcher, and waiting;
   - `host.goal-create.js` — pre-create checks: `complete` can be replaced directly; `blocked` /
-    `paused` / `active+disarmed+idle` are cleared first; `active+armed` or a running agent is busy;
+    `paused` / `active+disarmed` (even with the agent running an ordinary turn) are cleared first;
+    only `active+armed` is busy;
   - `host.reviews.js` — the review gate: release after a human review, record `reviews`, and
     backfill from a completed goal;
   - `host.report.js` — the read-only `report_task` side request: history selection, report prompt,

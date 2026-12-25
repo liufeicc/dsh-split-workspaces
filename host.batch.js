@@ -579,7 +579,11 @@ export async function runBatch(options) {
     links.push(link);
     const promise = support === null
       ? deliverAndWait(ctx, item.binding, task, ownerLabel, link.signal)
-      : waitForGoal(ctx, item.agent, link.signal, { sliceMs: service.sliceMs });
+      : waitForGoal(ctx, item.agent, link.signal, {
+        sliceMs: service.sliceMs,
+        // 纠正窗口里的 disarm 不是真的暂停：正在等待的这一单不能被它打断。
+        isRedirecting: () => service.redirecting?.has(item.key) === true,
+      });
     return promise.then(
       (outcome) => ({ index, item, outcome }),
       (reason) => ({ index, item, outcome: { status: 'error', reply: errorText(reason) } }),

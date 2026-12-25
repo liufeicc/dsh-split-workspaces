@@ -9,36 +9,40 @@
  * goal 的自动推进 disarm，durable phase 仍然是 `active`。结果就是界面显示「已暂停的
  * 目标」，主会话的 `dispatch_task` 却一直说 `running`。
  *
- * 把「phase + activation + agent 执行态」的合成规则收成一个纯函数，三处共用，
+ * 把「phase + activation」的合成规则收成一个纯函数，三处共用，
  * 以后不会再各自漂移。
  *
  * ## 状态词表
  *
  * 与 `dispatch_task` 结果里的 `status` 保持一致：
  *
- *   - `running`：目标还在被推进（active + armed，或 agent 真的在跑一个回合）；
+ *   - `running`：目标还在被推进（active + armed；即使 agent 此刻 idle，例如在等子代理）；
  *   - `complete`：目标完成，属于交付；
  *   - `paused` / `blocked`：目标停住，未交付；
  *   - `cleared`：目标已经被清掉；
  *   - `unknown`：状态读不到。
  *
- * ## 关键边界：active + disarmed 不一定是「停止」
+ * ## 关键边界：看 goal 的 activation，不看 agent 是否在跑
  *
- * 目标轮驱动在等待子代理时，agent 也可能是 idle。所以不能只看 activation，必须同时
- * 满足「agent 不是 running」才能判成停止。真实重启后 round-driver 会 disarm 所有
- * goal，目标会话也没有回合在跑，这个组合就是「无人推进」。
+ * `active + disarmed` 表示目标不会再自动推进，就是暂停态。此时 agent 完全可能正在跑
+ * 一个**普通回合**（用户消息、完成通知、咨询等），那不是目标在推进 —— 实时卡片不能
+ * 因为这个就把「目标已暂停」显示成「目标进行中」。
+ *
+ * 目标真正在推进时 activation 是 armed（即使 agent 此刻 idle，比如在等子代理）。
+ * 缺少 activation 字段的旧版目标服务仍按 running 处理，不猜停止。
  *
  * @module @local/dsh-split-workspaces/host-goal-state
  */
 
 /**
- * 重启后 goal 仍是 active、但自动推进被 disarm 时，给模型看的原因。
+ * 目标仍是 active、但自动推进被 disarm 时，给模型看的原因。
  *
  * 这句话会出现在 `dispatch_task` 的 `reply` 里，所以必须同时说清「发生了什么」和
- * 「下一步能做什么」：用户或 A 可以点目标栏的继续按钮，也可以带 task 发纠正。
+ * 「下一步能做什么」：用户或 A 可以点目标栏的继续按钮，用 control_task 的 resume
+ * 唤醒，或用 dispatch_task 带 task 发纠正重新启动。
  */
-export const RESTART_STOPPED_REASON = 'Host 重启后这一轮已经中止：目标仍是 active，'
-  + '但自动推进已被 disarm，当前没有回合在跑。'
+export const RESTART_STOPPED_REASON = '目标已经停止自动推进：goal 仍是 active，'
+  + '但自动推进已被 disarm（Host 重启、被停止或取消后都会这样）。'
   + '可以点目标栏的「继续执行目标」，用 control_task 的 resume 唤醒，'
   + '或用 dispatch_task 带 task 发纠正重新启动。';
 
@@ -61,15 +65,19 @@ export function isAgentRunning(agent) {
  * 合成顺序（从确定到推测）：
  *   1. 没有 view → `cleared`；
  *   2. `complete` / `paused` / `blocked` 是 durable 终态，直接返回；
- *   3. `active` 时，只有「armed」或「agent 真在跑」才算 `running`；
- *   4. 其余 `active`（disarmed + agent 空闲）是 Host 重启后的停止态，返回 `paused`；
+ *   3. `active` 且明确 `activation === 'disarmed'` → `paused`（目标不会自动推进）；
+ *   4. `active` 其余情况 → `running`（armed，或 activation 缺失的旧版目标服务）；
  *   5. 未知 phase 按终态处理，避免永远等一个不会自己变化的目标。
+ *
+ * 为什么 `active + disarmed` 不看 agent.status：agent 可能正在跑普通回合
+ * （用户消息 / 完成通知 / 咨询），那不是目标在推进；把它算成 running 会让实时卡片
+ * 把「目标已暂停」显示成「目标进行中」。
  *
  * 返回的 `terminal` 表示调用方是否应该立即收口；`reason` 是已经翻好的人话，
  * 可以直接拼进结果里。
  *
  * @param view - `goals.get()` 的返回值；可能为 undefined。
- * @param agent - 与这个 view 对应的活 agent。
+ * @param agent - 与这个 view 对应的活 agent（保留形参以兼容调用方；状态只看 view）。
  * @returns `{ status, terminal, reason }`。
  */
 export function classifyGoal(view, agent) {
@@ -93,15 +101,10 @@ export function classifyGoal(view, agent) {
     return { status: 'blocked', terminal: true, reason };
   }
   if (phase === 'active') {
-    if (isAgentRunning(agent)) {
-      return { status: 'running', terminal: false, reason: '' };
-    }
     /*
-     * 只有**明确**是 disarmed 且 agent 空闲，才判成 Host 重启后的停止态。
-     *
-     * 为什么不在 activation 缺失时也判停：旧版目标服务/测试替身可能没有这个字段，
-     * 读不到就不该猜「停了」；真实 DSH 的 view 一定带 activation，真机 bug 正是
-     * `active + disarmed + idle`。
+     * 明确 disarmed 就是暂停态（不论 agent 是否正在跑普通回合）。
+     * 只有 activation 缺失时才落到 running —— 旧版目标服务/测试替身没有这个字段，
+     * 读不到就不该猜「停了」；真实 DSH 的 view 一定带 activation。
      */
     if (view.activation === 'disarmed') {
       return { status: 'paused', terminal: true, reason: RESTART_STOPPED_REASON };

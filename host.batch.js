@@ -478,9 +478,15 @@ export async function runBatch(options) {
       const entry = service.pending.get(key);
       if (entry === undefined) continue;
       if (entry.settled !== null && entry.settled !== undefined) {
-        // 有结论了就交付并结清：领取一次之后不再重复给，避免同一段结论反复进上下文。
+        /*
+         * 有结论了就交付并结清：领取一次之后不再重复给，避免同一段结论反复进上下文。
+         *
+         * 但调用方自己被打断（用户在 A 侧按停止）时不能结清：这次的快照会被工具框架
+         * 换成 `tool call aborted` 丢掉，A 实际没拿到结论。保留 pending，交给终态
+         * 通知器在 A 空闲后重新唤醒它来取。
+         */
         const settled = entry.settled;
-        service.forget(key);
+        if (!signal.aborted) service.forget(key);
         const shaped = shapeResult(binding.label, settled, entry.replaced);
         if (shaped.deliverable === true) service.markReviewNeeded(ownerId, binding, shaped);
         byId.set(binding.id, shaped);
@@ -631,8 +637,16 @@ export async function runBatch(options) {
        * control_task 只能靠这个标记继续拒绝「自动唤醒用户停掉的目标」。
        */
       if (outcome.interruptedBy === 'user') service.humanStopped?.add(item.key);
-      // 还在跑就留着 pending，下一轮接着等；有结论了就结清（并掐掉后台监视）。
-      if (isTerminalStatus(outcome.status)) service.forget(item.key);
+      /*
+       * 还在跑就留着 pending，下一轮接着等；有结论了就结清（并掐掉后台监视）。
+       *
+       * 但调用方自己被打断（用户在 A 侧按停止）时不能结清：`outcome` 会是
+       * `cancelled`，而工具框架会把这次结果换成 `tool call aborted` 丢掉，A 并没有
+       * 拿到结论；B 又是独立会话、仍在继续跑。此时若 `forget`，会连带掐掉后台监视
+       * 并写 `concluded` 墓碑 —— B 之后完成就再也没人唤醒 A，事后续等也认不回来。
+       * 所以只要调用方 signal 已中止，就保留 pending 与监视，让终态通知器照常唤醒 A。
+       */
+      if (!signal.aborted && isTerminalStatus(outcome.status)) service.forget(item.key);
     }
     const shaped = shapeResult(
       item.binding.label,

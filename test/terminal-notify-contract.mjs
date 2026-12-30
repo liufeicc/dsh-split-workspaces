@@ -436,4 +436,62 @@ function bindOne(service) {
     String(agent.followups.length));
 }
 
+// ───────────────────────── 十一、A 等待期间被停止，B 完成后仍能唤醒 A ─────────────────────────
+
+{
+  /*
+   * 回归：A 调 dispatch_task 阻塞等待时，用户按停止把 A 这一轮中止。
+   * 这条等待会以 cancelled 收口，但 B 是独立会话、仍在继续跑 —— 不能把这次取消
+   * 当成派单终点：pending 和后台监视必须保留，B 完成后终态通知器才能照常唤醒 A。
+   */
+  freshHome();
+  const goals = fakeMultiGoals();
+  const agents = new Map();
+  const harness = boot({ goals, agents });
+  const service = harness.ctx.get('paneDispatch');
+  service.asyncRecheckMs = 20;
+  const agent = ownerAgent(harness, 'running');
+  agents.set(OWNER, agent);
+  bindOne(service);
+
+  const controller = new AbortController();
+  const waiting = harness.tool.execute(
+    { task: '做一件事', targets: ['乙会话'] },
+    { agent: { id: OWNER }, signal: controller.signal },
+  );
+  await settle();
+  const key = keyOf(OWNER, TARGET);
+  check('阻塞等待期间派单已登记', service.pending.has(key));
+
+  controller.abort();
+  const cancelled = await waiting;
+  check('调用方停止后本次等待以 cancelled 收口',
+    cancelled.status === 'cancelled', JSON.stringify(cancelled));
+  check('A 被停止后不把派单当已结清：保留 pending、不写 concluded 墓碑',
+    service.pending.has(key) && service.concluded.has(key) === false,
+    JSON.stringify({ pending: [...service.pending.keys()], concluded: [...service.concluded] }));
+
+  agent.status = 'idle';
+  goals.done(TARGET, 'complete');
+  harness.emit(TARGET, assistantEvent(1, 'B 的最终结论'));
+  await settle();
+
+  check('B 完成后仍会自动唤醒 A', agent.followups.length === 1,
+    String(agent.followups.length));
+  check('唤醒通知说明完成并要求调用 dispatch_task 取结果',
+    textOf(agent.followups[0]).includes('完成通知')
+    && textOf(agent.followups[0]).includes('dispatch_task'),
+    textOf(agent.followups[0]));
+
+  const collected = await harness.tool.execute(
+    {},
+    { agent: { id: OWNER }, signal: new AbortController().signal },
+  );
+  check('A 被唤醒后能取回 B 的结论',
+    collected.results?.[0]?.reply === 'B 的最终结论'
+    && collected.results?.[0]?.deliverable === true,
+    JSON.stringify(collected.results));
+  check('领取之后 pending 正常结清', service.pending.has(key) === false);
+}
+
 report();
